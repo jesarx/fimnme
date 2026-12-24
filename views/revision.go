@@ -34,7 +34,7 @@ type NombreDeElemento func(clase models.ClaseProblema, campo string) string
 // problemaJSON describe un elemento señalado en una subsanación.
 func problemaJSON(p models.ProblemaSubsanacion, nombrar NombreDeElemento) map[string]any {
 	return map[string]any{
-		"id": p.ID, "clase": string(p.Clase), "campo": p.Campo, "obra_id": ceroANulo(p.ObraID),
+		"id": p.ID, "clase": string(p.Clase), "campo": p.Campo, "obra_id": ceroANulo(p.ObraID), "compositor_id": ceroANulo(p.CompositorID),
 		"etiqueta": nombrar(p.Clase, p.Campo), "problema": p.Problema, "resuelto_at": marcaJSON(p.ResueltoAt),
 	}
 }
@@ -52,7 +52,7 @@ func subsanacionJSON(s models.Subsanacion, ahora time.Time, nombrar NombreDeElem
 			concedida = d.Concedida
 		}
 		solicitudes = append(solicitudes, map[string]any{
-			"id": d.ID, "clase": string(d.Clase), "campo": d.Campo, "obra_id": ceroANulo(d.ObraID),
+			"id": d.ID, "clase": string(d.Clase), "campo": d.Campo, "obra_id": ceroANulo(d.ObraID), "compositor_id": ceroANulo(d.CompositorID),
 			"etiqueta": nombrar(d.Clase, d.Campo), "justificacion": d.Justificacion,
 			"concedida": concedida, "motivo_respuesta": textoONulo(d.MotivoRespuesta),
 			"creado_at": marcaJSON(d.CreadoAt), "resuelta_at": marcaJSON(d.ResueltaAt),
@@ -108,7 +108,7 @@ func RevisionJSON(p models.Postulacion, titular models.Usuario, revision models.
 	diferencias := make([]map[string]any, 0, len(cambios))
 	for _, c := range cambios {
 		diferencias = append(diferencias, map[string]any{
-			"clase": string(c.Clase), "campo": c.Campo, "obra_id": ceroANulo(c.ObraID), "etiqueta": nombrar(c.Clase, c.Campo),
+			"clase": string(c.Clase), "campo": c.Campo, "obra_id": ceroANulo(c.ObraID), "compositor_id": ceroANulo(c.CompositorID), "etiqueta": nombrar(c.Clase, c.Campo),
 			"antes": textoONulo(c.Antes), "despues": textoONulo(c.Despues),
 		})
 	}

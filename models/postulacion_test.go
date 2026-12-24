@@ -87,11 +87,12 @@ func postulacionCompleta(tipo TipoConvocatoria, sub Subcategoria) Postulacion {
 		p.Campos["concierto.requerimientos_tecnicos"] = "Piano de cola."
 		p.Campos["concierto.entidad"] = EntidadCDMX
 		p.Videos = []EnlaceVideo{{URL: "https://vimeo.com/1", Estado: EnlaceOK, Plataforma: "vimeo"}}
-		p.Obras = []Obra{{ID: 10, Orden: 1, Campos: map[string]string{
+		p.Obras = []Obra{{ID: 10, Orden: 1, CompositorID: 7, Campos: map[string]string{
 			"obra.titulo": "Obra", "obra.compositor": "Julián Carrillo", "obra.duracion_min": "12", "obra.estreno": "no_es_estreno",
-			"obra.semblanza_compositor": "Semblanza.", "obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
+			"obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
 		}}}
-		p.Documentos = append(p.Documentos, Documento{Clave: "partitura", ObraID: 10}, Documento{Clave: "autorizacion", ObraID: 10})
+		p.Compositores = []Compositor{{ID: 7, Nombre: "Julián Carrillo", Obras: []int64{10}, Campos: map[string]string{"compositor.semblanza": "Semblanza."}}}
+		p.Documentos = append(p.Documentos, Documento{Clave: "fotografia_compositor", Parte: DeCompositor(7)}, Documento{Clave: "partitura", Parte: DeObra(10)}, Documento{Clave: "autorizacion", Parte: DeObra(10)})
 		return p
 	}
 	obra := func(id int64, dotacion string) Obra {
@@ -103,8 +104,8 @@ func postulacionCompleta(tipo TipoConvocatoria, sub Subcategoria) Postulacion {
 	// Una obra para cuarteto (partitura y particellas) y una electroacústica
 	// (partitura y audio; sin particellas).
 	p.Obras = []Obra{obra(10, "1"), obra(11, "2")}
-	p.Documentos = append(p.Documentos, Documento{Clave: "partitura", ObraID: 10}, Documento{Clave: "particellas", ObraID: 10},
-		Documento{Clave: "partitura", ObraID: 11}, Documento{Clave: "audio", ObraID: 11})
+	p.Documentos = append(p.Documentos, Documento{Clave: "partitura", Parte: DeObra(10)}, Documento{Clave: "particellas", Parte: DeObra(10)},
+		Documento{Clave: "partitura", Parte: DeObra(11)}, Documento{Clave: "audio", Parte: DeObra(11)})
 	return p
 }
 
@@ -197,16 +198,16 @@ func TestReglasDelEnvio(t *testing.T) {
 			func(_ *Postulacion, _ *ConfiguracionConvocatoria, u *Usuario) { u.EmailVerificadoAt = time.Time{} },
 			"envio/cuenta.email:correo_sin_verificar"},
 
-		// RN-06: fuera de la Ciudad de México, sede, domicilio, fecha y hora.
+		// RN-06: fuera de la Ciudad de México, sede, contacto, domicilio, fecha y hora.
 		{"concierto fuera de CDMX sin datos de sede", TipoInterpretes, SubcategoriaSolista,
 			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) { p.Campos["concierto.entidad"] = "JAL" },
 			"concierto/concierto.fecha_concierto:campo_requerido concierto/concierto.hora_concierto:campo_requerido " +
-				"concierto/concierto.sede_domicilio:campo_requerido concierto/concierto.sede_nombre:campo_requerido"},
+				"concierto/concierto.sede_contacto:campo_requerido concierto/concierto.sede_domicilio:campo_requerido concierto/concierto.sede_nombre:campo_requerido"},
 		{"concierto fuera de CDMX con datos de sede", TipoInterpretes, SubcategoriaEnsamble,
 			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
 				p.Campos["concierto.entidad"], p.Campos["concierto.sede_nombre"] = "OAX", "Teatro Macedonio Alcalá"
 				p.Campos["concierto.sede_domicilio"], p.Campos["concierto.fecha_concierto"] = "Independencia 900", "2027-10-12"
-				p.Campos["concierto.hora_concierto"] = "19:30"
+				p.Campos["concierto.hora_concierto"], p.Campos["concierto.sede_contacto"] = "19:30", "teatro@ejemplo.mx"
 			}, ""},
 
 		// RN-10: un ensamble declara al menos un integrante.
@@ -243,7 +244,7 @@ func TestReglasDelEnvio(t *testing.T) {
 				for i := int64(20); i < 40; i++ {
 					otra := Obra{ID: i, Campos: p.Obras[0].Campos}
 					p.Obras = append(p.Obras, otra)
-					p.Documentos = append(p.Documentos, Documento{Clave: "partitura", ObraID: i}, Documento{Clave: "autorizacion", ObraID: i})
+					p.Documentos = append(p.Documentos, Documento{Clave: "partitura", Parte: DeObra(i)}, Documento{Clave: "autorizacion", Parte: DeObra(i)})
 				}
 			}, ""},
 		{"duración total rebasada", TipoCompositores, "",

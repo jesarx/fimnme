@@ -56,9 +56,9 @@ type vistaDocumento struct {
 
 // vistaRequisito es una ranura de documento: lo que se pide y lo entregado.
 type vistaRequisito struct {
-	Ancla       string
-	Clave       string
-	ObraID      int64
+	Ancla string
+	Clave string
+	models.Parte
 	Etiqueta    string
 	Ayuda       string
 	Obligatorio bool
@@ -120,15 +120,16 @@ type vistaAcuse struct {
 // vistaPasoResumido es un paso de la postulación, en sólo lectura, para revisarla
 // completa antes de enviarla (RF-POST-09).
 type vistaPasoResumido struct {
-	Seccion     string
-	Titulo      string
-	URL         string
-	Grupos      []vistaGrupo
-	Integrantes []vistaIntegrante
-	Videos      []vistaVideo
-	Obras       []vistaObra
-	Documentos  []vistaGrupoDocumentos
-	Faltan      int
+	Seccion      string
+	Titulo       string
+	URL          string
+	Grupos       []vistaGrupo
+	Integrantes  []vistaIntegrante
+	Videos       []vistaVideo
+	Obras        []vistaObra
+	Compositores []vistaCompositor
+	Documentos   []vistaGrupoDocumentos
+	Faltan       int
 }
 
 // vistaEnvio es el paso de revisión y envío y, una vez enviada, el estado de
@@ -154,11 +155,8 @@ type vistaEnvio struct {
 // --- Documentos ----------------------------------------------------------------
 
 // anclaDeDocumento es el identificador de HTML de la ranura de un requisito.
-func anclaDeDocumento(clave string, obraID int64) string {
-	if obraID == 0 {
-		return "doc-" + clave
-	}
-	return fmt.Sprintf("doc-%s-o%d", clave, obraID)
+func anclaDeDocumento(clave string, parte models.Parte) string {
+	return strings.TrimSuffix("doc-"+clave+"-"+prefijoDeParte(parte), "-")
 }
 
 // tamanoLegible expresa un tamaño en KB o MB, en la forma en que se dice.
@@ -177,12 +175,12 @@ func tamanoLegible(bytes int64) string {
 }
 
 // requisitoDeVista arma la ranura de un requisito con sus documentos.
-func (a *App) requisitoDeVista(idioma string, ab *postulacionAbierta, rq models.RequisitoDocumental, obraID int64, ordenDeObra int) vistaRequisito {
+func (a *App) requisitoDeVista(idioma string, ab *postulacionAbierta, rq models.RequisitoDocumental, parte models.Parte) vistaRequisito {
 	v := vistaRequisito{
-		Ancla: anclaDeDocumento(rq.Clave, obraID), Clave: rq.Clave, ObraID: obraID,
+		Ancla: anclaDeDocumento(rq.Clave, parte), Clave: rq.Clave, Parte: parte,
 		Etiqueta: rq.EtiquetaES, Ayuda: rq.AyudaES, Obligatorio: rq.Obligatorio,
 		TamanoMax: tamanoLegible(rq.TamanoMaxBytes), MaxArchivos: max(rq.MaxArchivos, 1),
-		Editable: ab.permiso.Documento(rq.Clave, obraID),
+		Editable: ab.permiso.Documento(rq.Clave, parte),
 	}
 	if idioma == models.IdiomaEN {
 		if rq.EtiquetaEN != "" {
@@ -200,13 +198,12 @@ func (a *App) requisitoDeVista(idioma string, ab *postulacionAbierta, rq models.
 	}
 	v.Formatos = strings.Join(formatos, a.vistas.T(idioma, "documentos.o"))
 	v.Accept = strings.Join(accept, ",")
-	identificador := identificadorDe(ab.p)
 	for _, d := range ab.p.Documentos {
-		if d.Clave != rq.Clave || d.ObraID != obraID {
+		if d.Clave != rq.Clave || d.Parte != parte {
 			continue
 		}
 		v.Documentos = append(v.Documentos, vistaDocumento{
-			ID: d.ID, Nombre: models.NombreDeDescarga(identificador, d, ordenDeObra), Tamano: tamanoLegible(d.Archivo.TamanoBytes),
+			ID: d.ID, Nombre: models.NombreDeDescarga(ab.p, d), Tamano: tamanoLegible(d.Archivo.TamanoBytes),
 			URL: fmt.Sprintf("/api/v1/documentos/%d/archivo", d.ID), Version: d.Version, Subido: d.SubidoAt, Quitar: v.Editable,
 			Tipo: tipoDeVisor(d.Archivo.MIME),
 		})
@@ -219,13 +216,27 @@ func (a *App) requisitoDeVista(idioma string, ab *postulacionAbierta, rq models.
 		v.Reemplaza = v.Documentos[0].ID
 	}
 	if v.Editable && !ab.permiso.Total {
-		v.Resaltado, v.Senalado = true, ab.senalados[claveDeSenalado(models.ProblemaDocumento, rq.Clave, obraID)]
+		v.Resaltado, v.Senalado = true, ab.senalados[models.ClaveDeElemento(models.ProblemaDocumento, rq.Clave, parte)]
 	}
 	return v
 }
 
-// documentosDeVista arma el paso de documentos: los de la postulación y, por
-// cada obra, los que pide su dotación (RF-DOC-04).
+// titularDeDocumentos dice de quién son los documentos de la postulación: del
+// solista, del ensamble —con su nombre, si ya se escribió— o de quien postula.
+func (a *App) titularDeDocumentos(idioma string, ab *postulacionAbierta) string {
+	clave, nombre := "documentos.de_postulante", ab.p.Campos["datos.nombre_completo"]
+	switch ab.p.Subcategoria {
+	case models.SubcategoriaSolista:
+		clave = "subcategoria.solista"
+	case models.SubcategoriaEnsamble:
+		clave, nombre = "subcategoria.ensamble", ab.p.Campos["datos.nombre_ensamble"]
+	}
+	return strings.TrimSuffix(a.vistas.T(idioma, clave)+" · "+nombre, " · ")
+}
+
+// documentosDeVista arma el paso de documentos: los de quien postula; por
+// cada compositor de las obras, los suyos, una sola vez; y, por cada obra, los
+// que pide su dotación (RF-DOC-04).
 func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGrupoDocumentos {
 	porAmbito := func(dotacionID int64, ambito models.AmbitoRequisito) []models.RequisitoDocumental {
 		var lista []models.RequisitoDocumental
@@ -236,11 +247,26 @@ func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGr
 		}
 		return lista
 	}
-	grupo := vistaGrupoDocumentos{ID: "docs-postulacion", Titulo: a.vistas.T(idioma, "documentos.de_postulacion")}
+	grupo := vistaGrupoDocumentos{ID: "docs-postulacion", Titulo: a.titularDeDocumentos(idioma, ab)}
 	for _, rq := range porAmbito(0, models.AmbitoPostulacion) {
-		grupo.Requisitos = append(grupo.Requisitos, a.requisitoDeVista(idioma, ab, rq, 0, 0))
+		grupo.Requisitos = append(grupo.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.Parte{}))
 	}
 	grupos := []vistaGrupoDocumentos{grupo}
+	if deCompositor := porAmbito(0, models.AmbitoCompositor); len(deCompositor) > 0 {
+		for _, compositor := range ab.p.Compositores {
+			g := vistaGrupoDocumentos{ID: fmt.Sprintf("docs-compositor-%d", compositor.ID),
+				Titulo: a.vistas.T(idioma, "postulacion.compositor") + " · " + compositor.Nombre}
+			for _, rq := range deCompositor {
+				g.Requisitos = append(g.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.DeCompositor(compositor.ID)))
+			}
+			grupos = append(grupos, g)
+		}
+		if len(ab.p.Obras) == 0 || slices.ContainsFunc(ab.p.Obras, func(o models.Obra) bool { return o.CompositorID == 0 }) {
+			// Falta el nombre de alguien: se dice por qué no se le pide aún.
+			grupos = append(grupos, vistaGrupoDocumentos{ID: "docs-sin-compositor", Titulo: a.vistas.T(idioma, "postulacion.compositores"),
+				Nota: a.vistas.T(idioma, "documentos.sin_compositor")})
+		}
+	}
 	for i, obra := range ab.p.Obras {
 		titulo := a.vistas.T(idioma, "postulacion.obra_n", i+1)
 		if nombre := obra.Campos["obra.titulo"]; nombre != "" {
@@ -254,7 +280,7 @@ func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGr
 			g.Nota = a.vistas.T(idioma, "documentos.sin_dotacion")
 		}
 		for _, rq := range porAmbito(dotacionID, models.AmbitoObra) {
-			g.Requisitos = append(g.Requisitos, a.requisitoDeVista(idioma, ab, rq, obra.ID, obra.Orden))
+			g.Requisitos = append(g.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.DeObra(obra.ID)))
 		}
 		grupos = append(grupos, g)
 	}
@@ -262,22 +288,28 @@ func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGr
 }
 
 // marcarRequisito pone el foco, y el error si lo hay, en la ranura de una
-// subida.
-func marcarRequisito(grupos []vistaGrupoDocumentos, clave string, obraID int64, mensaje string) {
-	for i := range grupos {
-		for j := range grupos[i].Requisitos {
-			rq := &grupos[i].Requisitos[j]
-			if rq.Clave == clave && rq.ObraID == obraID {
+// subida, y la deja como la que hay que repintar. Devuelve false si no existe.
+func (v *vistaPostulacion) marcarRequisito(clave string, parte models.Parte, mensaje string) bool {
+	for i := range v.Documentos {
+		for j := range v.Documentos[i].Requisitos {
+			rq := &v.Documentos[i].Requisitos[j]
+			if rq.Clave == clave && rq.Parte == parte {
 				rq.Foco, rq.Error = true, mensaje
+				v.Requisito = *rq
+				return true
 			}
 		}
 	}
+	return false
 }
 
 // POST /postulaciones/{id}/documentos   — sube un documento
 //
-// Formulario multipart con clave, obra_id, reemplaza (opcionales los dos
-// últimos) y archivo, en ese orden. Es la misma subida de la API.
+// Formulario multipart con clave, obra_id o compositor_id, reemplaza (los tres
+// opcionales) y archivo, en ese orden. Es la misma subida de la API.
+//
+// A htmx se le devuelve sólo la ranura de ese documento: las demás pueden
+// tener un archivo elegido que aún no se sube, y repintarlas lo perdería.
 func (a *App) subirDocumentoDelPaso(w http.ResponseWriter, r *http.Request) {
 	ab, ok := a.abrirPostulacion(w, r)
 	if !ok {
@@ -307,19 +339,26 @@ func (a *App) subirDocumentoDelPaso(w http.ResponseWriter, r *http.Request) {
 	if mensaje != "" && cual.clave == "" {
 		aviso, mensaje = &views.Aviso{Tipo: "error", Clave: regla.Errores[0].Clave}, ""
 	}
-	marcarRequisito(v.Documentos, cual.clave, cual.obraID, mensaje)
+	existe := v.marcarRequisito(cual.clave, cual.parte, mensaje)
 	if esHTMX(r) {
 		if aviso != nil {
 			v.Fallo = a.vistas.T(idiomaDe(r), aviso.Clave)
 		}
-		a.pintarFragmento(w, r, "f_documentos", v)
+		if !existe {
+			// La petición no dijo de qué documento era, o ya no se pide: no hay
+			// ranura que repintar, sólo el aviso.
+			w.Header().Set("HX-Reswap", "none")
+			a.pintarFragmento(w, r, "f_guardado", v)
+			return
+		}
+		a.pintarFragmento(w, r, "f_requisito", v)
 		return
 	}
 	if err != nil {
 		a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(cual.clave, cual.obraID)), http.StatusSeeOther)
+	http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(cual.clave, cual.parte)), http.StatusSeeOther)
 }
 
 // POST /postulaciones/{id}/documentos/{documento}/quitar   — retira un documento
@@ -347,37 +386,52 @@ func (a *App) quitarDocumentoDelPaso(w http.ResponseWriter, r *http.Request) {
 	}
 	v := a.vistaDe(r, ab, models.SeccionDocumentos)
 	v.GuardadoAhora = fallo == ""
-	marcarRequisito(v.Documentos, documento.Clave, documento.ObraID, fallo)
+	v.marcarRequisito(documento.Clave, documento.Parte, fallo)
 	switch {
 	case esHTMX(r):
-		a.pintarFragmento(w, r, "f_documentos", v)
+		a.pintarFragmento(w, r, "f_requisito", v)
 	case fallo != "":
 		a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, nil)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(documento.Clave, documento.ObraID)), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(documento.Clave, documento.Parte)), http.StatusSeeOther)
 	}
 }
 
 // --- Subsanación ---------------------------------------------------------------
 
-// etiquetaDeElemento nombra un elemento señalable, con su obra delante si es
-// de una obra: «Obra 2 · Duración en minutos».
-func (a *App) etiquetaDeElemento(idioma string, ab *postulacionAbierta, clase models.ClaseProblema, campo string, obraID int64) string {
-	etiqueta := a.nombreDeElemento(idioma, ab.cfg)(clase, campo)
-	for i, obra := range ab.p.Obras {
-		if obra.ID == obraID {
-			etiqueta = a.vistas.T(idioma, "postulacion.obra_n", i+1) + " · " + etiqueta
+// nombreDeParte nombra la obra o el compositor de un elemento: «Obra 2»,
+// «Silvestre Revueltas». Vacío si es de la postulación, o si aquello de lo que
+// era ya no está en ella.
+func (a *App) nombreDeParte(idioma string, p models.Postulacion, parte models.Parte) string {
+	for i, obra := range p.Obras {
+		if obra.ID == parte.ObraID {
+			return a.vistas.T(idioma, "postulacion.obra_n", i+1)
 		}
+	}
+	for _, compositor := range p.Compositores {
+		if compositor.ID == parte.CompositorID {
+			return compositor.Nombre
+		}
+	}
+	return ""
+}
+
+// etiquetaDeElemento nombra un elemento señalable, con su obra o su compositor
+// delante: «Obra 2 · Duración en minutos».
+func (a *App) etiquetaDeElemento(idioma string, ab *postulacionAbierta, clase models.ClaseProblema, campo string, parte models.Parte) string {
+	etiqueta := a.nombreDeElemento(idioma, ab.cfg)(clase, campo)
+	if nombre := a.nombreDeParte(idioma, ab.p, parte); nombre != "" {
+		etiqueta = nombre + " · " + etiqueta
 	}
 	return etiqueta
 }
 
 // urlDeElemento lleva al control de un elemento señalable, en su paso.
-func urlDeElemento(base string, clase models.ClaseProblema, campo string, obraID int64) string {
-	ancla := idDeCampo(campo, obraID)
+func urlDeElemento(base string, clase models.ClaseProblema, campo string, parte models.Parte) string {
+	ancla := idDeCampo(campo, parte)
 	switch {
 	case clase == models.ProblemaDocumento:
-		ancla = anclaDeDocumento(campo, obraID)
+		ancla = anclaDeDocumento(campo, parte)
 	case campo == models.CampoIntegrantes, campo == models.CampoVideos, campo == models.CampoObras:
 		ancla = campo
 	}
@@ -393,8 +447,8 @@ func (a *App) subsanacionDeVista(idioma string, ab *postulacionAbierta) *vistaSu
 	v := &vistaSubsanacion{Mensaje: views.Markdown(s.Mensaje), FechaLimite: s.FechaLimite}
 	for _, problema := range s.Problemas {
 		v.Problemas = append(v.Problemas, vistaProblema{
-			Etiqueta: a.etiquetaDeElemento(idioma, ab, problema.Clase, problema.Campo, problema.ObraID),
-			Problema: problema.Problema, URL: urlDeElemento(base, problema.Clase, problema.Campo, problema.ObraID),
+			Etiqueta: a.etiquetaDeElemento(idioma, ab, problema.Clase, problema.Campo, problema.Parte),
+			Problema: problema.Problema, URL: urlDeElemento(base, problema.Clase, problema.Campo, problema.Parte),
 		})
 	}
 	for _, solicitud := range s.Solicitudes {
@@ -405,72 +459,83 @@ func (a *App) subsanacionDeVista(idioma string, ab *postulacionAbierta) *vistaSu
 			estado, clase = "subsanacion.solicitud_negada", "cerrada"
 		}
 		v.Solicitudes = append(v.Solicitudes, vistaSolicitud{
-			Etiqueta:      a.etiquetaDeElemento(idioma, ab, solicitud.Clase, solicitud.Campo, solicitud.ObraID),
+			Etiqueta:      a.etiquetaDeElemento(idioma, ab, solicitud.Clase, solicitud.Campo, solicitud.Parte),
 			Justificacion: solicitud.Justificacion, Estado: estado, Clase: clase, Motivo: solicitud.MotivoRespuesta,
 		})
 	}
 	return v
 }
 
-// elementoDeDesbloqueo codifica un elemento en el valor de una opción:
-// «clase|campo|obra».
-func elementoDeDesbloqueo(clase models.ClaseProblema, campo string, obraID int64) string {
-	return fmt.Sprintf("%s|%s|%d", clase, campo, obraID)
-}
-
-// elementosParaDesbloqueo lista lo que el postulante puede pedir que se le
-// desbloquee: todo campo, lista o documento de su postulación que hoy no
-// puede modificar. Los campos extendidos no se desbloquean (RF-CLI-26).
-func (a *App) elementosParaDesbloqueo(idioma string, ab *postulacionAbierta) []vistaOpcion {
+// opcionesDeElementos lista los campos, listas y documentos de una postulación
+// que cumplen una condición, como opciones de un control: es lo que el revisor
+// puede señalar y lo que el postulante puede pedir que se le desbloquee. No
+// incluye los campos extendidos, que no se desbloquean (RF-CLI-26), ni los que
+// no aplican (la sede de un concierto en la Ciudad de México).
+func (a *App) opcionesDeElementos(idioma string, ab *postulacionAbierta, incluir func(clase models.ClaseProblema, campo string, parte models.Parte) bool) []vistaOpcion {
 	var opciones []vistaOpcion
-	agregar := func(clase models.ClaseProblema, campo string, obraID int64, prefijo string) {
-		desbloqueado := ab.permiso.Campo(campo, obraID)
-		if clase == models.ProblemaDocumento {
-			desbloqueado = ab.permiso.Documento(campo, obraID)
+	agregar := func(clase models.ClaseProblema, campo string, parte models.Parte, seccion string) {
+		if !incluir(clase, campo, parte) {
+			return
 		}
-		if !desbloqueado {
-			opciones = append(opciones, vistaOpcion{Valor: elementoDeDesbloqueo(clase, campo, obraID),
-				Texto: prefijo + a.etiquetaDeElemento(idioma, ab, clase, campo, obraID)})
+		texto := a.etiquetaDeElemento(idioma, ab, clase, campo, parte)
+		if seccion != "" {
+			texto = a.vistas.T(idioma, "seccion."+seccion) + " · " + texto
 		}
+		opciones = append(opciones, vistaOpcion{Valor: models.ClaveDeElemento(clase, campo, parte), Texto: texto})
 	}
-	seccion := func(s string) string { return a.vistas.T(idioma, "seccion."+s) + " · " }
 	for _, def := range ab.formulario.Campos {
-		agregar(models.ProblemaCampo, def.Ruta, 0, seccion(models.SeccionDeElemento(models.ProblemaCampo, def.Ruta)))
+		if models.CampoAplica(def, ab.p.Campos) {
+			agregar(models.ProblemaCampo, def.Ruta, models.Parte{}, models.SeccionDeElemento(models.ProblemaCampo, def.Ruta))
+		}
 	}
 	if ab.formulario.TieneIntegrantes {
-		agregar(models.ProblemaCampo, models.CampoIntegrantes, 0, seccion(models.SeccionDatos))
+		agregar(models.ProblemaCampo, models.CampoIntegrantes, models.Parte{}, models.SeccionDatos)
 	}
 	if ab.formulario.TieneVideos {
-		agregar(models.ProblemaCampo, models.CampoVideos, 0, seccion(models.SeccionDatos))
+		agregar(models.ProblemaCampo, models.CampoVideos, models.Parte{}, models.SeccionDatos)
 	}
-	agregar(models.ProblemaCampo, models.CampoObras, 0, "")
+	agregar(models.ProblemaCampo, models.CampoObras, models.Parte{}, "")
 	for _, obra := range ab.p.Obras {
 		for _, def := range ab.formulario.CamposObra {
-			agregar(models.ProblemaCampo, def.Ruta, obra.ID, "")
+			agregar(models.ProblemaCampo, def.Ruta, models.DeObra(obra.ID), "")
+		}
+	}
+	for _, compositor := range ab.p.Compositores {
+		for _, def := range ab.formulario.CamposCompositor {
+			agregar(models.ProblemaCampo, def.Ruta, models.DeCompositor(compositor.ID), "")
 		}
 	}
 	for _, grupo := range a.documentosDeVista(idioma, ab) {
 		for _, rq := range grupo.Requisitos {
-			agregar(models.ProblemaDocumento, rq.Clave, rq.ObraID, seccion(models.SeccionDocumentos))
+			agregar(models.ProblemaDocumento, rq.Clave, rq.Parte, models.SeccionDocumentos)
 		}
 	}
 	return opciones
 }
 
+// elementosParaDesbloqueo lista lo que el postulante puede pedir que se le
+// desbloquee: todo lo de su postulación que hoy no puede modificar.
+func (a *App) elementosParaDesbloqueo(idioma string, ab *postulacionAbierta) []vistaOpcion {
+	return a.opcionesDeElementos(idioma, ab, func(clase models.ClaseProblema, campo string, parte models.Parte) bool {
+		if clase == models.ProblemaDocumento {
+			return !ab.permiso.Documento(campo, parte)
+		}
+		return !ab.permiso.Campo(campo, parte)
+	})
+}
+
 // POST /postulaciones/{id}/desbloqueos   — pide corregir algo que el revisor no señaló
 //
-// Campos: elemento («clase|campo|obra») y justificacion. Lo resuelve el
+// Campos: elemento («clase|campo|parte») y justificacion. Lo resuelve el
 // revisor (RF-POST-14).
 func (a *App) solicitarDesbloqueoDelPaso(w http.ResponseWriter, r *http.Request) {
 	ab, ok := a.abrirPostulacion(w, r)
 	if !ok {
 		return
 	}
-	partes := strings.SplitN(r.PostFormValue("elemento"), "|", 3)
 	solicitud := models.SolicitudDesbloqueo{Justificacion: textoDeFormulario(r.PostFormValue("justificacion"))}
-	if len(partes) == 3 {
-		solicitud.Clase, solicitud.Campo = models.ClaseProblema(partes[0]), partes[1]
-		solicitud.ObraID, _ = strconv.ParseInt(partes[2], 10, 64)
+	if clase, campo, parte, ok := models.ElementoDeClave(r.PostFormValue("elemento")); ok {
+		solicitud.Clase, solicitud.Campo, solicitud.Parte = clase, campo, parte
 	}
 	err := a.datos.SolicitarDesbloqueo(r.Context(), a.actorDe(r), sesionDe(r).Usuario.ID, ab.p.ID, solicitud)
 	fallo, respondido := a.rechazo(w, r, "solicitar un desbloqueo", err)
@@ -526,16 +591,12 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 		if strings.Contains(mensaje, "%s") {
 			mensaje = fmt.Sprintf(mensaje, nombre)
 		}
-		if b.ObraID != 0 {
-			for i, obra := range ab.p.Obras {
-				if obra.ID == b.ObraID {
-					mensaje = a.vistas.T(idioma, "postulacion.obra_n", i+1) + ": " + mensaje
-				}
-			}
+		if parte := a.nombreDeParte(idioma, ab.p, b.Parte); parte != "" {
+			mensaje = parte + ": " + mensaje
 		}
 		url := base + "/" + b.Seccion
 		if b.Seccion != models.SeccionEnvio {
-			url = urlDeElemento(base, clase, campo, b.ObraID)
+			url = urlDeElemento(base, clase, campo, b.Parte)
 		}
 		e.Faltantes = append(e.Faltantes, vistaFaltante{Mensaje: a.vistas.T(idioma, "seccion."+b.Seccion) + " · " + mensaje, Ancla: url})
 	}
@@ -554,7 +615,7 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 		}
 		paso := a.vistaDe(r, &soloLectura, seccion)
 		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), URL: base + "/" + seccion,
-			Grupos: paso.Grupos, Obras: paso.Obras, Documentos: paso.Documentos, Faltan: pendientes[seccion]}
+			Grupos: paso.Grupos, Obras: paso.Obras, Compositores: paso.Compositores, Documentos: paso.Documentos, Faltan: pendientes[seccion]}
 		if paso.TieneIntegrantes {
 			resumen.Integrantes = paso.Integrantes
 		}

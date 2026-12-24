@@ -538,6 +538,16 @@ func ValidarDotacion(d Dotacion, tipo TipoConvocatoria) []ErrorCampo {
 	return errores
 }
 
+// ambitosDe devuelve a qué puede adjuntarse un documento en una convocatoria.
+// Sólo en Intérpretes hay compositores aparte: en Compositores quien compone
+// es quien postula, y su fotografía es la de la postulación.
+func ambitosDe(tipo TipoConvocatoria) []AmbitoRequisito {
+	if tipo == TipoInterpretes {
+		return []AmbitoRequisito{AmbitoPostulacion, AmbitoCompositor, AmbitoObra}
+	}
+	return []AmbitoRequisito{AmbitoPostulacion, AmbitoObra}
+}
+
 // ValidarRequisito valida un requisito documental (RF-CONV-07) contra la
 // configuración de su convocatoria.
 func ValidarRequisito(rq RequisitoDocumental, cfg ConfiguracionConvocatoria) []ErrorCampo {
@@ -546,7 +556,7 @@ func ValidarRequisito(rq RequisitoDocumental, cfg ConfiguracionConvocatoria) []E
 		errores = append(errores, ErrorCampo{Campo: "clave", Clave: "error.clave_invalida"})
 	}
 	errores = requerido(errores, "etiqueta_es", rq.EtiquetaES, longitudMaxTexto)
-	if rq.Ambito != AmbitoPostulacion && rq.Ambito != AmbitoObra {
+	if !slices.Contains(ambitosDe(cfg.Convocatoria.Tipo), rq.Ambito) {
 		errores = append(errores, ErrorCampo{Campo: "ambito", Clave: "error.ambito_invalido"})
 	}
 	if rq.DotacionID != 0 {
@@ -557,7 +567,7 @@ func ValidarRequisito(rq RequisitoDocumental, cfg ConfiguracionConvocatoria) []E
 		switch {
 		case !existe:
 			errores = append(errores, ErrorCampo{Campo: "dotacion_id", Clave: "error.dotacion_inexistente"})
-		case rq.Ambito == AmbitoPostulacion:
+		case rq.Ambito != AmbitoObra:
 			errores = append(errores, ErrorCampo{Campo: "ambito", Clave: "error.ambito_dotacion"})
 		}
 	}
@@ -799,9 +809,14 @@ func megabytes(n int64) int64 { return n << 20 }
 // contenido editorial inicial, igual que las plantillas de correo.
 func RequisitosIniciales(tipo TipoConvocatoria) []RequisitoDocumental {
 	pdf := []string{"application/pdf"}
+	// La etiqueta dice de quién es la fotografía: en Intérpretes se piden dos
+	// distintas, la de quien toca y la de cada compositor.
 	fotografia := RequisitoDocumental{
-		Clave: "fotografia", EtiquetaES: "Fotografía", EtiquetaEN: "Photograph", Ambito: AmbitoPostulacion,
+		Clave: "fotografia", EtiquetaES: "Fotografía de quien postula", EtiquetaEN: "Photograph of the applicant", Ambito: AmbitoPostulacion,
 		Obligatorio: true, MimesPermitidos: []string{"image/jpeg", "image/png"}, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 1,
+	}
+	if tipo == TipoInterpretes {
+		fotografia.EtiquetaES, fotografia.EtiquetaEN = "Fotografía del solista o del ensamble", "Photograph of the soloist or ensemble"
 	}
 	partitura := RequisitoDocumental{
 		Clave: "partitura", EtiquetaES: "Partitura", EtiquetaEN: "Score", Ambito: AmbitoObra,
@@ -818,7 +833,11 @@ func RequisitosIniciales(tipo TipoConvocatoria) []RequisitoDocumental {
 				TamanoMaxBytes: megabytes(30), MaxArchivos: 1, Orden: 4},
 		}
 	}
-	return []RequisitoDocumental{fotografia, partitura,
+	return []RequisitoDocumental{fotografia,
+		{Clave: "fotografia_compositor", EtiquetaES: "Fotografía del compositor o la compositora", EtiquetaEN: "Photograph of the composer",
+			AyudaES: "Una sola por persona, aunque propongas varias de sus obras.", AyudaEN: "Only one per person, even if you propose several of their works.",
+			Ambito: AmbitoCompositor, Obligatorio: true, MimesPermitidos: fotografia.MimesPermitidos, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 2},
+		partitura,
 		{Clave: "autorizacion", EtiquetaES: "Autorización del titular de la obra", EtiquetaEN: "Authorisation from the rights holder",
 			Ambito: AmbitoObra, Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(10), MaxArchivos: 1, Orden: 3},
 	}
@@ -879,8 +898,10 @@ const (
 	CampoDecimal           TipoCampo = "decimal"            // número con decimales (sólo campos extendidos)
 )
 
-// CondicionFueraDeCDMX es la condición de los campos de sede: son
-// obligatorios si el concierto se propone fuera de la Ciudad de México (RN-06).
+// CondicionFueraDeCDMX es la condición de los campos de sede. Fuera de la
+// Ciudad de México son obligatorios (RN-06); en la Ciudad de México no
+// existen: la sede, la fecha y la hora las elige la CNMO, y el sistema no
+// admite que se capturen.
 const CondicionFueraDeCDMX = "fuera_de_cdmx"
 
 // DefinicionCampo describe un campo del formulario de postulación. Es la
@@ -890,7 +911,7 @@ type DefinicionCampo struct {
 	Ruta        string    // ruta canónica: «datos.telefono», «concierto.entidad», «obra.titulo»
 	Tipo        TipoCampo //
 	Obligatorio bool      // exigido para enviar
-	Condicion   string    // si no está vacía, el campo es obligatorio cuando la condición se cumple
+	Condicion   string    // si no está vacía, el campo sólo existe —y es obligatorio— cuando la condición se cumple
 	Longitud    int       // máximo de caracteres (textos)
 	Minimo      int       // rango (enteros)
 	Maximo      int       //
@@ -911,6 +932,7 @@ type DefinicionCampo struct {
 type DefinicionFormulario struct {
 	Campos           []DefinicionCampo // de la postulación: datos generales y propuesta de concierto
 	CamposObra       []DefinicionCampo // de cada obra
+	CamposCompositor []DefinicionCampo // de cada compositor de las obras (sólo Intérpretes)
 	TieneIntegrantes bool              // ensambles
 	TieneVideos      bool              // Intérpretes
 }
@@ -923,6 +945,12 @@ func (f DefinicionFormulario) Campo(ruta string) (DefinicionCampo, bool) {
 // CampoDeObra busca una definición por su ruta entre los campos de una obra.
 func (f DefinicionFormulario) CampoDeObra(ruta string) (DefinicionCampo, bool) {
 	return buscarCampo(f.CamposObra, ruta)
+}
+
+// CampoDeCompositor busca una definición por su ruta entre los campos de un
+// compositor.
+func (f DefinicionFormulario) CampoDeCompositor(ruta string) (DefinicionCampo, bool) {
+	return buscarCampo(f.CamposCompositor, ruta)
 }
 
 func buscarCampo(campos []DefinicionCampo, ruta string) (DefinicionCampo, bool) {
@@ -987,7 +1015,7 @@ func camposDeEnsamble() []DefinicionCampo {
 }
 
 // camposDeConcierto es la propuesta de concierto de Intérpretes (§5.3.3). Los
-// cuatro campos de sede son obligatorios sólo fuera de la Ciudad de México.
+// campos de sede sólo existen fuera de la Ciudad de México.
 func camposDeConcierto() []DefinicionCampo {
 	const tabla = "propuesta_concierto"
 	deSede := func(columna string, tipo TipoCampo, longitud int) DefinicionCampo {
@@ -1002,11 +1030,22 @@ func camposDeConcierto() []DefinicionCampo {
 		deSede("sede_domicilio", CampoTextoLargo, LimiteTextoLargo),
 		deSede("fecha_concierto", CampoFecha, 0),
 		deSede("hora_concierto", CampoHora, 0),
+		deSede("sede_contacto", CampoCorreo, 0),
 	}
+}
+
+// camposDeCompositor son los datos de quien compuso las obras de un programa
+// de Intérpretes. Su nombre no está aquí: se escribe en cada obra, y de ahí
+// sabe el sistema qué compositores hay (ADR 0033).
+func camposDeCompositor() []DefinicionCampo {
+	return []DefinicionCampo{campo("compositor", "compositor", "semblanza", CampoTextoLargo, true, LimiteSemblanza)}
 }
 
 // camposDeObra son los datos de una obra: repertorio propuesto en Intérpretes
 // (§5.3.4) u obra de autoría propia en Compositores (§5.3.6).
+//
+// Los requerimientos técnicos sólo son de la obra en Compositores, donde no
+// hay un concierto que los reúna. En Intérpretes son del concierto.
 func camposDeObra(tipo TipoConvocatoria) []DefinicionCampo {
 	const tabla = "obra"
 	duracion := campo("obra", tabla, "duracion_min", CampoEntero, true, 0)
@@ -1029,9 +1068,7 @@ func camposDeObra(tipo TipoConvocatoria) []DefinicionCampo {
 		campo("obra", tabla, "compositor", CampoTexto, true, 200),
 		duracion,
 		estreno,
-		campo("obra", tabla, "semblanza_compositor", CampoTextoLargo, true, LimiteSemblanza),
 		campo("obra", tabla, "nota_obra", CampoTextoLargo, true, LimiteTextoLargo),
-		campo("obra", tabla, "requerimientos_tecnicos", CampoTextoLargo, false, LimiteTextoLargo),
 		campo("obra", tabla, "liga_media", CampoURL, true, 0),
 	}
 }
@@ -1050,6 +1087,7 @@ func FormularioDe(tipo TipoConvocatoria, sub Subcategoria) DefinicionFormulario 
 	}
 	if tipo == TipoInterpretes {
 		f.Campos = append(f.Campos, camposDeConcierto()...)
+		f.CamposCompositor = camposDeCompositor()
 		f.TieneVideos = true
 	}
 	return f
@@ -1328,7 +1366,7 @@ func seccionDeRuta(ruta string) string {
 	switch {
 	case strings.HasPrefix(ruta, "concierto."):
 		return SeccionConcierto
-	case strings.HasPrefix(ruta, "obra."):
+	case strings.HasPrefix(ruta, "obra."), strings.HasPrefix(ruta, "compositor."):
 		return SeccionObras
 	}
 	return SeccionDatos
@@ -1346,6 +1384,13 @@ func CondicionCumplida(condicion string, campos map[string]string) bool {
 	return entidad != "" && entidad != EntidadCDMX
 }
 
+// CampoAplica indica si un campo del formulario existe para una postulación
+// con estos valores: siempre, salvo que dependa de una condición que hoy no
+// se cumple. Un campo que no aplica no se captura, no se muestra y no se envía.
+func CampoAplica(def DefinicionCampo, campos map[string]string) bool {
+	return def.Condicion == "" || CondicionCumplida(def.Condicion, campos)
+}
+
 // ValidarParaEnvio comprueba que una postulación esté completa y devuelve la
 // lista exacta de lo que le falta (RN-03). Lista vacía = puede enviarse.
 //
@@ -1358,9 +1403,10 @@ func CondicionCumplida(condicion string, campos map[string]string) bool {
 //  2. en ensambles, al menos un integrante (RN-10);
 //  3. en Intérpretes, de una a tres ligas de video sin problemas (RN-08);
 //  4. al menos una obra, sin pasar del máximo ni de la duración total
-//     permitida (RN-05), y cada obra con sus campos obligatorios;
-//  5. los documentos obligatorios de la postulación y de cada obra, según la
-//     dotación de cada una (RN-07);
+//     permitida (RN-05), y cada obra con sus campos obligatorios; en
+//     Intérpretes, además, la semblanza de cada compositor, una sola vez;
+//  5. los documentos obligatorios de la postulación, de cada compositor y de
+//     cada obra, según la dotación de cada una (RN-07);
 //  6. que el titular haya verificado su correo (RF-AUT-02).
 //
 // Un valor capturado que ya no es válido también bloquea: por ejemplo, una
@@ -1372,42 +1418,45 @@ func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usua
 	ctx := ContextoCampos{Ahora: ahora, PaisResidencia: p.Campos["datos.pais_residencia"], Dotaciones: cfg.Dotaciones}
 
 	var bloqueadores []Bloqueador
-	agregar := func(seccion, campo string, obraID int64, clave string) {
-		bloqueadores = append(bloqueadores, Bloqueador{Seccion: seccion, Campo: campo, ObraID: obraID, Clave: clave})
+	agregar := func(seccion, campo string, parte Parte, clave string) {
+		bloqueadores = append(bloqueadores, Bloqueador{Seccion: seccion, Campo: campo, Parte: parte, Clave: clave})
 	}
-	revisar := func(definiciones []DefinicionCampo, valores map[string]string, obraID int64) {
+	revisar := func(definiciones []DefinicionCampo, valores map[string]string, parte Parte) {
 		for _, def := range definiciones {
+			if !CampoAplica(def, p.Campos) {
+				continue
+			}
 			valor := strings.TrimSpace(valores[def.Ruta])
 			switch {
 			case valor == "":
-				if def.Obligatorio || CondicionCumplida(def.Condicion, p.Campos) {
-					agregar(seccionDeRuta(def.Ruta), def.Ruta, obraID, "bloqueo.campo_requerido")
+				if def.Obligatorio || def.Condicion != "" {
+					agregar(seccionDeRuta(def.Ruta), def.Ruta, parte, "bloqueo.campo_requerido")
 				}
 			case ValidarValorDeCampo(def, valor, ctx) != "":
-				agregar(seccionDeRuta(def.Ruta), def.Ruta, obraID, "bloqueo.campo_invalido")
+				agregar(seccionDeRuta(def.Ruta), def.Ruta, parte, "bloqueo.campo_invalido")
 			}
 		}
 	}
 
 	// 1. Datos generales y propuesta de concierto.
-	revisar(formulario.Campos, p.Campos, 0)
+	revisar(formulario.Campos, p.Campos, Parte{})
 
 	// 2. Integrantes del ensamble.
 	if formulario.TieneIntegrantes && len(p.Integrantes) == 0 {
-		agregar(SeccionDatos, "integrantes", 0, "bloqueo.sin_integrantes")
+		agregar(SeccionDatos, "integrantes", Parte{}, "bloqueo.sin_integrantes")
 	}
 
 	// 3. Ligas de video.
 	if formulario.TieneVideos {
 		switch {
 		case len(p.Videos) == 0:
-			agregar(SeccionDatos, "videos", 0, "bloqueo.sin_videos")
+			agregar(SeccionDatos, "videos", Parte{}, "bloqueo.sin_videos")
 		case len(p.Videos) > c.MaxVideos:
-			agregar(SeccionDatos, "videos", 0, "bloqueo.demasiados_videos")
+			agregar(SeccionDatos, "videos", Parte{}, "bloqueo.demasiados_videos")
 		}
 		for _, video := range p.Videos {
 			if video.Estado == EnlaceInaccesible || video.Estado == EnlaceNoPublico {
-				agregar(SeccionDatos, "videos", 0, "bloqueo.video_con_problema")
+				agregar(SeccionDatos, "videos", Parte{}, "bloqueo.video_con_problema")
 				break
 			}
 		}
@@ -1416,48 +1465,54 @@ func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usua
 	// 4. Obras.
 	switch {
 	case len(p.Obras) == 0:
-		agregar(SeccionObras, "obras", 0, "bloqueo.sin_obras")
+		agregar(SeccionObras, "obras", Parte{}, "bloqueo.sin_obras")
 	case c.MaxObras > 0 && len(p.Obras) > c.MaxObras:
-		agregar(SeccionObras, "obras", 0, "bloqueo.demasiadas_obras")
+		agregar(SeccionObras, "obras", Parte{}, "bloqueo.demasiadas_obras")
 	}
 	duracionTotal := 0
 	for _, obra := range p.Obras {
-		revisar(formulario.CamposObra, obra.Campos, obra.ID)
+		revisar(formulario.CamposObra, obra.Campos, DeObra(obra.ID))
 		if minutos, err := strconv.Atoi(obra.Campos["obra.duracion_min"]); err == nil {
 			duracionTotal += minutos
 		}
 	}
+	for _, compositor := range p.Compositores {
+		revisar(formulario.CamposCompositor, compositor.Campos, DeCompositor(compositor.ID))
+	}
 	if c.DuracionMaxProgramaMin > 0 && duracionTotal > c.DuracionMaxProgramaMin {
-		agregar(SeccionObras, "obras", 0, "bloqueo.duracion_excedida")
+		agregar(SeccionObras, "obras", Parte{}, "bloqueo.duracion_excedida")
 	}
 	// La mínima sólo se exige con obras: sin ninguna ya hay un bloqueador.
 	if c.DuracionMinProgramaMin > 0 && len(p.Obras) > 0 && duracionTotal < c.DuracionMinProgramaMin {
-		agregar(SeccionObras, "obras", 0, "bloqueo.duracion_insuficiente")
+		agregar(SeccionObras, "obras", Parte{}, "bloqueo.duracion_insuficiente")
 	}
 
 	// 5. Documentos obligatorios.
-	tiene := func(clave string, obraID int64) bool {
-		return slices.ContainsFunc(p.Documentos, func(d Documento) bool { return d.Clave == clave && d.ObraID == obraID })
+	tiene := func(clave string, parte Parte) bool {
+		return slices.ContainsFunc(p.Documentos, func(d Documento) bool { return d.Clave == clave && d.Parte == parte })
 	}
-	exigir := func(dotacionID, obraID int64, ambito AmbitoRequisito) {
+	exigir := func(dotacionID int64, parte Parte, ambito AmbitoRequisito) {
 		for _, requisito := range RequisitosAplicables(cfg.Requisitos, dotacionID) {
-			if requisito.Ambito == ambito && requisito.Obligatorio && !tiene(requisito.Clave, obraID) {
+			if requisito.Ambito == ambito && requisito.Obligatorio && !tiene(requisito.Clave, parte) {
 				bloqueadores = append(bloqueadores, Bloqueador{Seccion: SeccionDocumentos, Campo: "documento." + requisito.Clave,
-					ObraID: obraID, Clave: "bloqueo.documento_faltante", Requisito: &requisito})
+					Parte: parte, Clave: "bloqueo.documento_faltante", Requisito: &requisito})
 			}
 		}
 	}
-	exigir(0, 0, AmbitoPostulacion)
+	exigir(0, Parte{}, AmbitoPostulacion)
+	for _, compositor := range p.Compositores {
+		exigir(0, DeCompositor(compositor.ID), AmbitoCompositor)
+	}
 	for _, obra := range p.Obras {
 		// La dotación de CADA obra decide qué documentos se le piden. Si aún
 		// no se elige, valen las reglas generales.
 		dotacionID, _ := strconv.ParseInt(obra.Campos["obra.dotacion_id"], 10, 64)
-		exigir(dotacionID, obra.ID, AmbitoObra)
+		exigir(dotacionID, DeObra(obra.ID), AmbitoObra)
 	}
 
 	// 6. Correo verificado.
 	if !titular.EmailVerificado() {
-		agregar(SeccionEnvio, "cuenta.email", 0, "bloqueo.correo_sin_verificar")
+		agregar(SeccionEnvio, "cuenta.email", Parte{}, "bloqueo.correo_sin_verificar")
 	}
 	return bloqueadores
 }
@@ -1562,19 +1617,35 @@ func ValidarArchivo(rq RequisitoDocumental, nombre, mime string, tamano int64) [
 	return validarFormato(rq.MimesPermitidos, rq.TamanoMaxBytes, nombre, mime, tamano)
 }
 
+// validarParte comprueba que la obra o el compositor de un elemento sean de la
+// postulación, y que no se indiquen los dos a la vez.
+func validarParte(p Postulacion, parte Parte) []ErrorCampo {
+	if parte.CompositorID != 0 && (parte.ObraID != 0 || !slices.ContainsFunc(p.Compositores, func(c Compositor) bool { return c.ID == parte.CompositorID })) {
+		return []ErrorCampo{{Campo: "compositor_id", Clave: "error.compositor_ajeno"}}
+	}
+	if parte.ObraID != 0 && !slices.ContainsFunc(p.Obras, func(o Obra) bool { return o.ID == parte.ObraID }) {
+		return []ErrorCampo{{Campo: "obra_id", Clave: "error.obra_ajena"}}
+	}
+	return nil
+}
+
 // RequisitoParaDocumento resuelve qué requisito cumple un documento que se
-// quiere subir, a partir de su clave y de la obra a la que pertenece.
+// quiere subir, a partir de su clave y de la parte de la postulación a la que
+// pertenece.
 //
 // La regla efectiva depende de la dotación de la obra (RN-07): un mismo
 // «audio» puede ser opcional para un cuarteto y obligatorio para una obra
 // electroacústica, con formatos y tamaños distintos.
-func RequisitoParaDocumento(p Postulacion, cfg ConfiguracionConvocatoria, clave string, obraID int64) (RequisitoDocumental, []ErrorCampo) {
+func RequisitoParaDocumento(p Postulacion, cfg ConfiguracionConvocatoria, clave string, parte Parte) (RequisitoDocumental, []ErrorCampo) {
 	ambito, dotacionID := AmbitoPostulacion, int64(0)
-	if obraID != 0 {
-		posicion := slices.IndexFunc(p.Obras, func(o Obra) bool { return o.ID == obraID })
-		if posicion < 0 {
-			return RequisitoDocumental{}, []ErrorCampo{{Campo: "obra_id", Clave: "error.obra_ajena"}}
-		}
+	if errores := validarParte(p, parte); len(errores) > 0 {
+		return RequisitoDocumental{}, errores
+	}
+	switch {
+	case parte.CompositorID != 0:
+		ambito = AmbitoCompositor
+	case parte.ObraID != 0:
+		posicion := slices.IndexFunc(p.Obras, func(o Obra) bool { return o.ID == parte.ObraID })
 		ambito = AmbitoObra
 		// Sin dotación elegida valen las reglas generales (ParseInt da 0).
 		dotacionID, _ = strconv.ParseInt(p.Obras[posicion].Campos["obra.dotacion_id"], 10, 64)
@@ -1620,13 +1691,24 @@ func LugarDeNuevoDocumento(rq RequisitoDocumental, vigentes []Documento, reempla
 }
 
 // NombreDeDescarga arma el nombre con que se descarga un documento. Es
-// predecible —folio, requisito, obra y versión— y no usa el nombre que le
-// puso quien lo subió, que puede traer datos personales o caracteres
-// problemáticos. identificador es el folio, o «borrador-N» si aún no hay.
-func NombreDeDescarga(identificador string, d Documento, ordenDeObra int) string {
-	nombre := identificador + "_" + d.Clave
-	if ordenDeObra > 0 {
-		nombre += "_obra" + strconv.Itoa(ordenDeObra)
+// predecible —folio, requisito, obra o compositor, y versión— y no usa el
+// nombre que le puso quien lo subió, que puede traer datos personales o
+// caracteres problemáticos. Mientras no hay folio empieza con «borrador-N».
+func NombreDeDescarga(p Postulacion, d Documento) string {
+	nombre := p.Folio
+	if nombre == "" {
+		nombre = "borrador-" + strconv.FormatInt(p.ID, 10)
+	}
+	nombre += "_" + d.Clave
+	for _, obra := range p.Obras {
+		if obra.ID == d.ObraID {
+			nombre += "_obra" + strconv.Itoa(obra.Orden)
+		}
+	}
+	for _, compositor := range p.Compositores {
+		if compositor.ID == d.CompositorID {
+			nombre += "_" + NombreParaArchivo(compositor.Nombre)
+		}
 	}
 	return nombre + "_v" + strconv.Itoa(d.Version) + ExtensionDeMIME(d.Archivo.MIME)
 }
@@ -1668,6 +1750,149 @@ func FolioDe(numeroDeEdicion int, tipo TipoConvocatoria, consecutivo int) string
 		sigla = "COM"
 	}
 	return fmt.Sprintf("FIM%d-%s-%04d", numeroDeEdicion, sigla, consecutivo)
+}
+
+// --- Compositores de las obras (ADR 0033) -------------------------------------
+
+// NombreComparable reduce un nombre de persona a lo que lo distingue: sin
+// mayúsculas, acentos, puntos ni espacios de más. «Silvestre  REVUELTAS» y
+// «silvestre revueltas» son el mismo nombre; «S. Revueltas», no.
+func NombreComparable(nombre string) string {
+	var limpio strings.Builder
+	for _, r := range strings.ToLower(sinAcentos.Replace(nombre)) {
+		switch {
+		case unicode.Is(unicode.Mn, r):
+			// Un acento escrito como carácter aparte (así llega de macOS).
+		case unicode.IsLetter(r), unicode.IsDigit(r):
+			limpio.WriteRune(r)
+		default:
+			limpio.WriteByte(' ')
+		}
+	}
+	return strings.Join(strings.Fields(limpio.String()), " ")
+}
+
+// distanciaDeEdicion cuenta cuántas letras hay que cambiar, añadir o quitar
+// para pasar de un texto a otro (Levenshtein).
+func distanciaDeEdicion(a, b string) int {
+	letras := []rune(b)
+	previa := make([]int, len(letras)+1)
+	for j := range previa {
+		previa[j] = j
+	}
+	for i, x := range []rune(a) {
+		actual := make([]int, len(letras)+1)
+		actual[0] = i + 1
+		for j, y := range letras {
+			costo := 1
+			if x == y {
+				costo = 0
+			}
+			actual[j+1] = min(previa[j]+costo, previa[j+1]+1, actual[j]+1)
+		}
+		previa = actual
+	}
+	return previa[len(letras)]
+}
+
+// casiIguales indica si dos nombres comparables difieren sólo en una errata:
+// a lo más una letra de cada seis. Es lo que se tolera al corregir un nombre
+// sin perder la semblanza y la fotografía que ya se entregaron con él.
+func casiIguales(a, b string) bool {
+	return distanciaDeEdicion(a, b) <= min(utf8.RuneCountInString(a), utf8.RuneCountInString(b))/6
+}
+
+// PodrianSerLaMismaPersona indica si dos nombres distintos parecen de una
+// misma persona: difieren en una errata, o uno es el otro abreviado («S.
+// Revueltas», «Revueltas» y «Silvestre Revueltas»). Sirve sólo para
+// AVISAR: el sistema nunca los junta; lo decide quien postula, escribiendo
+// igual el nombre (perfil de dominio, §2.C).
+func PodrianSerLaMismaPersona(a, b string) bool {
+	a, b = NombreComparable(a), NombreComparable(b)
+	if a == "" || b == "" {
+		return false
+	}
+	if casiIguales(a, b) {
+		return true
+	}
+	corto, largo := strings.Fields(a), strings.Fields(b)
+	if len(corto) > len(largo) || (len(corto) == len(largo) && len(a) > len(b)) {
+		corto, largo = largo, corto
+	}
+	// Cada palabra del corto debe estar en el largo, en el mismo orden, entera
+	// o como inicial, y al menos una entera que no sea una partícula.
+	enComun, desde := false, 0
+	for _, palabra := range corto {
+		posicion := slices.IndexFunc(largo[desde:], func(otra string) bool {
+			return otra == palabra || (utf8.RuneCountInString(palabra) == 1 && strings.HasPrefix(otra, palabra))
+		})
+		if posicion < 0 {
+			return false
+		}
+		enComun = enComun || (largo[desde+posicion] == palabra && utf8.RuneCountInString(palabra) > 3)
+		desde += posicion + 1
+	}
+	return enComun
+}
+
+// CompositorGuardado es lo que hace falta saber de un compositor ya registrado
+// para decidir a quién se refiere un nombre recién escrito.
+type CompositorGuardado struct {
+	ID       int64
+	Nombres  []string // el de su captura, primero, y los escritos en las DEMÁS obras ligadas a él
+	EnOtras  bool     // alguna otra obra es suya
+	ConDatos bool     // ya tiene semblanza o fotografía
+}
+
+// EleccionDeCompositor es a quién se liga una obra cuando se escribe el nombre
+// de su compositor.
+type EleccionDeCompositor struct {
+	ID        int64 // 0: hay que registrar uno nuevo
+	Renombrar bool  // no tiene datos aún: toma el nombre recién escrito
+	// HeredarDe es un compositor cuyos datos pasan al elegido, porque la
+	// persona unificó dos formas de escribir el mismo nombre; 0 si no aplica.
+	HeredarDe int64
+}
+
+// ElegirCompositor decide a qué compositor corresponde el nombre escrito en
+// una obra que hoy está ligada a actualID (0 si a ninguno):
+//
+//  1. A uno registrado con el mismo nombre. Es lo que hace que quien propone
+//     varias obras de una persona escriba una sola semblanza.
+//  2. Si el nombre es nuevo y el actual no es de ninguna otra obra, al actual
+//     cuando sólo se corrigió una errata, o cuando aún no tiene datos (se está
+//     terminando de escribir). La errata se mide contra el nombre con que se
+//     capturaron sus datos, no contra el último guardado: así, cambiar un
+//     nombre por otro letra a letra no pasa los datos de una persona a otra.
+//  3. Si no, a uno nuevo.
+func ElegirCompositor(nombre string, actualID int64, guardados []CompositorGuardado) EleccionDeCompositor {
+	buscado := NombreComparable(nombre)
+	var actual *CompositorGuardado
+	for i := range guardados {
+		if guardados[i].ID == actualID {
+			actual = &guardados[i]
+		}
+	}
+	for _, g := range guardados {
+		if !slices.ContainsFunc(g.Nombres, func(n string) bool { return NombreComparable(n) == buscado }) {
+			continue
+		}
+		eleccion := EleccionDeCompositor{ID: g.ID}
+		if actual != nil && actual.ID != g.ID && !actual.EnOtras && actual.ConDatos && !g.ConDatos &&
+			PodrianSerLaMismaPersona(actual.Nombres[0], nombre) {
+			eleccion.HeredarDe = actual.ID
+		}
+		return eleccion
+	}
+	if actual != nil && !actual.EnOtras {
+		if !actual.ConDatos {
+			return EleccionDeCompositor{ID: actual.ID, Renombrar: true}
+		}
+		if casiIguales(NombreComparable(actual.Nombres[0]), buscado) {
+			return EleccionDeCompositor{ID: actual.ID}
+		}
+	}
+	return EleccionDeCompositor{}
 }
 
 // SnapshotDeEnvio congela la postulación tal como se envía (§4.1). Recoge
@@ -1715,6 +1940,10 @@ func SnapshotDeEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usuar
 		}
 		s.Obras = append(s.Obras, obra)
 	}
+	for _, c := range p.Compositores {
+		s.Compositores = append(s.Compositores, SnapshotCompositor{ID: c.ID, Nombre: c.Nombre, Obras: c.Obras,
+			Campos: definidos(formulario.CamposCompositor, c.Campos)})
+	}
 	etiquetas := make(map[string]RequisitoDocumental)
 	for _, rq := range cfg.Requisitos {
 		if _, visto := etiquetas[rq.Clave]; !visto || rq.DotacionID == 0 {
@@ -1724,7 +1953,7 @@ func SnapshotDeEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usuar
 	for _, d := range p.Documentos {
 		rq := etiquetas[d.Clave]
 		s.Documentos = append(s.Documentos, SnapshotDocumento{
-			Clave: d.Clave, EtiquetaES: rq.EtiquetaES, EtiquetaEN: rq.EtiquetaEN, ObraID: d.ObraID, Version: d.Version,
+			Clave: d.Clave, EtiquetaES: rq.EtiquetaES, EtiquetaEN: rq.EtiquetaEN, Parte: d.Parte, Version: d.Version,
 			SHA256: d.Archivo.SHA256, TamanoBytes: d.Archivo.TamanoBytes, MIME: d.Archivo.MIME,
 		})
 	}
@@ -1912,10 +2141,22 @@ type PermisoDeEdicion struct {
 	desbloqueados map[string]bool
 }
 
-// claveDeElemento identifica un elemento de la postulación: un campo o la
-// ranura de un documento, de la postulación (obraID 0) o de una obra.
-func claveDeElemento(clase ClaseProblema, campo string, obraID int64) string {
-	return fmt.Sprintf("%s|%s|%d", clase, campo, obraID)
+// ClaveDeElemento identifica un elemento de la postulación: un campo o la
+// ranura de un documento, y la parte a la que pertenece. Es también lo que
+// viaja en las opciones de los formularios.
+func ClaveDeElemento(clase ClaseProblema, campo string, parte Parte) string {
+	return string(clase) + "|" + campo + "|" + parte.Texto()
+}
+
+// ElementoDeClave lee lo que escribió ClaveDeElemento. El último valor es
+// false si el texto no identifica ningún elemento.
+func ElementoDeClave(texto string) (clase ClaseProblema, campo string, parte Parte, ok bool) {
+	partes := strings.Split(texto, "|")
+	if len(partes) != 3 {
+		return "", "", Parte{}, false
+	}
+	parte, ok = ParteDeTexto(partes[2])
+	return ClaseProblema(partes[0]), partes[1], parte, ok
 }
 
 // PermisoDeEdicionDe calcula qué puede modificar el postulante ahora (RN-02 y
@@ -1923,7 +2164,8 @@ func claveDeElemento(clase ClaseProblema, campo string, obraID int64) string {
 //
 //   - Borrador: todo, mientras la convocatoria esté en postulación y en plazo.
 //   - En subsanación, sin vencer: sólo los elementos listados en los problemas
-//     de la subsanación abierta. No existe otra vía (RN-12b).
+//     de la subsanación abierta (RN-12b), y lo que deja de tener sentido si
+//     se corrigen (véase desbloquearDependientes).
 //   - Cualquier otro estado: nada.
 func PermisoDeEdicionDe(p Postulacion, c Convocatoria, ahora time.Time) (PermisoDeEdicion, []ErrorCampo) {
 	switch p.Estado {
@@ -1939,62 +2181,114 @@ func PermisoDeEdicionDe(p Postulacion, c Convocatoria, ahora time.Time) (Permiso
 		}
 		permiso := PermisoDeEdicion{desbloqueados: make(map[string]bool)}
 		for _, problema := range subsanacion.Problemas {
-			permiso.desbloqueados[claveDeElemento(problema.Clase, problema.Campo, problema.ObraID)] = true
+			permiso.desbloqueados[ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte)] = true
 		}
+		permiso.desbloquearDependientes(p, c)
 		return permiso, nil
 	}
 	return PermisoDeEdicion{}, []ErrorCampo{{Campo: "estado", Clave: "error.postulacion_enviada"}}
 }
 
+// desbloquearDependientes añade a lo señalado aquello cuyo valor depende de
+// él. Sin esto una corrección podía volver imposible el reenvío: al pasar el
+// concierto de la Ciudad de México a otro estado se exige la sede, y nadie
+// había desbloqueado la sede.
+//
+//   - El estado del concierto arrastra los datos de la sede.
+//   - El país de residencia, la entidad de residencia.
+//   - El nombre del compositor de una obra, la semblanza y la fotografía de
+//     ese compositor, si todas sus obras están señaladas: puede ser otra
+//     persona. Con el programa abierto (RN-12c), las de todos.
+//
+// La dotación de una obra arrastra sus documentos; eso lo dice Documento.
+func (pe PermisoDeEdicion) desbloquearDependientes(p Postulacion, c Convocatoria) {
+	campo := func(ruta string, parte Parte) bool {
+		return pe.desbloqueados[ClaveDeElemento(ProblemaCampo, ruta, parte)]
+	}
+	formulario := FormularioDe(c.Tipo, p.Subcategoria)
+	for _, def := range formulario.Campos {
+		if (def.Condicion == CondicionFueraDeCDMX && campo("concierto.entidad", Parte{})) ||
+			(def.Tipo == CampoEntidadResidencia && campo("datos.pais_residencia", Parte{})) {
+			pe.desbloqueados[ClaveDeElemento(ProblemaCampo, def.Ruta, Parte{})] = true
+		}
+	}
+	for _, compositor := range p.Compositores {
+		if pe.programaAbierto() || !slices.ContainsFunc(compositor.Obras, func(id int64) bool { return !campo("obra.compositor", DeObra(id)) }) {
+			pe.desbloqueados[claveDeCompositorAbierto(compositor.ID)] = true
+		}
+	}
+}
+
+// claveDeCompositorAbierto marca a un compositor cuyos datos y documentos
+// pueden modificarse todos.
+func claveDeCompositorAbierto(id int64) string { return "compositor|" + DeCompositor(id).Texto() }
+
 // programaAbierto indica que el revisor autorizó cambiar la lista de obras
 // (RN-12c). Entonces también son editables los datos y los documentos de
 // cada obra: de nada serviría poder añadir una obra y no poder describirla.
 func (pe PermisoDeEdicion) programaAbierto() bool {
-	return pe.desbloqueados[claveDeElemento(ProblemaCampo, CampoObras, 0)]
+	return pe.desbloqueados[ClaveDeElemento(ProblemaCampo, CampoObras, Parte{})]
 }
 
-// Campo indica si puede modificarse un campo. obraID es 0 para los campos de
-// la postulación. Vale también para las listas: CampoIntegrantes, CampoVideos
-// y CampoObras.
-func (pe PermisoDeEdicion) Campo(ruta string, obraID int64) bool {
+// abierta indica si todo lo de una obra o de un compositor puede modificarse
+// aunque no se haya señalado elemento por elemento.
+func (pe PermisoDeEdicion) abierta(parte Parte) bool {
+	return (parte.ObraID != 0 && pe.programaAbierto()) ||
+		(parte.CompositorID != 0 && pe.desbloqueados[claveDeCompositorAbierto(parte.CompositorID)])
+}
+
+// Campo indica si puede modificarse un campo de una parte de la postulación.
+// Vale también para las listas: CampoIntegrantes, CampoVideos y CampoObras.
+func (pe PermisoDeEdicion) Campo(ruta string, parte Parte) bool {
 	if EsRutaExtendida(ruta) {
 		// Un campo extendido no se desbloquea en una subsanación, ni
 		// siquiera cuando el revisor abre el programa de obras (RF-CLI-26):
 		// sólo se captura mientras la postulación es un borrador.
 		return pe.Total
 	}
-	return pe.Total || pe.desbloqueados[claveDeElemento(ProblemaCampo, ruta, obraID)] || (obraID != 0 && pe.programaAbierto())
+	return pe.Total || pe.desbloqueados[ClaveDeElemento(ProblemaCampo, ruta, parte)] || pe.abierta(parte)
 }
 
 // Documento indica si puede subirse o retirarse el documento de un requisito.
-func (pe PermisoDeEdicion) Documento(clave string, obraID int64) bool {
-	return pe.Total || pe.desbloqueados[claveDeElemento(ProblemaDocumento, clave, obraID)] || (obraID != 0 && pe.programaAbierto())
+// Con la dotación de una obra señalada también pueden cambiar sus documentos:
+// cuáles se piden depende de ella (RN-07).
+func (pe PermisoDeEdicion) Documento(clave string, parte Parte) bool {
+	return pe.Total || pe.desbloqueados[ClaveDeElemento(ProblemaDocumento, clave, parte)] || pe.abierta(parte) ||
+		(parte.ObraID != 0 && pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_id", parte)])
 }
 
 // validarElemento comprueba que un elemento exista en la postulación: que el
-// campo sea de su formulario, o que el requisito se le pida, y que la obra
-// sea suya.
-func validarElemento(p Postulacion, cfg ConfiguracionConvocatoria, clase ClaseProblema, campo string, obraID int64) []ErrorCampo {
+// campo sea de su formulario, o que el requisito se le pida, y que la obra o
+// el compositor sean suyos.
+func validarElemento(p Postulacion, cfg ConfiguracionConvocatoria, clase ClaseProblema, campo string, parte Parte) []ErrorCampo {
 	inexistente := []ErrorCampo{{Campo: "campo", Clave: "error.elemento_inexistente"}}
 	formulario := FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria)
-	esDeLaPostulacion := obraID == 0 || slices.ContainsFunc(p.Obras, func(o Obra) bool { return o.ID == obraID })
+	if errores := validarParte(p, parte); len(errores) > 0 {
+		return errores
+	}
 	switch {
-	case !esDeLaPostulacion:
-		return []ErrorCampo{{Campo: "obra_id", Clave: "error.obra_ajena"}}
 	case clase == ProblemaDocumento:
-		if _, errores := RequisitoParaDocumento(p, cfg, campo, obraID); len(errores) > 0 {
+		if _, errores := RequisitoParaDocumento(p, cfg, campo, parte); len(errores) > 0 {
 			return inexistente
 		}
 		return nil
 	case clase != ProblemaCampo:
 		return []ErrorCampo{{Campo: "clase", Clave: "error.elemento_inexistente"}}
-	case obraID != 0:
+	case parte.CompositorID != 0:
+		if _, existe := formulario.CampoDeCompositor(campo); !existe {
+			return inexistente
+		}
+		return nil
+	case parte.ObraID != 0:
 		if _, existe := formulario.CampoDeObra(campo); !existe {
 			return inexistente
 		}
 		return nil
 	}
-	_, esCampo := formulario.Campo(campo)
+	// Un campo que no aplica —la sede de un concierto en la Ciudad de México—
+	// no puede señalarse: no hay nada que corregir en él.
+	def, esCampo := formulario.Campo(campo)
+	esCampo = esCampo && CampoAplica(def, p.Campos)
 	esLista := campo == CampoObras || (campo == CampoIntegrantes && formulario.TieneIntegrantes) || (campo == CampoVideos && formulario.TieneVideos)
 	if !esCampo && !esLista {
 		return inexistente
@@ -2074,20 +2368,20 @@ func ProblemasDeSubsanacion(p Postulacion, revision Revision, senalados []Proble
 	problemas := slices.Clone(senalados)
 	vistos := make(map[string]bool)
 	for _, problema := range problemas {
-		vistos[claveDeElemento(problema.Clase, problema.Campo, problema.ObraID)] = true
+		vistos[ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte)] = true
 	}
 	motivos := make(map[int64]string)
 	for _, dictamen := range revision.Dictamenes {
 		motivos[dictamen.DocumentoID] = dictamen.Motivo
 	}
 	for _, documento := range p.Documentos {
-		clave := claveDeElemento(ProblemaDocumento, documento.Clave, documento.ObraID)
+		clave := ClaveDeElemento(ProblemaDocumento, documento.Clave, documento.Parte)
 		if documento.Dictamen != "invalido" || vistos[clave] {
 			continue
 		}
 		vistos[clave] = true
 		problemas = append(problemas, ProblemaSubsanacion{Clase: ProblemaDocumento, Campo: documento.Clave,
-			ObraID: documento.ObraID, DocumentoID: documento.ID, Problema: motivos[documento.ID]})
+			Parte: documento.Parte, DocumentoID: documento.ID, Problema: motivos[documento.ID]})
 	}
 	return problemas
 }
@@ -2108,8 +2402,8 @@ func ValidarNuevaSubsanacion(p Postulacion, cfg ConfiguracionConvocatoria, n Nue
 	}
 	vistos := make(map[string]bool)
 	for _, problema := range n.Problemas {
-		clave := claveDeElemento(problema.Clase, problema.Campo, problema.ObraID)
-		elemento := validarElemento(p, cfg, problema.Clase, problema.Campo, problema.ObraID)
+		clave := ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte)
+		elemento := validarElemento(p, cfg, problema.Clase, problema.Campo, problema.Parte)
 		motivo := textoRequerido(problema.Problema, "problema")
 		switch {
 		case len(elemento) > 0:
@@ -2139,14 +2433,14 @@ func ValidarSolicitudDeDesbloqueo(p Postulacion, cfg ConfiguracionConvocatoria, 
 	if subsanacion == nil {
 		return []ErrorCampo{{Campo: "estado", Clave: "error.sin_subsanacion_abierta"}}
 	}
-	if errores := validarElemento(p, cfg, s.Clase, s.Campo, s.ObraID); len(errores) > 0 {
+	if errores := validarElemento(p, cfg, s.Clase, s.Campo, s.Parte); len(errores) > 0 {
 		return errores
 	}
 	if errores := textoRequerido(s.Justificacion, "justificacion"); len(errores) > 0 {
 		return errores
 	}
 	permiso, _ := PermisoDeEdicionDe(p, cfg.Convocatoria, ahora)
-	if desbloqueado := permiso.desbloqueados[claveDeElemento(s.Clase, s.Campo, s.ObraID)]; desbloqueado {
+	if desbloqueado := permiso.desbloqueados[ClaveDeElemento(s.Clase, s.Campo, s.Parte)]; desbloqueado {
 		return []ErrorCampo{{Campo: "campo", Clave: "error.ya_desbloqueado"}}
 	}
 	pendientes := 0
@@ -2155,7 +2449,7 @@ func ValidarSolicitudDeDesbloqueo(p Postulacion, cfg ConfiguracionConvocatoria, 
 			continue
 		}
 		pendientes++
-		if otra.Clase == s.Clase && otra.Campo == s.Campo && otra.ObraID == s.ObraID {
+		if otra.Clase == s.Clase && otra.Campo == s.Campo && otra.Parte == s.Parte {
 			return []ErrorCampo{{Campo: "campo", Clave: "error.solicitud_repetida"}}
 		}
 	}
@@ -2220,7 +2514,7 @@ func ValidarDictamenDePostulacion(c Convocatoria, p Postulacion, dictamen Estado
 func DiferenciasDeEnvio(anterior, nuevo SnapshotEnvio) []CambioDeEnvio {
 	var cambios []CambioDeEnvio
 	// camposDistintos compara dos mapas de campos y anota las diferencias.
-	camposDistintos := func(antes, despues map[string]string, obraID int64) {
+	camposDistintos := func(antes, despues map[string]string, parte Parte) {
 		rutas := make(map[string]bool)
 		for ruta := range antes {
 			rutas[ruta] = true
@@ -2230,11 +2524,11 @@ func DiferenciasDeEnvio(anterior, nuevo SnapshotEnvio) []CambioDeEnvio {
 		}
 		for _, ruta := range slices.Sorted(maps.Keys(rutas)) {
 			if antes[ruta] != despues[ruta] {
-				cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: ruta, ObraID: obraID, Antes: antes[ruta], Despues: despues[ruta]})
+				cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: ruta, Parte: parte, Antes: antes[ruta], Despues: despues[ruta]})
 			}
 		}
 	}
-	camposDistintos(anterior.Campos, nuevo.Campos, 0)
+	camposDistintos(anterior.Campos, nuevo.Campos, Parte{})
 
 	// Listas: se comparan enteras, como texto.
 	integrantes := func(s SnapshotEnvio) string {
@@ -2267,20 +2561,30 @@ func DiferenciasDeEnvio(anterior, nuevo SnapshotEnvio) []CambioDeEnvio {
 		previa, estaba := obrasAntes[obra.ID]
 		delete(obrasAntes, obra.ID)
 		if !estaba {
-			cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: CampoObras, ObraID: obra.ID, Despues: obra.Campos["obra.titulo"]})
+			cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: CampoObras, Parte: DeObra(obra.ID), Despues: obra.Campos["obra.titulo"]})
 			continue
 		}
-		camposDistintos(previa.Campos, obra.Campos, obra.ID)
+		camposDistintos(previa.Campos, obra.Campos, DeObra(obra.ID))
 	}
 	for _, id := range slices.Sorted(maps.Keys(obrasAntes)) {
-		cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: CampoObras, ObraID: id, Antes: obrasAntes[id].Campos["obra.titulo"]})
+		cambios = append(cambios, CambioDeEnvio{Clase: ProblemaCampo, Campo: CampoObras, Parte: DeObra(id), Antes: obrasAntes[id].Campos["obra.titulo"]})
 	}
 
-	// Documentos: por requisito y obra; cambia si cambia la suma del archivo.
+	// Compositores: por su id. Que aparezca o desaparezca uno ya se ve en el
+	// nombre escrito en sus obras; aquí se comparan sus datos.
+	compositoresAntes := make(map[int64]SnapshotCompositor)
+	for _, compositor := range anterior.Compositores {
+		compositoresAntes[compositor.ID] = compositor
+	}
+	for _, compositor := range nuevo.Compositores {
+		camposDistintos(compositoresAntes[compositor.ID].Campos, compositor.Campos, DeCompositor(compositor.ID))
+	}
+
+	// Documentos: por requisito y parte; cambia si cambia la suma del archivo.
 	sumas := func(s SnapshotEnvio) map[string]SnapshotDocumento {
 		porRanura := make(map[string]SnapshotDocumento)
 		for _, d := range s.Documentos {
-			porRanura[claveDeElemento(ProblemaDocumento, d.Clave, d.ObraID)] = d
+			porRanura[ClaveDeElemento(ProblemaDocumento, d.Clave, d.Parte)] = d
 		}
 		return porRanura
 	}
@@ -2301,7 +2605,7 @@ func DiferenciasDeEnvio(anterior, nuevo SnapshotEnvio) []CambioDeEnvio {
 		if referencia.Clave == "" {
 			referencia = a
 		}
-		cambios = append(cambios, CambioDeEnvio{Clase: ProblemaDocumento, Campo: referencia.Clave, ObraID: referencia.ObraID,
+		cambios = append(cambios, CambioDeEnvio{Clase: ProblemaDocumento, Campo: referencia.Clave, Parte: referencia.Parte,
 			Antes: inicioDeSuma(a.SHA256), Despues: inicioDeSuma(d.SHA256)})
 	}
 	return cambios
@@ -2645,6 +2949,7 @@ func NombreParaArchivo(texto string) string {
 //
 //	FIM49-COM-0007_Maria_Nunez/fotografia.jpg
 //	FIM49-COM-0007_Maria_Nunez/obra-02_Rapsodia/partitura.pdf
+//	FIM49-INT-0012_Cuarteto_Lumbre/fotografia_compositor_Silvestre_Revueltas.jpg
 //
 // Una carpeta por postulación y, dentro, una por obra: un ZIP con trescientos
 // archivos llamados «partitura.pdf» sería inservible. Si un requisito admite
@@ -2655,6 +2960,9 @@ func RutaEnZIP(d DocumentoEnZIP, repetido int) string {
 		ruta += fmt.Sprintf("obra-%02d_%s/", d.OrdenDeObra, NombreParaArchivo(d.Obra))
 	}
 	nombre := NombreParaArchivo(d.Documento.Clave)
+	if d.Documento.CompositorID != 0 {
+		nombre += "_" + NombreParaArchivo(d.Compositor)
+	}
 	if repetido > 1 {
 		nombre += fmt.Sprintf("-%d", repetido)
 	}
@@ -2739,6 +3047,10 @@ func PuedeGenerarReportes(s *Sesion) bool {
 	return PuedeSupervisar(s)
 }
 
+// campoSemblanzaPorObra es, en un reporte, la semblanza del compositor de la
+// obra de cada renglón.
+const campoSemblanzaPorObra = "obra.semblanza_compositor"
+
 // CatalogoDeReporte devuelve los campos que puede llevar un reporte de una
 // convocatoria (RF-REP-02), en el orden en que conviene ofrecerlos.
 //
@@ -2799,6 +3111,12 @@ func CatalogoDeReporte(cfg ConfiguracionConvocatoria) []CampoDeReporte {
 		CampoDeReporte{Clave: "obra.orden", Nivel: NivelObra})
 	for _, def := range FormularioDe(tipo, subcategorias[0]).CamposObra {
 		catalogo = append(catalogo, CampoDeReporte{Clave: def.Ruta, Nivel: NivelObra, Tipo: def.Tipo})
+	}
+	if tipo == TipoInterpretes {
+		// La semblanza es del compositor, pero en un reporte por obra va en el
+		// renglón de cada una. Conserva la clave que tenía cuando se capturaba
+		// en la obra: los formatos de reporte guardados siguen sirviendo.
+		catalogo = append(catalogo, CampoDeReporte{Clave: campoSemblanzaPorObra, Nivel: NivelObra, Tipo: CampoTextoLargo})
 	}
 	// Campos extendidos exportables (RF-CLI-22): entran solos al catálogo,
 	// con la clave «ext.<tabla>.<columna>».
@@ -3022,6 +3340,13 @@ func ValorDeReporte(campo CampoDeReporte, f FilaDeReporte) string {
 			return ""
 		}
 		return strconv.Itoa(f.Obra.Orden)
+	case campoSemblanzaPorObra:
+		for _, compositor := range p.Compositores {
+			if f.Obra != nil && compositor.ID == f.Obra.CompositorID {
+				return compositor.Campos["compositor.semblanza"]
+			}
+		}
+		return ""
 	case "revision.estado":
 		return ResultadoDeRevision(p.Estado)
 	case "revision.motivo_descarte":

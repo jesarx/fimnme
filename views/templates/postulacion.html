@@ -45,6 +45,9 @@
   {{- else if eq .Datos.Paso "obras"}}
   {{template "obras_resumen" .}}
   {{template "obras" .}}
+  {{- if .Datos.EsInterpretes}}
+  {{template "compositores" .}}
+  {{- end}}
   {{- else}}
 
   {{- if .Datos.OtraSubcategoria}}{{if eq .Datos.Paso "datos"}}

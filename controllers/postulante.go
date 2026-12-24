@@ -21,6 +21,7 @@ package controllers
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"sort"
@@ -71,14 +72,22 @@ func textoDeFormulario(valor string) string {
 }
 
 // idDeCampo convierte la ruta de un campo en un identificador de HTML: sin
-// puntos, que en un selector significarían otra cosa. Los campos de una obra
-// llevan delante su obra, porque en la página hay varias.
-func idDeCampo(ruta string, obraID int64) string {
-	id := strings.ReplaceAll(ruta, ".", "-")
-	if obraID != 0 {
-		id = "o" + strconv.FormatInt(obraID, 10) + "-" + id
+// puntos, que en un selector significarían otra cosa. Los campos de una obra o
+// de un compositor llevan delante de quién son, porque en la página hay varios.
+func idDeCampo(ruta string, parte models.Parte) string {
+	return prefijoDeParte(parte) + strings.ReplaceAll(ruta, ".", "-")
+}
+
+// prefijoDeParte es lo que distingue, en un identificador de HTML, a una obra
+// («o12-») o a un compositor («c7-»); vacío para la postulación.
+func prefijoDeParte(parte models.Parte) string {
+	switch {
+	case parte.CompositorID != 0:
+		return parte.Texto() + "-"
+	case parte.ObraID != 0:
+		return "o" + parte.Texto() + "-"
 	}
-	return id
+	return ""
 }
 
 // --- Modelos de vista ----------------------------------------------------------
@@ -105,9 +114,9 @@ type vistaCampo struct {
 	Valor         string
 	Texto         string // el valor tal como se lee: el nombre de la opción elegida
 	Obligatorio   bool
-	Condicional   bool // obligatorio sólo si se cumple una condición que hoy no se cumple
 	Longitud      int
 	Opciones      []vistaOpcion
+	Sugerencias   string // id de la lista de valores que se ofrecen al escribir
 	Editable      bool
 	Error         string
 	// Durante una subsanación, lo que puede modificarse se resalta, con el
@@ -169,6 +178,17 @@ type vistaObra struct {
 	Foco     bool // acaba de añadirse o de moverse: recibe el foco
 }
 
+// vistaCompositor es un compositor de las obras, con lo que se pide de él una
+// sola vez.
+type vistaCompositor struct {
+	ID        int64
+	Nombre    string
+	Obras     string // sus obras, para que se vea por qué aparece
+	Parecido  string // otro compositor que podría ser la misma persona, escrito distinto
+	Campos    []vistaCampo
+	Guardable bool // algún campo puede modificarse
+}
+
 // vistaErrorDeCampo lleva a htmx el mensaje de error de un campo; vacío lo
 // borra.
 type vistaErrorDeCampo struct {
@@ -224,6 +244,7 @@ type vistaPostulacion struct {
 	Envio *vistaEnvio
 
 	Obras            []vistaObra
+	Compositores     []vistaCompositor
 	ObrasEditable    bool
 	PuedeAgregarObra bool
 	MaxObras         int
@@ -236,6 +257,10 @@ type vistaPostulacion struct {
 	Errores  []vistaErrorDeCampo // error de cada campo enviado
 	Repintar []vistaCampo        // campos que cambian de forma
 	Regrupar []vistaGrupo        // grupos que cambian de forma
+	// RepintarCompositores indica que cambió quiénes son los compositores.
+	RepintarCompositores bool
+	// Requisito es la ranura que se repinta tras subir o quitar un documento.
+	Requisito vistaRequisito
 }
 
 // vistaResumen es una postulación en el panel.
@@ -284,11 +309,6 @@ type postulacionAbierta struct {
 	// senalados, el motivo de cada elemento que señaló el revisor.
 	subsanacion *models.Subsanacion
 	senalados   map[string]string
-}
-
-// claveDeSenalado identifica un elemento señalado en una subsanación.
-func claveDeSenalado(clase models.ClaseProblema, campo string, obraID int64) string {
-	return fmt.Sprintf("%s|%s|%d", clase, campo, obraID)
 }
 
 // abrirPostulacion carga la postulación de la ruta ({id}). Si no existe o no
@@ -345,7 +365,7 @@ func (a *App) abrirPostulacionPorID(w http.ResponseWriter, r *http.Request, id i
 	ab.senalados = make(map[string]string)
 	if ab.subsanacion = ab.p.SubsanacionAbierta(ahora); ab.subsanacion != nil {
 		for _, problema := range ab.subsanacion.Problemas {
-			ab.senalados[claveDeSenalado(problema.Clase, problema.Campo, problema.ObraID)] = problema.Problema
+			ab.senalados[models.ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte)] = problema.Problema
 		}
 	}
 	return ab, true
@@ -392,20 +412,19 @@ func entidades() []vistaOpcion {
 }
 
 // campoDeVista convierte la definición de un campo en lo que la plantilla
-// pinta. valores son los de la postulación o los de la obra; obraID es 0 para
-// los campos de la postulación.
-func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.DefinicionCampo, valores map[string]string, obraID int64) vistaCampo {
+// pinta. valores son los de la postulación o los de la obra o el compositor que
+// dice parte.
+func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.DefinicionCampo, valores map[string]string, parte models.Parte) vistaCampo {
 	c := vistaCampo{
-		Ruta: def.Ruta, ID: idDeCampo(def.Ruta, obraID),
+		Ruta: def.Ruta, ID: idDeCampo(def.Ruta, parte),
 		Etiqueta: a.vistas.T(idioma, "campo."+def.Ruta), Ayuda: a.vistas.TextoOpcional(idioma, "ayuda."+def.Ruta),
 		Control: "texto", Tipo: "text", Valor: valores[def.Ruta], Longitud: def.Longitud,
-		Editable: ab.permiso.Campo(def.Ruta, obraID),
+		Editable: ab.permiso.Campo(def.Ruta, parte),
 	}
 	if c.Editable && !ab.permiso.Total {
-		c.Resaltado, c.Senalado = true, ab.senalados[claveDeSenalado(models.ProblemaCampo, def.Ruta, obraID)]
+		c.Resaltado, c.Senalado = true, ab.senalados[models.ClaveDeElemento(models.ProblemaCampo, def.Ruta, parte)]
 	}
-	c.Obligatorio = def.Obligatorio || models.CondicionCumplida(def.Condicion, ab.p.Campos)
-	c.Condicional = def.Condicion != "" && !c.Obligatorio
+	c.Obligatorio = def.Obligatorio || def.Condicion != ""
 	c.Texto = c.Valor
 
 	switch def.Tipo {
@@ -457,6 +476,11 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 			c.Opciones = append(c.Opciones, vistaOpcion{Valor: strconv.FormatInt(d.ID, 10), Texto: nombre})
 		}
 	}
+	if def.Ruta == "obra.compositor" {
+		// Al escribir se ofrecen los nombres ya usados: escritos igual son la
+		// misma persona, y su semblanza y su fotografía se piden una vez.
+		c.Sugerencias, c.Autocompletar = "nombres-de-compositores", "off"
+	}
 	if def.Ruta == "datos.telefono" {
 		c.Tipo, c.Autocompletar = "tel", "tel"
 	}
@@ -470,8 +494,8 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 
 // campoExtendidoDeVista hace lo mismo con un campo extendido, cuya etiqueta y
 // ayuda no están en las traducciones sino en el diccionario.
-func (a *App) campoExtendidoDeVista(idioma string, ab *postulacionAbierta, ext models.CampoExtendido, valores map[string]string, obraID int64) vistaCampo {
-	c := a.campoDeVista(idioma, ab, ext.Definicion(), valores, obraID)
+func (a *App) campoExtendidoDeVista(idioma string, ab *postulacionAbierta, ext models.CampoExtendido, valores map[string]string, parte models.Parte) vistaCampo {
+	c := a.campoDeVista(idioma, ab, ext.Definicion(), valores, parte)
 	c.Etiqueta, c.Ayuda = ext.Etiqueta(idioma), ext.AyudaES
 	if idioma == models.IdiomaEN && ext.AyudaEN != "" {
 		c.Ayuda = ext.AyudaEN
@@ -497,11 +521,18 @@ func conErrores(campos []vistaCampo, escritos, errores map[string]string) []vist
 // agrupados como se muestran.
 func (a *App) gruposDe(idioma string, ab *postulacionAbierta, seccion string) []vistaGrupo {
 	var generales, sede []vistaCampo
+	haySede := false
 	for _, def := range ab.formulario.Campos {
 		if !strings.HasPrefix(def.Ruta, seccion+".") {
 			continue
 		}
-		campo := a.campoDeVista(idioma, ab, def, ab.p.Campos, 0)
+		if def.Condicion == models.CondicionFueraDeCDMX {
+			haySede = true
+		}
+		if !models.CampoAplica(def, ab.p.Campos) {
+			continue
+		}
+		campo := a.campoDeVista(idioma, ab, def, ab.p.Campos, models.Parte{})
 		if def.Condicion == models.CondicionFueraDeCDMX {
 			sede = append(sede, campo)
 		} else {
@@ -510,23 +541,23 @@ func (a *App) gruposDe(idioma string, ab *postulacionAbierta, seccion string) []
 	}
 	for _, ext := range ab.extendidos {
 		if seccionDeExtendido(ext) == seccion {
-			generales = append(generales, a.campoExtendidoDeVista(idioma, ab, ext, ab.p.Campos, 0))
+			generales = append(generales, a.campoExtendidoDeVista(idioma, ab, ext, ab.p.Campos, models.Parte{}))
 		}
 	}
 	grupos := []vistaGrupo{{ID: "g-" + seccion, Titulo: "seccion." + seccion, Campos: generales}}
-	if len(sede) > 0 {
+	if haySede {
 		grupos = append(grupos, a.grupoDeSede(idioma, ab, sede))
 	}
 	return grupos
 }
 
-// grupoDeSede arma los cuatro datos de la sede del concierto, con la nota que
-// dice si hoy son obligatorios: lo son fuera de la Ciudad de México (RN-06).
-// La regla no se decide aquí: se le pregunta al modelo.
+// grupoDeSede arma los datos de la sede del concierto. Sólo trae campos si el
+// concierto se propone fuera de la Ciudad de México (RN-06); si no, la nota
+// dice por qué no se piden. La regla no se decide aquí: ya la aplicó el modelo.
 func (a *App) grupoDeSede(idioma string, ab *postulacionAbierta, campos []vistaCampo) vistaGrupo {
 	nota := "postulacion.sede_sin_entidad"
 	switch {
-	case models.CondicionCumplida(models.CondicionFueraDeCDMX, ab.p.Campos):
+	case len(campos) > 0:
 		nota = "postulacion.sede_obligatoria"
 	case ab.p.Campos["concierto.entidad"] != "":
 		nota = "postulacion.sede_no_necesaria"
@@ -538,14 +569,47 @@ func (a *App) grupoDeSede(idioma string, ab *postulacionAbierta, campos []vistaC
 func (a *App) obraDeVista(idioma string, ab *postulacionAbierta, indice int) vistaObra {
 	obra := ab.p.Obras[indice]
 	v := vistaObra{ID: obra.ID, Numero: indice + 1, Titulo: obra.Campos["obra.titulo"],
-		Primera: indice == 0, Ultima: indice == len(ab.p.Obras)-1, Editable: ab.permiso.Campo(models.CampoObras, 0)}
+		Primera: indice == 0, Ultima: indice == len(ab.p.Obras)-1, Editable: ab.permiso.Campo(models.CampoObras, models.Parte{})}
 	for _, def := range ab.formulario.CamposObra {
-		v.Campos = append(v.Campos, a.campoDeVista(idioma, ab, def, obra.Campos, obra.ID))
+		v.Campos = append(v.Campos, a.campoDeVista(idioma, ab, def, obra.Campos, models.DeObra(obra.ID)))
 	}
 	for _, ext := range ab.extendidosDeObra {
-		v.Campos = append(v.Campos, a.campoExtendidoDeVista(idioma, ab, ext, obra.Campos, obra.ID))
+		v.Campos = append(v.Campos, a.campoExtendidoDeVista(idioma, ab, ext, obra.Campos, models.DeObra(obra.ID)))
 	}
 	return v
+}
+
+// compositoresDeVista arma los compositores de las obras con lo que se pide de
+// cada uno. Si dos nombres distintos podrían ser de la misma persona se avisa,
+// y nada más: el sistema no los junta; lo decide quien postula.
+func (a *App) compositoresDeVista(idioma string, ab *postulacionAbierta) []vistaCompositor {
+	var lista []vistaCompositor
+	for _, compositor := range ab.p.Compositores {
+		v := vistaCompositor{ID: compositor.ID, Nombre: compositor.Nombre}
+		var obras []string
+		for i, obra := range ab.p.Obras {
+			if obra.CompositorID != compositor.ID {
+				continue
+			}
+			nombre := obra.Campos["obra.titulo"]
+			if nombre == "" {
+				nombre = a.vistas.T(idioma, "postulacion.obra_n", i+1)
+			}
+			obras = append(obras, nombre)
+		}
+		v.Obras = strings.Join(obras, " · ")
+		for _, otro := range ab.p.Compositores {
+			if otro.ID != compositor.ID && models.PodrianSerLaMismaPersona(otro.Nombre, compositor.Nombre) {
+				v.Parecido = otro.Nombre
+			}
+		}
+		for _, def := range ab.formulario.CamposCompositor {
+			campo := a.campoDeVista(idioma, ab, def, compositor.Campos, models.DeCompositor(compositor.ID))
+			v.Campos, v.Guardable = append(v.Campos, campo), v.Guardable || campo.Editable
+		}
+		lista = append(lista, v)
+	}
+	return lista
 }
 
 // motivosDeBloqueo traduce el motivo por el que el modelo no deja modificar
@@ -621,28 +685,20 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 			}
 		}
 	}
-	etiqueta := a.etiquetas(r)
 	for _, b := range ab.bloqueadores {
 		if b.Seccion != seccion {
 			continue
 		}
-		mensaje := a.vistas.T(idioma, b.Clave)
-		if strings.Contains(mensaje, "%s") {
-			mensaje = fmt.Sprintf(mensaje, etiqueta(b.Campo))
+		mensaje := a.mensajeDeBloqueador(idioma, b)
+		if parte := a.nombreDeParte(idioma, ab.p, b.Parte); parte != "" {
+			mensaje = parte + ": " + mensaje
 		}
-		if b.ObraID != 0 {
-			for i, obra := range ab.p.Obras {
-				if obra.ID == b.ObraID {
-					mensaje = a.vistas.T(idioma, "postulacion.obra_n", i+1) + ": " + mensaje
-				}
-			}
-		}
-		ancla := idDeCampo(b.Campo, b.ObraID)
+		ancla := idDeCampo(b.Campo, b.Parte)
 		switch {
 		case b.Campo == models.CampoObras:
 			ancla = "obras"
 		case b.Requisito != nil:
-			ancla = anclaDeDocumento(b.Requisito.Clave, b.ObraID)
+			ancla = anclaDeDocumento(b.Requisito.Clave, b.Parte)
 		}
 		v.Faltantes = append(v.Faltantes, vistaFaltante{Mensaje: mensaje, Ancla: ancla})
 	}
@@ -651,7 +707,7 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 	case models.SeccionDatos:
 		v.Grupos = a.gruposDe(idioma, ab, seccion)
 		if v.TieneIntegrantes = ab.formulario.TieneIntegrantes; v.TieneIntegrantes {
-			v.IntegrantesEditable = ab.permiso.Campo(models.CampoIntegrantes, 0)
+			v.IntegrantesEditable = ab.permiso.Campo(models.CampoIntegrantes, models.Parte{})
 			for _, integrante := range ab.p.Integrantes {
 				v.Integrantes = append(v.Integrantes, vistaIntegrante{Nombre: integrante.Nombre, Instrumento: integrante.Instrumento})
 			}
@@ -660,7 +716,7 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 			}
 		}
 		if v.TieneVideos = ab.formulario.TieneVideos; v.TieneVideos {
-			v.VideosEditable = ab.permiso.Campo(models.CampoVideos, 0)
+			v.VideosEditable = ab.permiso.Campo(models.CampoVideos, models.Parte{})
 			v.Videos = a.videosDeVista(idioma, ab, nil)
 		}
 	case models.SeccionConcierto:
@@ -668,13 +724,14 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 	case models.SeccionDocumentos:
 		v.Documentos = a.documentosDeVista(idioma, ab)
 	case models.SeccionObras:
-		v.ObrasEditable = ab.permiso.Campo(models.CampoObras, 0)
+		v.ObrasEditable = ab.permiso.Campo(models.CampoObras, models.Parte{})
 		v.PuedeAgregarObra = v.ObrasEditable && len(models.ValidarNuevaObra(c, len(ab.p.Obras))) == 0
 		for i := range ab.p.Obras {
 			v.Obras = append(v.Obras, a.obraDeVista(idioma, ab, i))
 			minutos, _ := strconv.Atoi(ab.p.Obras[i].Campos["obra.duracion_min"])
 			v.DuracionTotal += minutos
 		}
+		v.Compositores = a.compositoresDeVista(idioma, ab)
 	}
 	return v
 }
@@ -1026,6 +1083,17 @@ func (a *App) guardarCamposDelPaso(w http.ResponseWriter, r *http.Request) {
 	}
 	definiciones := ab.definicionesDe(seccion)
 	escritos, cambios := cambiosDe(r, definiciones, ab.p.Campos)
+	// Al elegir la Ciudad de México los datos de la sede dejan de existir,
+	// pero el formulario que estaba en pantalla todavía los trae: se ignoran.
+	resultantes := maps.Clone(ab.p.Campos)
+	if entidad, cambia := cambios["concierto.entidad"]; cambia {
+		resultantes["concierto.entidad"] = entidad
+	}
+	for _, def := range definiciones {
+		if !models.CampoAplica(def, resultantes) {
+			delete(cambios, def.Ruta)
+		}
+	}
 
 	var resultado models.ResultadoGuardado
 	fallo := ""
@@ -1057,7 +1125,13 @@ func (a *App) guardarCamposDelPaso(w http.ResponseWriter, r *http.Request) {
 			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
 			return
 		}
-		http.Redirect(w, r, destinoTras(v, r.PostFormValue("ir")), http.StatusSeeOther)
+		destino := destinoTras(v, r.PostFormValue("ir"))
+		if _, cambio := cambios["concierto.entidad"]; cambio && models.CondicionCumplida(models.CondicionFueraDeCDMX, ab.p.Campos) {
+			// Sin JavaScript los datos de la sede no estaban a la vista: antes
+			// de seguir al paso siguiente se muestran.
+			destino = v.Base + "/" + v.Paso + "#g-sede"
+		}
+		http.Redirect(w, r, destino, http.StatusSeeOther)
 		return
 	}
 
@@ -1348,6 +1422,7 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 		definiciones = append(definiciones, ext.Definicion())
 	}
 	escritos, cambios := cambiosDe(r, definiciones, ab.p.Obras[indice].Campos)
+	antes := ab.p.Compositores
 	var resultado models.ResultadoGuardado
 	fallo := ""
 	if len(cambios) > 0 {
@@ -1364,6 +1439,10 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 	v := a.vistaDe(r, ab, models.SeccionObras)
 	v.Fallo, v.GuardadoAhora = fallo, fallo == "" && len(resultado.Guardados) > 0
 	v.Obras[indice].Campos = conErrores(v.Obras[indice].Campos, escritos, errores)
+	_, cambioElTitulo := cambios["obra.titulo"]
+	v.RepintarCompositores = cambioElTitulo || !slices.EqualFunc(antes, ab.p.Compositores, func(x, y models.Compositor) bool {
+		return x.ID == y.ID && x.Nombre == y.Nombre && slices.Equal(x.Obras, y.Obras)
+	})
 
 	if !esHTMX(r) {
 		if fallo != "" || len(errores) > 0 {
@@ -1381,6 +1460,71 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 		v.Fallo = a.vistas.T(idiomaDe(r), "postulacion.hay_errores")
 	}
 	for _, campo := range v.Obras[indice].Campos {
+		if _, enviado := escritos[campo.Ruta]; enviado {
+			v.Errores = append(v.Errores, vistaErrorDeCampo{ID: campo.ID, Mensaje: campo.Error})
+		}
+	}
+	a.pintarFragmento(w, r, "f_guardado", v)
+}
+
+// POST /postulaciones/{id}/compositores/{compositor}   — guarda los datos de un compositor
+//
+// Campos: los del compositor por su ruta («compositor.semblanza»). Quiénes son
+// los compositores lo dicen los nombres escritos en las obras (ADR 0033).
+func (a *App) compositorDelPaso(w http.ResponseWriter, r *http.Request) {
+	ab, ok := a.abrirPostulacion(w, r)
+	if !ok {
+		return
+	}
+	compositorID, err := strconv.ParseInt(r.PathValue("compositor"), 10, 64)
+	esEste := func(c models.Compositor) bool { return c.ID == compositorID }
+	indice := slices.IndexFunc(ab.p.Compositores, esEste)
+	if err != nil || indice < 0 {
+		a.errorPagina(w, r, http.StatusNotFound)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.errorPagina(w, r, http.StatusBadRequest)
+		return
+	}
+	escritos, cambios := cambiosDe(r, ab.formulario.CamposCompositor, ab.p.Compositores[indice].Campos)
+	var resultado models.ResultadoGuardado
+	fallo := ""
+	if len(cambios) > 0 {
+		_, resultado, err = a.datos.GuardarCamposDeCompositor(r.Context(), sesionDe(r).Usuario.ID, compositorID, cambios)
+		var respondido bool
+		if fallo, respondido = a.rechazo(w, r, "guardar el compositor", err); respondido {
+			return
+		}
+		if ab, ok = a.abrirPostulacionPorID(w, r, ab.p.ID); !ok {
+			return
+		}
+		// Otra pestaña pudo cambiar los nombres entre una lectura y otra.
+		if indice = slices.IndexFunc(ab.p.Compositores, esEste); indice < 0 {
+			a.errorPagina(w, r, http.StatusNotFound)
+			return
+		}
+	}
+	errores := a.mensajesDe(r, resultado.Errores)
+	v := a.vistaDe(r, ab, models.SeccionObras)
+	v.Fallo, v.GuardadoAhora = fallo, fallo == "" && len(resultado.Guardados) > 0
+	v.Compositores[indice].Campos = conErrores(v.Compositores[indice].Campos, escritos, errores)
+	if !esHTMX(r) {
+		if fallo != "" || len(errores) > 0 {
+			var aviso *views.Aviso
+			if fallo == "" {
+				aviso = &views.Aviso{Tipo: "error", Clave: "postulacion.hay_errores"}
+			}
+			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("%s/%s#compositor-%d", v.Base, models.SeccionObras, compositorID), http.StatusSeeOther)
+		return
+	}
+	if fallo == "" && len(errores) > 0 {
+		v.Fallo = a.vistas.T(idiomaDe(r), "postulacion.hay_errores")
+	}
+	for _, campo := range v.Compositores[indice].Campos {
 		if _, enviado := escritos[campo.Ruta]; enviado {
 			v.Errores = append(v.Errores, vistaErrorDeCampo{ID: campo.ID, Mensaje: campo.Error})
 		}

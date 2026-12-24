@@ -352,6 +352,9 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | Domicilio de la sede | texto largo | Condicional: obligatorio si entidad ≠ CDMX |
 | Fecha del concierto | fecha | Condicional: obligatorio si entidad ≠ CDMX |
 | Hora del concierto | hora | Condicional: obligatorio si entidad ≠ CDMX |
+| Contacto de la sede | correo electrónico | Condicional: obligatorio si entidad ≠ CDMX |
+
+En la Ciudad de México estos cinco datos **no se capturan**: la sede, la fecha y el horario los decide la CNMO (ADR 0033).
 
 La condicionalidad se implementa como una regla declarativa validada en cliente y en servidor. **La validación de servidor es la única autoritativa.**
 
@@ -363,13 +366,13 @@ La condicionalidad se implementa como una regla declarativa validada en cliente 
 | Compositor(a) | texto (200) | ✅ |
 | Duración en minutos | entero | ✅ |
 | ¿Es estreno? | enum (`estreno_mundial`, `estreno_mexico`, `no_es_estreno`) | ✅ |
-| Semblanza del compositor(a) | texto largo | ✅ |
 | Nota de la obra | texto largo | ✅ |
-| Requerimientos técnicos | texto largo | ❌ |
 | Liga a audio o video de la obra | URL | ✅ |
 
+Por cada compositor de las obras, **una sola vez** aunque haya varias obras suyas: **semblanza** (texto largo, obligatoria) y **fotografía** (ADR 0033).
 Documentos por obra: **partitura**, **autorización del titular de la obra**.
-Documentos de la postulación: **fotografía**.
+Documentos de la postulación: **fotografía del solista o del ensamble**.
+Los requerimientos técnicos son del concierto (§5.3.3), no de cada obra.
 Sin límite de obras ni de duración total del programa.
 
 #### 5.3.5 Campos — Compositores (datos generales)
@@ -1356,7 +1359,17 @@ CREATE TABLE propuesta_concierto (
     sede_nombre             TEXT,   -- obligatorios si entidad <> 'CDMX'
     sede_domicilio          TEXT,
     fecha_concierto         TEXT,
-    hora_concierto          TEXT    -- 'HH:MM'
+    hora_concierto          TEXT,   -- 'HH:MM'
+    sede_contacto           TEXT    -- correo (migracion 0011)
+);
+
+-- Quien compuso las obras de Interpretes (migracion 0011, ADR 0033).
+CREATE TABLE compositor (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    postulacion_id INTEGER NOT NULL REFERENCES postulacion(id) ON DELETE CASCADE,
+    nombre         TEXT NOT NULL,
+    semblanza      TEXT,
+    creado_at      TEXT NOT NULL
 );
 
 -- Obras. Sirve a ambas convocatorias; los campos no aplicables quedan NULL.
@@ -1366,12 +1379,12 @@ CREATE TABLE obra (
     orden                   INTEGER NOT NULL DEFAULT 0,
     titulo                  TEXT,
     compositor              TEXT,   -- solo interpretes
-    semblanza_compositor    TEXT,   -- solo interpretes
+    compositor_id           INTEGER REFERENCES compositor(id) ON DELETE SET NULL,  -- solo interpretes
     duracion_min            INTEGER,
     estreno                 TEXT CHECK (estreno IN ('estreno_mundial','estreno_mexico','no_es_estreno')),
     dotacion_id             INTEGER REFERENCES dotacion(id),  -- solo compositores
     nota_obra               TEXT,
-    requerimientos_tecnicos TEXT,   -- opcional en interpretes, obligatorio en compositores
+    requerimientos_tecnicos TEXT,   -- solo compositores
     liga_media              TEXT,   -- obligatoria en interpretes, opcional en compositores
     liga_media_estado       TEXT NOT NULL DEFAULT 'pendiente'
                             CHECK (liga_media_estado IN ('pendiente','ok','inaccesible','no_publico')),
@@ -1853,6 +1866,7 @@ Extracto (lista completa en el documento 03):
 | `concierto.entidad` | Entidad del concierto | postulación | intérpretes |
 | `concierto.sede_nombre` | Sede | postulación | intérpretes |
 | `concierto.sede_domicilio` | Domicilio de la sede | postulación | intérpretes |
+| `concierto.sede_contacto` | Contacto de la sede | postulación | intérpretes |
 | `concierto.fecha` | Fecha del concierto | postulación | intérpretes |
 | `concierto.hora` | Hora del concierto | postulación | intérpretes |
 | `concierto.requerimientos` | Requerimientos técnicos | postulación | intérpretes |
@@ -1865,7 +1879,8 @@ Extracto (lista completa en el documento 03):
 | `obra.estreno` | Tipo de estreno | obra | ambas |
 | `obra.dotacion` | Dotación | obra | compositores |
 | `obra.nota` | Nota de la obra | obra | ambas |
-| `obra.requerimientos` | Requerimientos técnicos | obra | ambas |
+| `obra.semblanza_compositor` | Semblanza del compositor(a) | obra | intérpretes |
+| `obra.requerimientos` | Requerimientos técnicos | obra | compositores |
 | `revision.estado` | Resultado de revisión | postulación | ambas |
 | `revision.observaciones` | Observaciones del revisor | postulación | ambas |
 | `revision.subsanaciones` | Número de subsanaciones | postulación | ambas |
@@ -1894,7 +1909,8 @@ Todas deben implementarse en el dominio y **cubrirse con pruebas unitarias**.
 | RN-03 | El envío exige: campos obligatorios completos, al menos una obra, todos los documentos obligatorios presentes, ligas de video válidas, bases aceptadas y correo verificado. |
 | RN-04 | Enviada la postulación, ningún campo es editable por el postulante hasta que exista una subsanación abierta. |
 | RN-05 | Compositores: máximo 2 obras (`convocatoria.max_obras`). Intérpretes: sin límite de obras ni de duración total. |
-| RN-06 | Intérpretes: si `concierto.entidad <> 'CDMX'`, entonces sede, domicilio, fecha y hora son obligatorios. |
+| RN-06 | Intérpretes: si `concierto.entidad <> 'CDMX'`, entonces sede, contacto, domicilio, fecha y hora son obligatorios. Si es CDMX, no se capturan: los decide la CNMO. |
+| RN-06b | Intérpretes: la semblanza y la fotografía de un compositor se piden una vez por postulación, aunque haya varias obras suyas. Dos nombres parecidos se avisan y nunca se juntan solos. |
 | RN-07 | La obligatoriedad de partitura / particellas / audio en Compositores se resuelve según la `dotacion` de **cada obra**. |
 | RN-08 | Máximo **3** ligas de video por postulación; mínimo 1 en Intérpretes. Todas se validan al enviar. |
 | RN-09 | El nombre artístico es **opcional** en ambas convocatorias. |

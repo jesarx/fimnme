@@ -171,6 +171,22 @@ func (e *entornoPrueba) postulanteVerificado(email string) *cliente {
 	return c
 }
 
+// compositores captura lo que se pide de cada compositor de las obras: su
+// semblanza y su fotografía. Devuelve sus ids, por orden de aparición.
+func (c *cliente) compositores(ruta string) []int64 {
+	c.t.Helper()
+	var ids []int64
+	for _, compositor := range lista(c.exige(http.StatusOK, "GET", ruta, nil), "compositores") {
+		ids = append(ids, id(compositor["id"]))
+		guardar(c.t, c, fmt.Sprintf("/api/v1/compositores/%d", ids[len(ids)-1]), obj{"compositor.semblanza": "Semblanza."})
+		campos := [][2]string{{"clave", "fotografia_compositor"}, {"compositor_id", fmt.Sprint(ids[len(ids)-1])}}
+		if estado, r := c.subir("POST", ruta+"/documentos", campos, "compositor.jpg", contenidoJPEG); estado != http.StatusCreated {
+			c.t.Fatalf("fotografía de %v: %d %v", compositor["nombre"], estado, r)
+		}
+	}
+	return ids
+}
+
 // solistaCompleto crea una postulación de solista y captura todo lo que el
 // envío exige, documentos incluidos. sello distingue los archivos de cada
 // postulante. Devuelve la ruta de la postulación y el id de su obra.
@@ -184,8 +200,9 @@ func (e *entornoPrueba) solistaCompleto(c *cliente, convocatoriaID int64, sello 
 	obraID = id(lista(p, "obras")[0]["id"])
 	guardar(e.t, c, fmt.Sprintf("/api/v1/obras/%d", obraID), obj{
 		"obra.titulo": "Preludio a Colón", "obra.compositor": "Julián Carrillo", "obra.duracion_min": 12, "obra.estreno": "no_es_estreno",
-		"obra.semblanza_compositor": "Semblanza.", "obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
+		"obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
 	})
+	c.compositores(ruta)
 	c.documento(ruta, "fotografia", 0, "retrato.jpg", append(contenidoJPEG, sello...))
 	c.documento(ruta, "partitura", obraID, "partitura.pdf", pdfDePrueba("partitura "+sello))
 	c.documento(ruta, "autorizacion", obraID, "autorizacion.pdf", pdfDePrueba("autorización "+sello))
@@ -457,7 +474,7 @@ func TestEnvioYAcuse(t *testing.T) {
 		t.Fatalf("acuses: %v", acuses)
 	}
 	// Los documentos toman el folio en su nombre.
-	if d := lista(p, "documentos")[1]; d["nombre"] != "FIM50-INT-0001_partitura_obra1_v1.pdf" {
+	if d := lista(p, "documentos")[2]; d["nombre"] != "FIM50-INT-0001_partitura_obra1_v1.pdf" {
 		t.Errorf("nombre de descarga tras el envío: %v", d["nombre"])
 	}
 
@@ -543,8 +560,9 @@ func TestEnvioYAcuse(t *testing.T) {
 	obraDeAna := id(lista(p, "obras")[0]["id"])
 	guardar(t, ana, fmt.Sprintf("/api/v1/obras/%d", obraDeAna), obj{
 		"obra.titulo": "Obra", "obra.compositor": "Compositora", "obra.duracion_min": 8, "obra.estreno": "estreno_mexico",
-		"obra.semblanza_compositor": "Semblanza.", "obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/o",
+		"obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/o",
 	})
+	ana.compositores(rutaIncompleta)
 	ana.documento(rutaIncompleta, "fotografia", 0, "retrato.jpg", contenidoJPEG)
 	// La misma partitura que subió Luis: mismo contenido, un solo archivo en
 	// el almacén, y cada quien descarga la suya con su propio nombre.
@@ -554,7 +572,7 @@ func TestEnvioYAcuse(t *testing.T) {
 	if p["folio"] != "FIM50-INT-0002" || p["estado"] != "enviada" {
 		t.Errorf("segundo envío: %v %v", p["folio"], p["estado"])
 	}
-	if d := lista(p, "documentos")[1]; d["sha256"] != sumaDe(pdfDePrueba("partitura luis")) || d["nombre"] != "FIM50-INT-0002_partitura_obra1_v1.pdf" {
+	if d := lista(p, "documentos")[2]; d["sha256"] != sumaDe(pdfDePrueba("partitura luis")) || d["nombre"] != "FIM50-INT-0002_partitura_obra1_v1.pdf" {
 		t.Errorf("documento con contenido repetido: %v", d)
 	}
 

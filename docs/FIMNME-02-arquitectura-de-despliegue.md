@@ -1,6 +1,6 @@
 # FIMNME-02 · Arquitectura de despliegue
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.1
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.2
 
 Cómo se instala y corre el sistema en producción.
 

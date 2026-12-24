@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -485,6 +486,7 @@ type AmbitoRequisito string
 const (
 	AmbitoPostulacion AmbitoRequisito = "postulacion" // uno por postulación (fotografía)
 	AmbitoObra        AmbitoRequisito = "obra"        // uno por cada obra (partitura…)
+	AmbitoCompositor  AmbitoRequisito = "compositor"  // uno por cada compositor de las obras (su fotografía)
 )
 
 // RequisitoDocumental define un documento que se pide, dónde, y si es
@@ -635,9 +637,58 @@ type EnlaceVideo struct {
 // ruta canónica («obra.titulo», «obra.duracion_min»…), igual que los de la
 // postulación.
 type Obra struct {
+	ID           int64
+	Orden        int
+	CompositorID int64 // quien la compuso; 0 en Compositores o si aún no se escribe su nombre
+	Campos       map[string]string
+}
+
+// Compositor es quien compuso una o varias de las obras de una postulación de
+// Intérpretes (ADR 0033). Su semblanza y su fotografía son de la persona, no
+// de la obra: se entregan una sola vez aunque haya varias obras suyas.
+type Compositor struct {
 	ID     int64
-	Orden  int
-	Campos map[string]string
+	Nombre string            // como está escrito en la primera de sus obras
+	Obras  []int64           // sus obras en esta postulación, en el orden del programa
+	Campos map[string]string // «compositor.semblanza»
+}
+
+// Parte dice a qué parte de una postulación pertenece un elemento —un campo o
+// un documento—: a una de sus obras, a uno de sus compositores o, si los dos
+// son 0, a la postulación entera. Va incrustada en todo lo que se refiere a
+// un elemento, para que compararlos sea comparar dos valores.
+type Parte struct {
+	ObraID       int64 `json:"obra_id,omitempty"`
+	CompositorID int64 `json:"compositor_id,omitempty"`
+}
+
+// DeObra es la parte que corresponde a una obra; con 0, la postulación entera.
+func DeObra(id int64) Parte { return Parte{ObraID: id} }
+
+// DeCompositor es la parte que corresponde a un compositor.
+func DeCompositor(id int64) Parte { return Parte{CompositorID: id} }
+
+// Texto escribe la parte en una sola palabra, para llaves, anclas y valores de
+// formulario: «0» (la postulación), «12» (la obra 12) o «c7» (el compositor 7).
+func (p Parte) Texto() string {
+	if p.CompositorID != 0 {
+		return "c" + strconv.FormatInt(p.CompositorID, 10)
+	}
+	return strconv.FormatInt(p.ObraID, 10)
+}
+
+// ParteDeTexto lee lo que escribió Texto. El segundo valor es false si el
+// texto no es de ninguna parte.
+func ParteDeTexto(texto string) (Parte, bool) {
+	numero, esCompositor := strings.CutPrefix(texto, "c")
+	id, err := strconv.ParseInt(numero, 10, 64)
+	if err != nil || id < 0 || (esCompositor && id == 0) {
+		return Parte{}, false
+	}
+	if esCompositor {
+		return DeCompositor(id), true
+	}
+	return DeObra(id), true
 }
 
 // Archivo son los metadatos de un contenido guardado en el almacén (tabla
@@ -653,29 +704,29 @@ type Archivo struct {
 	PurgadoAt time.Time
 }
 
-// Documento es un archivo entregado para cumplir un requisito documental.
-// ObraID es 0 si el documento es de la postulación (la fotografía) y no de
-// una obra.
+// Documento es un archivo entregado para cumplir un requisito documental. Su
+// Parte dice si es de la postulación (la fotografía), de una obra o de un
+// compositor.
 //
 // Nada se sobrescribe (RF-DOC-07): reemplazar un documento crea otro con la
 // versión siguiente y deja el anterior con Vigente en false.
 type Documento struct {
 	ID            int64
 	PostulacionID int64
-	ObraID        int64
-	Clave         string // clave del requisito: fotografia, partitura…
-	Version       int
-	Vigente       bool
-	Dictamen      string // pendiente, valido o invalido (lo fija el revisor)
-	SubidoAt      time.Time
-	Archivo       Archivo
+	Parte
+	Clave    string // clave del requisito: fotografia, partitura…
+	Version  int
+	Vigente  bool
+	Dictamen string // pendiente, valido o invalido (lo fija el revisor)
+	SubidoAt time.Time
+	Archivo  Archivo
 }
 
 // NuevoDocumento es lo que el controlador entrega al repositorio tras recibir
 // una subida: el contenido ya está en el almacén y su formato ya se detectó.
 type NuevoDocumento struct {
 	Clave          string // clave del requisito que cumple
-	ObraID         int64  // 0 si es de la postulación
+	Parte                 // de qué obra o de qué compositor es, si no es de la postulación
 	ReemplazaA     int64  // id del documento vigente que sustituye; 0 si es nuevo
 	Blob           Blob
 	MIME           string
@@ -731,6 +782,7 @@ type SnapshotEnvio struct {
 	Integrantes  []SnapshotIntegrante `json:"integrantes,omitempty"`
 	Videos       []SnapshotVideo      `json:"videos,omitempty"`
 	Obras        []SnapshotObra       `json:"obras"`
+	Compositores []SnapshotCompositor `json:"compositores,omitempty"`
 	Documentos   []SnapshotDocumento  `json:"documentos"`
 }
 
@@ -779,13 +831,23 @@ type SnapshotObra struct {
 	DotacionEN string            `json:"dotacion_en,omitempty"`
 }
 
+// SnapshotCompositor es un compositor de las obras, con su semblanza. Los
+// envíos anteriores a la versión 1.0.0-beta.2 no lo llevan: ahí la semblanza
+// iba en cada obra, como «obra.semblanza_compositor».
+type SnapshotCompositor struct {
+	ID     int64             `json:"id"`
+	Nombre string            `json:"nombre"`
+	Obras  []int64           `json:"obras"`
+	Campos map[string]string `json:"campos"`
+}
+
 // SnapshotDocumento es un documento entregado. Su SHA-256 permite comprobar,
 // años después, que el archivo del acervo es exactamente el que se envió.
 type SnapshotDocumento struct {
-	Clave       string `json:"clave"`
-	EtiquetaES  string `json:"etiqueta_es"`
-	EtiquetaEN  string `json:"etiqueta_en"`
-	ObraID      int64  `json:"obra_id,omitempty"`
+	Clave      string `json:"clave"`
+	EtiquetaES string `json:"etiqueta_es"`
+	EtiquetaEN string `json:"etiqueta_en"`
+	Parte
 	Version     int    `json:"version"`
 	SHA256      string `json:"sha256"`
 	TamanoBytes int64  `json:"tamano_bytes"`
@@ -865,8 +927,11 @@ type Postulacion struct {
 	Integrantes []Integrante
 	Videos      []EnlaceVideo
 	Obras       []Obra
-	Documentos  []Documento // sólo los vigentes
-	Acuses      []Acuse     // uno por envío
+	// Compositores de las obras, por orden de aparición en el programa (sólo
+	// Intérpretes).
+	Compositores []Compositor
+	Documentos   []Documento // sólo los vigentes
+	Acuses       []Acuse     // uno por envío
 
 	// AnonimizadaAt indica que sus datos personales se borraron por una
 	// solicitud ARCO; cero si no. Una postulación anonimizada conserva obra,
@@ -930,10 +995,10 @@ const (
 // el postulante puede corregir. Es la ÚNICA vía por la que algo se desbloquea
 // durante una subsanación (RN-12b).
 type ProblemaSubsanacion struct {
-	ID          int64
-	Clase       ClaseProblema
-	Campo       string // ruta canónica del campo, o la clave del requisito si es un documento
-	ObraID      int64  // 0 si el elemento es de la postulación
+	ID    int64
+	Clase ClaseProblema
+	Campo string // ruta canónica del campo, o la clave del requisito si es un documento
+	Parte
 	DocumentoID int64  // documento señalado; 0 si falta o si es un campo
 	Problema    string // motivo, obligatorio
 	ResueltoAt  time.Time
@@ -943,10 +1008,10 @@ type ProblemaSubsanacion struct {
 // el revisor no señaló (RN-12d). Si se concede, se convierte en un problema
 // más de la subsanación.
 type SolicitudDesbloqueo struct {
-	ID              int64
-	Clase           ClaseProblema
-	Campo           string
-	ObraID          int64
+	ID    int64
+	Clase ClaseProblema
+	Campo string
+	Parte
 	Justificacion   string
 	Resuelta        bool
 	Concedida       bool
@@ -1049,9 +1114,9 @@ type FiltroBandeja struct {
 // CambioDeEnvio es una diferencia entre dos envíos de la misma postulación:
 // lo que el postulante cambió al subsanar (RF-REV-07).
 type CambioDeEnvio struct {
-	Clase   ClaseProblema
-	Campo   string // ruta del campo o clave del requisito
-	ObraID  int64
+	Clase ClaseProblema
+	Campo string // ruta del campo o clave del requisito
+	Parte
 	Antes   string // valor anterior, o inicio de la suma del archivo anterior
 	Despues string
 }
@@ -1079,7 +1144,7 @@ type ResultadoGuardado struct {
 type Bloqueador struct {
 	Seccion   string               // datos, concierto, obras, documentos o envio
 	Campo     string               // ruta canónica, «integrantes», «videos», «obras» o «documento.<clave>»
-	ObraID    int64                // obra a la que se refiere; 0 si es de la postulación
+	Parte                          // obra o compositor a que se refiere
 	Clave     string               // clave de traducción del motivo
 	Requisito *RequisitoDocumental // el documento que falta, si el bloqueador es de un documento
 }
@@ -1321,6 +1386,7 @@ type DocumentoEnZIP struct {
 	Nombre      string // postulante o ensamble
 	OrdenDeObra int
 	Obra        string // título
+	Compositor  string // nombre, si el documento es de un compositor
 }
 
 // ---------------------------------------------------------------------------

@@ -87,15 +87,15 @@ func ExportacionJSON(t models.TareaDeExportacion) any {
 }
 
 // ManifiestoCSV compone el manifiesto que acompaña a una descarga masiva
-// (RF-ARCH-34): por cada archivo del ZIP, su folio, su postulante, su obra y
-// el SHA-256 del original, para poder comprobar que nada se alteró. rutas[i]
+// (RF-ARCH-34): por cada archivo del ZIP, su folio, su postulante, su obra o
+// su compositor, y el SHA-256 del original, para poder comprobar que nada se alteró. rutas[i]
 // es el lugar del documento i dentro del ZIP.
 func ManifiestoCSV(documentos []models.DocumentoEnZIP, rutas []string) ([]byte, error) {
 	var salida bytes.Buffer
 	salida.WriteString("\xEF\xBB\xBF") // marca de orden de bytes (BOM) de UTF-8, para Excel
 	escritor := csv.NewWriter(&salida)
 	escritor.UseCRLF = true
-	if err := escritor.Write([]string{"archivo", "folio", "postulante", "obra_numero", "obra", "documento", "version", "bytes", "sha256"}); err != nil {
+	if err := escritor.Write([]string{"archivo", "folio", "postulante", "obra_numero", "obra", "compositor", "documento", "version", "bytes", "sha256"}); err != nil {
 		return nil, err
 	}
 	for i, d := range documentos {
@@ -103,7 +103,7 @@ func ManifiestoCSV(documentos []models.DocumentoEnZIP, rutas []string) ([]byte, 
 		if d.OrdenDeObra > 0 {
 			obra = strconv.Itoa(d.OrdenDeObra)
 		}
-		if err := escritor.Write([]string{rutas[i], d.Folio, d.Nombre, obra, d.Obra, d.Documento.Clave,
+		if err := escritor.Write([]string{rutas[i], d.Folio, d.Nombre, obra, d.Obra, d.Compositor, d.Documento.Clave,
 			strconv.Itoa(d.Documento.Version), strconv.FormatInt(d.Documento.Archivo.TamanoBytes, 10), d.Documento.Archivo.SHA256}); err != nil {
 			return nil, err
 		}

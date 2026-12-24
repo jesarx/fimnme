@@ -2740,13 +2740,13 @@ func completarPostulacion(ctx context.Context, q consultor, p *Postulacion, tipo
 		return fmt.Errorf("leer videos: %w", err)
 	}
 
-	filas, err = q.QueryContext(ctx, "SELECT id, orden FROM obra WHERE postulacion_id = ? ORDER BY orden", p.ID)
+	filas, err = q.QueryContext(ctx, "SELECT id, orden, COALESCE(compositor_id, 0) FROM obra WHERE postulacion_id = ? ORDER BY orden", p.ID)
 	if err != nil {
 		return fmt.Errorf("leer obras: %w", err)
 	}
 	for filas.Next() {
 		obra := Obra{Campos: make(map[string]string)}
-		if err := filas.Scan(&obra.ID, &obra.Orden); err != nil {
+		if err := filas.Scan(&obra.ID, &obra.Orden, &obra.CompositorID); err != nil {
 			filas.Close()
 			return fmt.Errorf("leer obras: %w", err)
 		}
@@ -2759,6 +2759,22 @@ func completarPostulacion(ctx context.Context, q consultor, p *Postulacion, tipo
 	for i := range p.Obras {
 		if err := leerCampos(ctx, q, "obra", "id", p.Obras[i].ID, formulario.CamposObra, p.Obras[i].Campos); err != nil {
 			return err
+		}
+	}
+	if p.Compositores, err = compositoresDe(ctx, q, p.ID); err != nil {
+		return err
+	}
+	for i := range p.Compositores {
+		if err := leerCampos(ctx, q, "compositor", "id", p.Compositores[i].ID, formulario.CamposCompositor, p.Compositores[i].Campos); err != nil {
+			return err
+		}
+	}
+	// Un campo condicional que hoy no aplica (la sede, si el concierto es en
+	// la Ciudad de México) no llega a nadie, aunque se haya capturado antes de
+	// cambiar de estado. Se borra al enviar.
+	for _, def := range formulario.Campos {
+		if !CampoAplica(def, p.Campos) {
+			delete(p.Campos, def.Ruta)
 		}
 	}
 	// Campos extendidos (§5.14.1): van en los mismos mapas, bajo su ruta
@@ -2787,6 +2803,37 @@ func completarPostulacion(ctx context.Context, q consultor, p *Postulacion, tipo
 	}
 	p.Subsanaciones, err = subsanacionesDe(ctx, q, p.ID)
 	return err
+}
+
+// compositoresDe devuelve los compositores de las obras de una postulación,
+// por orden de aparición en el programa, sin sus campos. Los que ya no son de
+// ninguna obra no aparecen: se guardan por si la persona vuelve a escribir su
+// nombre, y se borran al enviar.
+func compositoresDe(ctx context.Context, q consultor, postulacionID int64) ([]Compositor, error) {
+	filas, err := q.QueryContext(ctx, `
+		SELECT c.id, COALESCE(o.compositor, c.nombre), o.id
+		FROM obra o JOIN compositor c ON c.id = o.compositor_id
+		WHERE o.postulacion_id = ? ORDER BY o.orden`, postulacionID)
+	if err != nil {
+		return nil, fmt.Errorf("leer compositores: %w", err)
+	}
+	defer filas.Close()
+	var compositores []Compositor
+	for filas.Next() {
+		var id, obraID int64
+		var nombre string
+		if err := filas.Scan(&id, &nombre, &obraID); err != nil {
+			return nil, fmt.Errorf("leer compositores: %w", err)
+		}
+		posicion := slices.IndexFunc(compositores, func(c Compositor) bool { return c.ID == id })
+		if posicion < 0 {
+			// Se muestra como está escrito en la primera de sus obras.
+			compositores = append(compositores, Compositor{ID: id, Nombre: nombre, Campos: make(map[string]string)})
+			posicion = len(compositores) - 1
+		}
+		compositores[posicion].Obras = append(compositores[posicion].Obras, obraID)
+	}
+	return compositores, filas.Err()
 }
 
 // tipoDeConvocatoria devuelve el tipo de una convocatoria.
@@ -2926,6 +2973,9 @@ func (r *Repositorio) postulacionEditable(ctx context.Context, tx *sql.Tx, usuar
 	if p.Subsanaciones, err = subsanacionesDe(ctx, tx, p.ID); err != nil {
 		return Postulacion{}, ConfiguracionConvocatoria{}, sinPermiso, err
 	}
+	if p.Compositores, err = compositoresDe(ctx, tx, p.ID); err != nil {
+		return Postulacion{}, ConfiguracionConvocatoria{}, sinPermiso, err
+	}
 	permiso, errores := PermisoDeEdicionDe(p, cfg.Convocatoria, r.ahora())
 	return p, cfg, permiso, validacion(errores)
 }
@@ -2948,12 +2998,24 @@ func (r *Repositorio) tocar(ctx context.Context, tx *sql.Tx, postulacionID int64
 	return ahora, r.reindexar(ctx, tx, postulacionID)
 }
 
+// soloDesbloqueados devuelve el impedimento habitual para guardar un campo:
+// durante una subsanación sólo se guarda lo que el revisor señaló.
+func soloDesbloqueados(permiso PermisoDeEdicion, parte Parte) func(DefinicionCampo) string {
+	return func(def DefinicionCampo) string {
+		if !permiso.Campo(def.Ruta, parte) {
+			return "error.elemento_bloqueado"
+		}
+		return ""
+	}
+}
+
 // guardarCampos aplica un guardado parcial sobre una fila: valida el formato
 // de cada valor y escribe los aceptables, cada uno en su columna. Los
-// rechazados no se guardan y se devuelven con su motivo. Las rutas se
+// rechazados no se guardan y se devuelven con su motivo. impedimento da la
+// clave de por qué un campo no puede guardarse ahora, o "". Las rutas se
 // recorren en orden alfabético para que el resultado sea determinista.
 func guardarCampos(ctx context.Context, tx *sql.Tx, buscar func(string) (DefinicionCampo, bool), llave string, id int64,
-	cambios map[string]string, contexto ContextoCampos, permitido func(ruta string) bool) (ResultadoGuardado, error) {
+	cambios map[string]string, contexto ContextoCampos, impedimento func(def DefinicionCampo) string) (ResultadoGuardado, error) {
 	var resultado ResultadoGuardado
 	rutas := make([]string, 0, len(cambios))
 	for ruta := range cambios {
@@ -2968,9 +3030,8 @@ func guardarCampos(ctx context.Context, tx *sql.Tx, buscar func(string) (Definic
 			resultado.Errores = append(resultado.Errores, ErrorCampo{Campo: ruta, Clave: "error.campo_desconocido"})
 			continue
 		}
-		if !permitido(ruta) {
-			// Durante una subsanación sólo se guarda lo que el revisor señaló.
-			resultado.Errores = append(resultado.Errores, ErrorCampo{Campo: ruta, Clave: "error.elemento_bloqueado"})
+		if clave := impedimento(def); clave != "" {
+			resultado.Errores = append(resultado.Errores, ErrorCampo{Campo: ruta, Clave: clave})
 			continue
 		}
 		valor := strings.TrimSpace(cambios[ruta])
@@ -3023,20 +3084,30 @@ func (r *Repositorio) GuardarCamposDePostulacion(ctx context.Context, usuarioID,
 			return err
 		}
 		formulario := FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria)
-		// La entidad de residencia se valida contra el país que quedará
-		// guardado: el de esta misma petición, si lo trae, o el actual.
-		pais, viene := cambios["datos.pais_residencia"]
-		if !viene {
-			actuales := make(map[string]string)
-			if err := leerCampos(ctx, tx, tablaDeDatos(cfg.Convocatoria.Tipo, p.Subcategoria), "postulacion_id", p.ID, formulario.Campos, actuales); err != nil {
+		// Dos campos dependen de otro: la entidad de residencia, del país; y
+		// la sede, del estado del concierto. Se juzgan contra lo que quedará
+		// guardado: lo de esta misma petición, si viene, o lo actual.
+		resultantes := make(map[string]string)
+		for _, tabla := range tablasDe(formulario.Campos) {
+			if err := leerCampos(ctx, tx, tabla, "postulacion_id", p.ID, formulario.Campos, resultantes); err != nil {
 				return err
 			}
-			pais = actuales["datos.pais_residencia"]
 		}
-		contexto := ContextoCampos{Ahora: r.ahora(), PaisResidencia: strings.TrimSpace(pais), Dotaciones: cfg.Dotaciones}
+		for _, ruta := range []string{"datos.pais_residencia", "concierto.entidad"} {
+			if valor, viene := cambios[ruta]; viene && permiso.Campo(ruta, Parte{}) {
+				resultantes[ruta] = strings.TrimSpace(valor)
+			}
+		}
+		contexto := ContextoCampos{Ahora: r.ahora(), PaisResidencia: resultantes["datos.pais_residencia"], Dotaciones: cfg.Dotaciones}
+		bloqueo := soloDesbloqueados(permiso, Parte{})
 		dePostulacion, _ := ExtendidosDePostulacion(cfg.Extendidos, cfg.Convocatoria.Tipo, p.Subcategoria)
 		if resultado, err = guardarCampos(ctx, tx, conExtendidosDelPostulante(formulario.Campo, dePostulacion), "postulacion_id", p.ID, cambios, contexto,
-			func(ruta string) bool { return permiso.Campo(ruta, 0) }); err != nil {
+			func(def DefinicionCampo) string {
+				if !CampoAplica(def, resultantes) {
+					return "error.sede_no_aplica"
+				}
+				return bloqueo(def)
+			}); err != nil {
 			return err
 		}
 		resultado.GuardadoAt, err = r.tocar(ctx, tx, p.ID)
@@ -3076,13 +3147,179 @@ func (r *Repositorio) GuardarCamposDeObra(ctx context.Context, usuarioID, obraID
 		contexto := ContextoCampos{Ahora: r.ahora(), Dotaciones: cfg.Dotaciones}
 		_, deObra := ExtendidosDePostulacion(cfg.Extendidos, cfg.Convocatoria.Tipo, p.Subcategoria)
 		if resultado, err = guardarCampos(ctx, tx, conExtendidosDelPostulante(formulario.CampoDeObra, deObra), "id", obraID, cambios, contexto,
-			func(ruta string) bool { return permiso.Campo(ruta, obraID) }); err != nil {
+			soloDesbloqueados(permiso, DeObra(obraID))); err != nil {
+			return err
+		}
+		if slices.Contains(resultado.Guardados, "obra.compositor") {
+			if err := r.ligarCompositor(ctx, tx, p.ID, obraID); err != nil {
+				return err
+			}
+		}
+		resultado.GuardadoAt, err = r.tocar(ctx, tx, p.ID)
+		return err
+	})
+	return postulacionID, resultado, err
+}
+
+// ligarCompositor deja a una obra ligada a su compositor después de guardar el
+// nombre que se escribió en ella (ADR 0033). A quién corresponde ese nombre
+// —a uno ya registrado, al mismo de antes o a uno nuevo— lo decide la regla
+// ElegirCompositor. Un nombre en blanco desliga la obra.
+func (r *Repositorio) ligarCompositor(ctx context.Context, tx *sql.Tx, postulacionID, obraID int64) error {
+	var nombre string
+	var actualID int64
+	if err := tx.QueryRowContext(ctx, "SELECT COALESCE(compositor, ''), COALESCE(compositor_id, 0) FROM obra WHERE id = ?", obraID).
+		Scan(&nombre, &actualID); err != nil {
+		return err
+	}
+	eleccion := EleccionDeCompositor{}
+	if nombre != "" {
+		guardados, err := compositoresGuardados(ctx, tx, postulacionID, obraID)
+		if err != nil {
+			return err
+		}
+		eleccion = ElegirCompositor(nombre, actualID, guardados)
+		if eleccion.ID == 0 {
+			res, err := tx.ExecContext(ctx, "INSERT INTO compositor (postulacion_id, nombre, creado_at) VALUES (?, ?, ?)", postulacionID, nombre, r.marca())
+			if err != nil {
+				return err
+			}
+			if eleccion.ID, err = res.LastInsertId(); err != nil {
+				return err
+			}
+		}
+	}
+	if eleccion.Renombrar {
+		if _, err := tx.ExecContext(ctx, "UPDATE compositor SET nombre = ? WHERE id = ?", nombre, eleccion.ID); err != nil {
+			return err
+		}
+	}
+	if eleccion.HeredarDe != 0 {
+		if _, err := tx.ExecContext(ctx, "UPDATE compositor SET nombre = ?, semblanza = (SELECT otro.semblanza FROM compositor otro WHERE otro.id = ?) WHERE id = ?",
+			nombre, eleccion.HeredarDe, eleccion.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE documento SET compositor_id = ? WHERE compositor_id = ?", eleccion.ID, eleccion.HeredarDe); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE compositor SET semblanza = NULL WHERE id = ?", eleccion.HeredarDe); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE obra SET compositor_id = ? WHERE id = ?", nuloSiCero(eleccion.ID), obraID); err != nil {
+		return err
+	}
+	return borrarCompositoresSinObra(ctx, tx, postulacionID, false)
+}
+
+// compositoresGuardados devuelve todos los compositores de una postulación,
+// también los que ya no son de ninguna obra, con lo que ElegirCompositor
+// necesita saber de ellos. obraID es la obra cuyo nombre se acaba de escribir:
+// no cuenta entre las demás.
+func compositoresGuardados(ctx context.Context, tx *sql.Tx, postulacionID, obraID int64) ([]CompositorGuardado, error) {
+	filas, err := tx.QueryContext(ctx, `
+		SELECT c.id, c.nombre, COALESCE(o.compositor, ''), o.id IS NOT NULL,
+		       c.semblanza IS NOT NULL OR EXISTS (SELECT 1 FROM documento d WHERE d.compositor_id = c.id AND d.vigente = 1)
+		FROM compositor c LEFT JOIN obra o ON o.compositor_id = c.id AND o.id <> ?
+		WHERE c.postulacion_id = ? ORDER BY c.id, o.orden`, obraID, postulacionID)
+	if err != nil {
+		return nil, fmt.Errorf("leer compositores: %w", err)
+	}
+	defer filas.Close()
+	var guardados []CompositorGuardado
+	for filas.Next() {
+		var g CompositorGuardado
+		var nombre, enOtra string
+		if err := filas.Scan(&g.ID, &nombre, &enOtra, &g.EnOtras, &g.ConDatos); err != nil {
+			return nil, fmt.Errorf("leer compositores: %w", err)
+		}
+		if n := len(guardados); n == 0 || guardados[n-1].ID != g.ID {
+			g.Nombres = []string{nombre}
+			guardados = append(guardados, g)
+		}
+		if ultimo := &guardados[len(guardados)-1]; enOtra != "" {
+			ultimo.Nombres = append(ultimo.Nombres, enOtra)
+		}
+	}
+	return guardados, filas.Err()
+}
+
+// borrarCompositoresSinObra borra los compositores que ya no son de ninguna
+// obra. Mientras se captura (todos = false) sólo los que no tienen semblanza
+// ni documentos: los demás se guardan, sin mostrarse, por si la persona
+// cambió el nombre por error y lo vuelve a escribir. Al enviar se borran todos.
+func borrarCompositoresSinObra(ctx context.Context, tx *sql.Tx, postulacionID int64, todos bool) error {
+	condicion := "postulacion_id = ? AND id NOT IN (SELECT compositor_id FROM obra WHERE compositor_id IS NOT NULL)"
+	if todos {
+		if err := desligarDocumentos(ctx, tx, "compositor_id IN (SELECT id FROM compositor WHERE "+condicion+")", postulacionID); err != nil {
+			return err
+		}
+	} else {
+		condicion += " AND semblanza IS NULL AND id NOT IN (SELECT compositor_id FROM documento WHERE compositor_id IS NOT NULL)"
+	}
+	_, err := tx.ExecContext(ctx, "DELETE FROM compositor WHERE "+condicion, postulacionID)
+	return err
+}
+
+// desligarDocumentos prepara el borrado de unos documentos, los que cumplen
+// una condición sobre la tabla «documento»: el registro de sus descargas y lo
+// que una subsanación dijo de ellos se conservan, sin apuntar ya a la fila
+// que se borra. El documento queda identificado en la bitácora.
+func desligarDocumentos(ctx context.Context, tx *sql.Tx, condicion string, id int64) error {
+	for _, tabla := range []string{"descarga", "subsanacion_problema"} {
+		if _, err := tx.ExecContext(ctx, "UPDATE "+tabla+" SET documento_id = NULL WHERE documento_id IN (SELECT id FROM documento WHERE "+condicion+")", id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GuardarCamposDeCompositor es el autoguardado de los datos de un compositor
+// de las obras. Devuelve además el id de su postulación.
+func (r *Repositorio) GuardarCamposDeCompositor(ctx context.Context, usuarioID, compositorID int64, cambios map[string]string) (int64, ResultadoGuardado, error) {
+	var resultado ResultadoGuardado
+	var postulacionID int64
+	err := r.operacion(ctx, "guardar compositor", func(tx *sql.Tx) error {
+		// Uno que ya no es de ninguna obra no existe para nadie.
+		err := tx.QueryRowContext(ctx, `
+			SELECT c.postulacion_id FROM compositor c JOIN postulacion p ON p.id = c.postulacion_id
+			WHERE c.id = ? AND p.usuario_id = ? AND EXISTS (SELECT 1 FROM obra o WHERE o.compositor_id = c.id)`,
+			compositorID, usuarioID).Scan(&postulacionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNoEncontrado
+		}
+		if err != nil {
+			return err
+		}
+		p, cfg, permiso, err := r.postulacionEditable(ctx, tx, usuarioID, postulacionID)
+		if err != nil {
+			return err
+		}
+		formulario := FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria)
+		if resultado, err = guardarCampos(ctx, tx, formulario.CampoDeCompositor, "id", compositorID, cambios, ContextoCampos{Ahora: r.ahora()},
+			soloDesbloqueados(permiso, DeCompositor(compositorID))); err != nil {
+			return err
+		}
+		if err := fijarNombreDeCompositor(ctx, tx, p, compositorID); err != nil {
 			return err
 		}
 		resultado.GuardadoAt, err = r.tocar(ctx, tx, p.ID)
 		return err
 	})
 	return postulacionID, resultado, err
+}
+
+// fijarNombreDeCompositor anota el nombre con que se capturan los datos de un
+// compositor: el que se está mostrando. Contra él se mide después si un cambio
+// de nombre es la corrección de una errata o es ya otra persona.
+func fijarNombreDeCompositor(ctx context.Context, tx *sql.Tx, p Postulacion, compositorID int64) error {
+	for _, c := range p.Compositores {
+		if c.ID == compositorID {
+			_, err := tx.ExecContext(ctx, "UPDATE compositor SET nombre = ? WHERE id = ?", c.Nombre, c.ID)
+			return err
+		}
+	}
+	return nil
 }
 
 // AgregarObra añade una obra vacía al final del programa (RF-POST-05) y
@@ -3094,7 +3331,7 @@ func (r *Repositorio) AgregarObra(ctx context.Context, usuarioID, postulacionID 
 		if err != nil {
 			return err
 		}
-		if !permiso.Campo(CampoObras, 0) {
+		if !permiso.Campo(CampoObras, Parte{}) {
 			return errBloqueado("obras")
 		}
 		var cuantas, ultimoOrden int
@@ -3129,19 +3366,26 @@ func (r *Repositorio) BorrarObra(ctx context.Context, usuarioID, obraID int64) (
 		if err != nil {
 			return err
 		}
-		if !permiso.Campo(CampoObras, 0) {
+		if !permiso.Campo(CampoObras, Parte{}) {
 			return errBloqueado("obras")
 		}
 		postulacionID = p.ID
 		// Con la obra se van sus documentos (los archivos siguen en el
-		// almacén). Si alguno se descargó, el registro de esa descarga se
-		// conserva, ligado a la postulación; el documento que ya no existe
-		// queda identificado en la bitácora, que no se toca.
-		if _, err := tx.ExecContext(ctx,
-			"UPDATE descarga SET documento_id = NULL WHERE documento_id IN (SELECT id FROM documento WHERE obra_id = ?)", obraID); err != nil {
+		// almacén). Lo que una subsanación señaló de ella se conserva sin
+		// apuntar ya a la obra: es parte del historial de la revisión.
+		if err := desligarDocumentos(ctx, tx, "obra_id = ?", obraID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM obra WHERE id = ?", obraID); err != nil {
+		for _, consulta := range []string{
+			"UPDATE subsanacion_problema SET obra_id = NULL WHERE obra_id = ?",
+			"UPDATE solicitud_desbloqueo SET obra_id = NULL WHERE obra_id = ?",
+			"DELETE FROM obra WHERE id = ?",
+		} {
+			if _, err := tx.ExecContext(ctx, consulta, obraID); err != nil {
+				return err
+			}
+		}
+		if err := borrarCompositoresSinObra(ctx, tx, p.ID, false); err != nil {
 			return err
 		}
 		// Se cierra el hueco que deja la obra en el orden del programa, para
@@ -3183,7 +3427,7 @@ func (r *Repositorio) OrdenarObras(ctx context.Context, usuarioID, postulacionID
 		if err != nil {
 			return err
 		}
-		if !permiso.Campo(CampoObras, 0) {
+		if !permiso.Campo(CampoObras, Parte{}) {
 			return errBloqueado("obras")
 		}
 		filas, err := tx.QueryContext(ctx, "SELECT id FROM obra WHERE postulacion_id = ?", p.ID)
@@ -3232,7 +3476,7 @@ func (r *Repositorio) DefinirIntegrantes(ctx context.Context, usuarioID, postula
 		if err != nil {
 			return err
 		}
-		if !permiso.Campo(CampoIntegrantes, 0) {
+		if !permiso.Campo(CampoIntegrantes, Parte{}) {
 			return errBloqueado("integrantes")
 		}
 		if !FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria).TieneIntegrantes {
@@ -3263,7 +3507,7 @@ func (r *Repositorio) DefinirVideos(ctx context.Context, usuarioID, postulacionI
 		if err != nil {
 			return err
 		}
-		if !permiso.Campo(CampoVideos, 0) {
+		if !permiso.Campo(CampoVideos, Parte{}) {
 			return errBloqueado("videos")
 		}
 		if !FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria).TieneVideos {
@@ -3367,17 +3611,22 @@ func (r *Repositorio) CambiarSubcategoria(ctx context.Context, actor Actor, usua
 // sqlDocumento lee un documento con los metadatos de su archivo y la clave de
 // su requisito.
 const sqlDocumento = `
-SELECT d.id, d.postulacion_id, COALESCE(d.obra_id, 0), rq.clave, d.version, d.vigente, d.dictamen, d.subido_at,
+SELECT d.id, d.postulacion_id, COALESCE(d.obra_id, 0), COALESCE(d.compositor_id, 0), rq.clave, d.version, d.vigente, d.dictamen, d.subido_at,
        a.id, a.sha256, a.clave, a.mime, a.tamano_bytes
 FROM documento d
 JOIN requisito_documental rq ON rq.id = d.requisito_id
 JOIN archivo a ON a.id = d.archivo_id`
 
+// documentoDeAlguien deja fuera los documentos de un compositor que ya no es de
+// ninguna obra (véase borrarCompositoresSinObra).
+const documentoDeAlguien = `
+  AND (d.compositor_id IS NULL OR d.compositor_id IN (SELECT o2.compositor_id FROM obra o2 WHERE o2.postulacion_id = d.postulacion_id))`
+
 // leerDocumento vuelca una fila de sqlDocumento en la entidad.
 func leerDocumento(f fila) (Documento, error) {
 	var d Documento
 	var subido string
-	err := f.Scan(&d.ID, &d.PostulacionID, &d.ObraID, &d.Clave, &d.Version, &d.Vigente, &d.Dictamen, &subido,
+	err := f.Scan(&d.ID, &d.PostulacionID, &d.ObraID, &d.CompositorID, &d.Clave, &d.Version, &d.Vigente, &d.Dictamen, &subido,
 		&d.Archivo.ID, &d.Archivo.SHA256, &d.Archivo.Clave, &d.Archivo.MIME, &d.Archivo.TamanoBytes)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Documento{}, ErrNoEncontrado
@@ -3390,12 +3639,13 @@ func leerDocumento(f fila) (Documento, error) {
 }
 
 // documentosVigentes devuelve los documentos vigentes de una postulación:
-// primero los de la postulación y luego los de cada obra, en el orden de sus
-// requisitos.
+// primero los de la postulación, luego los de cada compositor y luego los de
+// cada obra, en el orden de sus requisitos. Los de un compositor que ya no es
+// de ninguna obra no se devuelven.
 func documentosVigentes(ctx context.Context, q consultor, postulacionID int64) ([]Documento, error) {
 	filas, err := q.QueryContext(ctx, sqlDocumento+`
-		WHERE d.postulacion_id = ? AND d.vigente = 1
-		ORDER BY COALESCE(d.obra_id, 0), rq.orden, d.id`, postulacionID)
+		WHERE d.postulacion_id = ? AND d.vigente = 1`+documentoDeAlguien+`
+		ORDER BY COALESCE(d.obra_id, 0), COALESCE(d.compositor_id, 0), rq.orden, d.id`, postulacionID)
 	if err != nil {
 		return nil, fmt.Errorf("leer documentos: %w", err)
 	}
@@ -3479,13 +3729,13 @@ func (r *Repositorio) RegistrarDocumento(ctx context.Context, actor Actor, usuar
 		if err != nil {
 			return err
 		}
-		if !permiso.Documento(n.Clave, n.ObraID) {
+		if !permiso.Documento(n.Clave, n.Parte) {
 			return errBloqueado("archivo")
 		}
 		if err := completarPostulacion(ctx, tx, &p, cfg.Convocatoria.Tipo); err != nil {
 			return err
 		}
-		requisito, errores := RequisitoParaDocumento(p, cfg, n.Clave, n.ObraID)
+		requisito, errores := RequisitoParaDocumento(p, cfg, n.Clave, n.Parte)
 		if err := validacion(errores); err != nil {
 			return err
 		}
@@ -3494,15 +3744,15 @@ func (r *Repositorio) RegistrarDocumento(ctx context.Context, actor Actor, usuar
 		}
 		var vigentes []Documento
 		for _, d := range p.Documentos {
-			if d.Clave == n.Clave && d.ObraID == n.ObraID {
+			if d.Clave == n.Clave && d.Parte == n.Parte {
 				vigentes = append(vigentes, d)
 			}
 		}
 		var versiones int
 		if err := tx.QueryRowContext(ctx, `
 			SELECT COUNT(*) FROM documento d JOIN requisito_documental rq ON rq.id = d.requisito_id
-			WHERE d.postulacion_id = ? AND COALESCE(d.obra_id, 0) = ? AND rq.clave = ?`,
-			p.ID, n.ObraID, n.Clave).Scan(&versiones); err != nil {
+			WHERE d.postulacion_id = ? AND COALESCE(d.obra_id, 0) = ? AND COALESCE(d.compositor_id, 0) = ? AND rq.clave = ?`,
+			p.ID, n.ObraID, n.CompositorID, n.Clave).Scan(&versiones); err != nil {
 			return err
 		}
 		anterior, errores := LugarDeNuevoDocumento(requisito, vigentes, n.ReemplazaA, versiones)
@@ -3522,14 +3772,17 @@ func (r *Repositorio) RegistrarDocumento(ctx context.Context, actor Actor, usuar
 			}
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO documento (postulacion_id, obra_id, requisito_id, archivo_id, version, reemplaza_a, vigente, subido_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?)`,
-			p.ID, nuloSiCero(n.ObraID), requisito.ID, archivoID, version, nuloSiCero(reemplazaA), r.marca())
+			INSERT INTO documento (postulacion_id, obra_id, compositor_id, requisito_id, archivo_id, version, reemplaza_a, vigente, subido_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+			p.ID, nuloSiCero(n.ObraID), nuloSiCero(n.CompositorID), requisito.ID, archivoID, version, nuloSiCero(reemplazaA), r.marca())
 		if err != nil {
 			return err
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
+			return err
+		}
+		if err := fijarNombreDeCompositor(ctx, tx, p, n.CompositorID); err != nil {
 			return err
 		}
 		if documento, err = leerDocumento(tx.QueryRowContext(ctx, sqlDocumento+" WHERE d.id = ?", id)); err != nil {
@@ -3541,7 +3794,7 @@ func (r *Repositorio) RegistrarDocumento(ctx context.Context, actor Actor, usuar
 		// La bitácora guarda la suma del archivo, no su nombre: el nombre que
 		// le puso el postulante puede traer datos personales.
 		return r.auditar(ctx, tx, actor, "documento.subir", "documento", id, nil, map[string]any{
-			"postulacion_id": p.ID, "obra_id": n.ObraID, "requisito": n.Clave, "version": version,
+			"postulacion_id": p.ID, "obra_id": n.ObraID, "compositor_id": n.CompositorID, "requisito": n.Clave, "version": version,
 			"sha256": n.Blob.SHA256, "tamano_bytes": n.Blob.Tamano, "reemplaza_a": reemplazaA,
 		})
 	})
@@ -3554,13 +3807,13 @@ func (r *Repositorio) QuitarDocumento(ctx context.Context, actor Actor, usuarioI
 	var postulacionID int64
 	err := r.operacion(ctx, "quitar documento", func(tx *sql.Tx) error {
 		var clave string
-		var obraID int64
+		var parte Parte
 		err := tx.QueryRowContext(ctx, `
-			SELECT d.postulacion_id, rq.clave, COALESCE(d.obra_id, 0)
+			SELECT d.postulacion_id, rq.clave, COALESCE(d.obra_id, 0), COALESCE(d.compositor_id, 0)
 			FROM documento d
 			JOIN postulacion p ON p.id = d.postulacion_id
 			JOIN requisito_documental rq ON rq.id = d.requisito_id
-			WHERE d.id = ? AND d.vigente = 1 AND p.usuario_id = ?`, documentoID, usuarioID).Scan(&postulacionID, &clave, &obraID)
+			WHERE d.id = ? AND d.vigente = 1 AND p.usuario_id = ?`, documentoID, usuarioID).Scan(&postulacionID, &clave, &parte.ObraID, &parte.CompositorID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNoEncontrado
 		}
@@ -3571,7 +3824,7 @@ func (r *Repositorio) QuitarDocumento(ctx context.Context, actor Actor, usuarioI
 		if err != nil {
 			return err
 		}
-		if !permiso.Documento(clave, obraID) {
+		if !permiso.Documento(clave, parte) {
 			return errBloqueado("documento")
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE documento SET vigente = 0 WHERE id = ?", documentoID); err != nil {
@@ -3700,6 +3953,20 @@ func (r *Repositorio) EnviarPostulacion(ctx context.Context, actor Actor, usuari
 		nombreAcuse := fmt.Sprintf("acuse_%s_v%d.pdf", folio, version)
 		archivoID, err := r.guardarArchivo(ctx, tx, compuesto.Blob, "application/pdf", nombreAcuse)
 		if err != nil {
+			return err
+		}
+		// Lo que ya no forma parte de la postulación y se guardaba por si la
+		// persona cambiaba de opinión se borra ahora: la sede de un concierto
+		// en la Ciudad de México y los compositores sin ninguna obra.
+		for _, def := range FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria).Campos {
+			if CampoAplica(def, p.Campos) {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE "+def.tabla+" SET "+def.columna+" = NULL WHERE postulacion_id = ?", p.ID); err != nil {
+				return err
+			}
+		}
+		if err := borrarCompositoresSinObra(ctx, tx, p.ID, true); err != nil {
 			return err
 		}
 		marca := aMarca(ahora)
@@ -4019,7 +4286,7 @@ func subsanacionesDe(ctx context.Context, q consultor, postulacionID int64) ([]S
 // documento, el campo es la clave de su requisito.
 func problemasDe(ctx context.Context, q consultor, subsanacionID int64) ([]ProblemaSubsanacion, error) {
 	filas, err := q.QueryContext(ctx, `
-		SELECT sp.id, sp.clase, COALESCE(sp.campo, rq.clave, ''), COALESCE(sp.obra_id, 0), COALESCE(sp.documento_id, 0),
+		SELECT sp.id, sp.clase, COALESCE(sp.campo, rq.clave, ''), COALESCE(sp.obra_id, 0), COALESCE(sp.compositor_id, 0), COALESCE(sp.documento_id, 0),
 		       sp.problema, COALESCE(sp.resuelto_at, '')
 		FROM subsanacion_problema sp
 		LEFT JOIN requisito_documental rq ON rq.id = sp.requisito_id
@@ -4032,7 +4299,7 @@ func problemasDe(ctx context.Context, q consultor, subsanacionID int64) ([]Probl
 	for filas.Next() {
 		var p ProblemaSubsanacion
 		var clase, resuelto string
-		if err := filas.Scan(&p.ID, &clase, &p.Campo, &p.ObraID, &p.DocumentoID, &p.Problema, &resuelto); err != nil {
+		if err := filas.Scan(&p.ID, &clase, &p.Campo, &p.ObraID, &p.CompositorID, &p.DocumentoID, &p.Problema, &resuelto); err != nil {
 			return nil, fmt.Errorf("leer problemas de la subsanación: %w", err)
 		}
 		p.Clase = ClaseProblema(clase)
@@ -4049,7 +4316,7 @@ func problemasDe(ctx context.Context, q consultor, subsanacionID int64) ([]Probl
 // solicitudesDe devuelve las solicitudes de desbloqueo de una subsanación.
 func solicitudesDe(ctx context.Context, q consultor, subsanacionID int64) ([]SolicitudDesbloqueo, error) {
 	filas, err := q.QueryContext(ctx, `
-		SELECT sd.id, COALESCE(sd.campo, rq.clave, ''), sd.requisito_id IS NOT NULL, COALESCE(sd.obra_id, 0), sd.justificacion,
+		SELECT sd.id, COALESCE(sd.campo, rq.clave, ''), sd.requisito_id IS NOT NULL, COALESCE(sd.obra_id, 0), COALESCE(sd.compositor_id, 0), sd.justificacion,
 		       sd.concedida IS NOT NULL, COALESCE(sd.concedida, 0), COALESCE(sd.motivo_respuesta, ''), sd.creado_at, COALESCE(sd.resuelta_at, '')
 		FROM solicitud_desbloqueo sd
 		LEFT JOIN requisito_documental rq ON rq.id = sd.requisito_id
@@ -4063,7 +4330,7 @@ func solicitudesDe(ctx context.Context, q consultor, subsanacionID int64) ([]Sol
 		s := SolicitudDesbloqueo{Clase: ProblemaCampo}
 		var esDocumento bool
 		var creado, resuelta string
-		if err := filas.Scan(&s.ID, &s.Campo, &esDocumento, &s.ObraID, &s.Justificacion,
+		if err := filas.Scan(&s.ID, &s.Campo, &esDocumento, &s.ObraID, &s.CompositorID, &s.Justificacion,
 			&s.Resuelta, &s.Concedida, &s.MotivoRespuesta, &creado, &resuelta); err != nil {
 			return nil, fmt.Errorf("leer solicitudes de desbloqueo: %w", err)
 		}
@@ -4382,7 +4649,7 @@ func (r *Repositorio) insertarProblema(ctx context.Context, tx *sql.Tx, subsanac
 	var campo sql.NullString
 	var requisitoID sql.NullInt64
 	if problema.Clase == ProblemaDocumento {
-		requisito, errores := RequisitoParaDocumento(p, cfg, problema.Campo, problema.ObraID)
+		requisito, errores := RequisitoParaDocumento(p, cfg, problema.Campo, problema.Parte)
 		if err := validacion(errores); err != nil {
 			return err
 		}
@@ -4391,10 +4658,10 @@ func (r *Repositorio) insertarProblema(ctx context.Context, tx *sql.Tx, subsanac
 		campo = nuloSiVacio(problema.Campo)
 	}
 	_, err := tx.ExecContext(ctx, `
-		INSERT INTO subsanacion_problema (subsanacion_id, clase, documento_id, requisito_id, campo, obra_id, problema)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO subsanacion_problema (subsanacion_id, clase, documento_id, requisito_id, campo, obra_id, compositor_id, problema)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		subsanacionID, string(problema.Clase), nuloSiCero(problema.DocumentoID), requisitoID, campo,
-		nuloSiCero(problema.ObraID), strings.TrimSpace(problema.Problema))
+		nuloSiCero(problema.ObraID), nuloSiCero(problema.CompositorID), strings.TrimSpace(problema.Problema))
 	return err
 }
 
@@ -4486,7 +4753,7 @@ func (r *Repositorio) SolicitarDesbloqueo(ctx context.Context, actor Actor, usua
 		var campo sql.NullString
 		var requisitoID sql.NullInt64
 		if s.Clase == ProblemaDocumento {
-			requisito, errores := RequisitoParaDocumento(p, cfg, s.Campo, s.ObraID)
+			requisito, errores := RequisitoParaDocumento(p, cfg, s.Campo, s.Parte)
 			if err := validacion(errores); err != nil {
 				return err
 			}
@@ -4495,9 +4762,9 @@ func (r *Repositorio) SolicitarDesbloqueo(ctx context.Context, actor Actor, usua
 			campo = nuloSiVacio(s.Campo)
 		}
 		res, err := tx.ExecContext(ctx, `
-			INSERT INTO solicitud_desbloqueo (subsanacion_id, campo, requisito_id, obra_id, justificacion, creado_at)
-			VALUES (?, ?, ?, ?, ?, ?)`,
-			p.SubsanacionAbierta(r.ahora()).ID, campo, requisitoID, nuloSiCero(s.ObraID), s.Justificacion, r.marca())
+			INSERT INTO solicitud_desbloqueo (subsanacion_id, campo, requisito_id, obra_id, compositor_id, justificacion, creado_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			p.SubsanacionAbierta(r.ahora()).ID, campo, requisitoID, nuloSiCero(s.ObraID), nuloSiCero(s.CompositorID), s.Justificacion, r.marca())
 		if err != nil {
 			return err
 		}
@@ -4506,7 +4773,7 @@ func (r *Repositorio) SolicitarDesbloqueo(ctx context.Context, actor Actor, usua
 			return err
 		}
 		return r.auditar(ctx, tx, actor, "desbloqueo.solicitar", "postulacion", p.ID, nil,
-			map[string]any{"solicitud_id": id, "clase": s.Clase, "campo": s.Campo, "obra_id": s.ObraID})
+			map[string]any{"solicitud_id": id, "clase": s.Clase, "campo": s.Campo, "obra_id": s.ObraID, "compositor_id": s.CompositorID})
 	})
 }
 
@@ -4542,7 +4809,7 @@ func (r *Repositorio) ResolverDesbloqueo(ctx context.Context, actor Actor, postu
 		}
 		if concedida {
 			// El motivo del problema es la justificación del propio postulante.
-			problema := ProblemaSubsanacion{Clase: solicitud.Clase, Campo: solicitud.Campo, ObraID: solicitud.ObraID, Problema: solicitud.Justificacion}
+			problema := ProblemaSubsanacion{Clase: solicitud.Clase, Campo: solicitud.Campo, Parte: solicitud.Parte, Problema: solicitud.Justificacion}
 			if err := r.insertarProblema(ctx, tx, subsanacion.ID, p, cfg, problema); err != nil {
 				return err
 			}
@@ -5583,15 +5850,16 @@ func (r *Repositorio) DocumentosParaZIP(ctx context.Context, parametros Parametr
 	}
 	lista, args := marcadores(ids)
 	consulta := `
-		SELECT d.id, d.postulacion_id, COALESCE(d.obra_id, 0), rq.clave, d.version, d.vigente, d.dictamen, d.subido_at,
+		SELECT d.id, d.postulacion_id, COALESCE(d.obra_id, 0), COALESCE(d.compositor_id, 0), rq.clave, d.version, d.vigente, d.dictamen, d.subido_at,
 		       a.id, a.sha256, a.clave, a.mime, a.tamano_bytes,
-		       COALESCE(p.folio, ''), ` + nombreDePostulante + `, COALESCE(o.orden, 0), COALESCE(o.titulo, '')
+		       COALESCE(p.folio, ''), ` + nombreDePostulante + `, COALESCE(o.orden, 0), COALESCE(o.titulo, ''),
+		       COALESCE((SELECT oc.compositor FROM obra oc WHERE oc.compositor_id = d.compositor_id ORDER BY oc.orden LIMIT 1), '')
 		FROM documento d
 		JOIN requisito_documental rq ON rq.id = d.requisito_id
 		JOIN archivo a ON a.id = d.archivo_id
 		JOIN postulacion p ON p.id = d.postulacion_id
 		LEFT JOIN obra o ON o.id = d.obra_id` + unionesDeDatos + `
-		WHERE d.vigente = 1 AND d.postulacion_id IN (` + lista + `)`
+		WHERE d.vigente = 1 AND d.postulacion_id IN (` + lista + `)` + documentoDeAlguien
 	if len(parametros.Claves) > 0 {
 		consulta += " AND rq.clave IN (" + strings.TrimSuffix(strings.Repeat("?, ", len(parametros.Claves)), ", ") + ")"
 		for _, clave := range parametros.Claves {
@@ -5608,9 +5876,9 @@ func (r *Repositorio) DocumentosParaZIP(ctx context.Context, parametros Parametr
 		var z DocumentoEnZIP
 		var subido string
 		d := &z.Documento
-		if err := filas.Scan(&d.ID, &d.PostulacionID, &d.ObraID, &d.Clave, &d.Version, &d.Vigente, &d.Dictamen, &subido,
+		if err := filas.Scan(&d.ID, &d.PostulacionID, &d.ObraID, &d.CompositorID, &d.Clave, &d.Version, &d.Vigente, &d.Dictamen, &subido,
 			&d.Archivo.ID, &d.Archivo.SHA256, &d.Archivo.Clave, &d.Archivo.MIME, &d.Archivo.TamanoBytes,
-			&z.Folio, &z.Nombre, &z.OrdenDeObra, &z.Obra); err != nil {
+			&z.Folio, &z.Nombre, &z.OrdenDeObra, &z.Obra, &z.Compositor); err != nil {
 			return nil, fmt.Errorf("leer documentos para el ZIP: %w", err)
 		}
 		if d.SubidoAt, err = deMarca(subido); err != nil {
@@ -6619,6 +6887,7 @@ func (r *Repositorio) AnonimizarPostulacion(ctx context.Context, actor Actor, po
 			  WHERE postulacion_id = ?`, []any{TextoAnonimizado, TextoAnonimizado, p.ID}},
 			{"UPDATE integrante SET nombre = ? WHERE postulacion_id = ?", []any{TextoAnonimizado, p.ID}},
 			{"DELETE FROM enlace_video WHERE postulacion_id = ?", []any{p.ID}},
+			{"UPDATE propuesta_concierto SET sede_contacto = NULL WHERE postulacion_id = ?", []any{p.ID}},
 			{"UPDATE obra SET liga_media = NULL, liga_media_estado = 'pendiente', campos_extra = '{}' WHERE postulacion_id = ?", []any{p.ID}},
 			// 4. Lo que repite sus datos: acuses, subsanaciones y correos.
 			{`UPDATE acuse SET snapshot = '{"anonimizado":true}' WHERE postulacion_id = ?`, []any{p.ID}},
@@ -7010,7 +7279,7 @@ func (r *Repositorio) GuardarExtendidos(ctx context.Context, actor Actor, tabla 
 			return DefinicionCampo{}, false
 		}
 		if resultado, err = guardarCampos(ctx, tx, buscar, llaveDeNodo(tabla), id, cambios, ContextoCampos{Ahora: r.ahora()},
-			func(string) bool { return true }); err != nil {
+			func(DefinicionCampo) string { return "" }); err != nil {
 			return err
 		}
 		resultado.GuardadoAt = r.ahora()

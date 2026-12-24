@@ -361,7 +361,7 @@ func snapshotDePrueba(idioma string) models.SnapshotEnvio {
 		Obras: []models.SnapshotObra{obra(10, 1, "Cuarteto de cuerdas"), obra(11, 2, "Medios electrónicos fijos")},
 		Documentos: []models.SnapshotDocumento{
 			{Clave: "fotografia", EtiquetaES: "Fotografía", EtiquetaEN: "Photograph", Version: 1, SHA256: strings.Repeat("ab", 32), TamanoBytes: 812 << 10, MIME: "image/jpeg"},
-			{Clave: "partitura", EtiquetaES: "Partitura", EtiquetaEN: "Score", ObraID: 11, Version: 3, SHA256: strings.Repeat("cd", 32), TamanoBytes: 4500000, MIME: "application/pdf"},
+			{Clave: "partitura", EtiquetaES: "Partitura", EtiquetaEN: "Score", Parte: models.DeObra(11), Version: 3, SHA256: strings.Repeat("cd", 32), TamanoBytes: 4500000, MIME: "application/pdf"},
 		},
 	}
 }
@@ -578,7 +578,7 @@ func TestExpedientePDF(t *testing.T) {
 			EnviadaAt: time.Date(2026, 12, 1, 18, 0, 0, 0, time.UTC),
 			Campos:    map[string]string{"datos.nombre_completo": fmt.Sprintf("Compositora %d", n), "datos.semblanza": strings.Repeat("Texto de la semblanza. ", 200)},
 			Obras:     []models.Obra{{ID: 10 * n, Orden: 1, Campos: map[string]string{"obra.titulo": "Rapsodia"}}},
-			Documentos: []models.Documento{{ID: 7, Clave: "partitura", ObraID: 10 * n, Version: 1, Dictamen: "invalido",
+			Documentos: []models.Documento{{ID: 7, Clave: "partitura", Parte: models.DeObra(10 * n), Version: 1, Dictamen: "invalido",
 				Archivo: models.Archivo{SHA256: strings.Repeat("ab", 32), TamanoBytes: 4000, MIME: "application/pdf"}}},
 		}
 	}

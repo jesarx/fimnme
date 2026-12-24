@@ -243,7 +243,7 @@ Catálogo de dotaciones instrumentales de una convocatoria de Compositores; camb
 
 #### `requisito_documental`
 
-Qué documento se pide, para qué ámbito (postulación u obra), con qué formatos y tamaños, y si es obligatorio. Con `dotacion_id` aplica sólo a esa dotación: así la obligatoriedad depende de la dotación sin estar en el código.
+Qué documento se pide, para qué ámbito (postulación, obra o, en Intérpretes, compositor), con qué formatos y tamaños, y si es obligatorio. Con `dotacion_id` aplica sólo a esa dotación: así la obligatoriedad depende de la dotación sin estar en el código.
 
 *Clase:* configuración.
 
@@ -252,12 +252,12 @@ Qué documento se pide, para qué ámbito (postulación u obra), con qué format
 | `id` (llave) | INTEGER | no |  | Identificador. |
 | `convocatoria_id` | INTEGER | no |  | → `convocatoria`, se borra con ella. |
 | `dotacion_id` | INTEGER | no | `0` |  |
-| `clave` | TEXT | no |  | Fotografia|partitura|autorizacion|particellas|audio. |
+| `clave` | TEXT | no |  | `fotografia`, `fotografia_compositor`, `partitura`, `autorizacion`, `particellas`, `audio`, o la que se agregue. |
 | `etiqueta_es` | TEXT | no |  |  |
 | `etiqueta_en` | TEXT | no |  |  |
 | `ayuda_es` | TEXT | sí |  |  |
 | `ayuda_en` | TEXT | sí |  |  |
-| `ambito` | TEXT | no |  | Una vez por postulación, o una vez por cada obra. Valores: `postulacion`, `obra`. |
+| `ambito` | TEXT | no |  | Una vez por postulación, por cada obra o por cada compositor de las obras (sólo Intérpretes). Valores: `postulacion`, `obra`, `compositor`. |
 | `obligatorio` | INTEGER | no | `1` | Valores: `0`, `1`. |
 | `mimes_permitidos` | TEXT | no |  | Json: ["application/pdf"]. |
 | `tamano_max_bytes` | INTEGER | no |  | Tamaño máximo por archivo. |
@@ -398,7 +398,7 @@ Lista nominal de integrantes de un ensamble (nombre e instrumento).
 
 #### `propuesta_concierto`
 
-Propuesta de concierto de Intérpretes. Fuera de la Ciudad de México se exigen sede, domicilio, fecha y hora.
+Propuesta de concierto de Intérpretes. Fuera de la Ciudad de México se exigen sede, contacto, domicilio, fecha y hora; en la Ciudad de México los decide la CNMO y no se capturan.
 
 *Clase:* admite campos extendidos.
 
@@ -411,6 +411,23 @@ Propuesta de concierto de Intérpretes. Fuera de la Ciudad de México se exigen 
 | `sede_domicilio` | TEXT | sí |  |  |
 | `fecha_concierto` | TEXT | sí |  |  |
 | `hora_concierto` | TEXT | sí |  | 'hh:mm'. |
+| `sede_contacto` | TEXT | sí |  | Correo de la persona o el área de la sede. Dato de contacto: se borra al anonimizar. |
+
+#### `compositor`
+
+Quien compuso una o varias obras de una postulación de Intérpretes. Su semblanza y su fotografía se entregan una sola vez. Lo crea y lo borra el sistema según los nombres escritos en las obras; es de una sola postulación ([ADR 0033](adr/0033-compositores-de-las-obras.md)).
+
+*Clase:* técnica.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `postulacion_id` | INTEGER | no |  | → `postulacion`, se borra con ella. |
+| `nombre` | TEXT | no |  | Nombre con que se capturó su semblanza o su fotografía. El que se muestra es siempre el escrito en sus obras. |
+| `semblanza` | TEXT | sí |  | Semblanza de la persona. |
+| `creado_at` | TEXT | no |  | Alta del registro. |
+
+*Índices:* (postulacion_id).
 
 #### `obra`
 
@@ -424,17 +441,17 @@ Una obra del programa (Intérpretes) o una obra postulada (Compositores, hasta d
 | `postulacion_id` | INTEGER | no |  | → `postulacion`, se borra con ella. |
 | `orden` | INTEGER | no | `0` |  |
 | `titulo` | TEXT | sí |  |  |
-| `compositor` | TEXT | sí |  | Solo interpretes. |
-| `semblanza_compositor` | TEXT | sí |  | Solo interpretes. |
+| `compositor` | TEXT | sí |  | Nombre de quien compuso la obra. Solo interpretes. |
 | `duracion_min` | INTEGER | sí |  | Duración en minutos; su suma es la duración del programa. |
 | `estreno` | TEXT | sí |  | Si la obra es estreno. Valores: `estreno_mundial`, `estreno_mexico`, `no_es_estreno`. |
 | `dotacion_id` | INTEGER | sí |  | Solo compositores. → `dotacion`. |
 | `nota_obra` | TEXT | sí |  |  |
-| `requerimientos_tecnicos` | TEXT | sí |  | Opcional en interpretes, obligatorio en compositores. |
+| `requerimientos_tecnicos` | TEXT | sí |  | Solo compositores. En Intérpretes los requerimientos son del concierto (`propuesta_concierto`). |
 | `liga_media` | TEXT | sí |  | Obligatoria en interpretes, opcional en compositores. |
 | `liga_media_estado` | TEXT | no | `'pendiente'` | Valores: `pendiente`, `ok`, `inaccesible`, `no_publico`. |
 | `campos_extra` | TEXT | no | `'{}'` | Reservada; los campos extendidos usan columnas `x_…`. |
 | `creado_at` | TEXT | no |  | Alta del registro. |
+| `compositor_id` | INTEGER | sí |  | Quien compuso la obra; lo asigna el sistema según el nombre escrito. Solo interpretes. → `compositor`. |
 
 *Únicos:* (postulacion_id, orden).  
 *Índices:* (dotacion_id); (estreno).
@@ -490,6 +507,7 @@ Un documento de una postulación u obra, con sus versiones: subir otro no sobres
 | `id` (llave) | INTEGER | no |  | Identificador. |
 | `postulacion_id` | INTEGER | no |  | → `postulacion`, se borra con ella. |
 | `obra_id` | INTEGER | sí |  | Null si ambito=postulacion. → `obra`, se borra con ella. |
+| `compositor_id` | INTEGER | sí |  | Compositor de quien es; nunca junto con `obra_id`. → `compositor`, se borra con él. |
 | `requisito_id` | INTEGER | no |  | → `requisito_documental`. |
 | `archivo_id` | INTEGER | no |  | → `archivo`. |
 | `version` | INTEGER | no | `1` | Número de versión del documento. |
@@ -597,6 +615,7 @@ Cada elemento señalado en una subsanación (documento o campo) con su problema:
 | `requisito_id` | INTEGER | sí |  | → `requisito_documental`. |
 | `campo` | TEXT | sí |  | Ruta canonica: 'datos.email_contacto',. |
 | `obra_id` | INTEGER | sí |  | Si el campo o doc es de una obra. → `obra`. |
+| `compositor_id` | INTEGER | sí |  | Compositor de quien es; nunca junto con `obra_id`. → `compositor`. |
 | `problema` | TEXT | no |  | Motivo, obligatorio. |
 | `resuelto_at` | TEXT | sí |  |  |
 
@@ -615,6 +634,7 @@ Petición del postulante para corregir algo no señalado, con su justificación 
 | `campo` | TEXT | sí |  |  |
 | `requisito_id` | INTEGER | sí |  | → `requisito_documental`. |
 | `obra_id` | INTEGER | sí |  | → `obra`. |
+| `compositor_id` | INTEGER | sí |  | Compositor de quien es; nunca junto con `obra_id`. → `compositor`. |
 | `justificacion` | TEXT | no |  |  |
 | `resuelta_por` | INTEGER | sí |  | → `usuario`. |
 | `concedida` | INTEGER | sí |  | 1 = concedida; 0 = negada; NULL = sin resolver. Valores: `0`, `1`. |
@@ -1085,6 +1105,7 @@ Respuestas de acceso:
 | `POST /api/v1/postulaciones/{id}/obras` | Titular, mientras pueda editar (§II.3) |
 | `PUT /api/v1/postulaciones/{id}/obras/orden` | Titular, mientras pueda editar (§II.3) |
 | `PATCH /api/v1/obras/{id}` | Titular, mientras pueda editar (§II.3) |
+| `PATCH /api/v1/compositores/{id}` | Titular, mientras pueda editar (§II.3) |
 | `DELETE /api/v1/obras/{id}` | Titular, mientras pueda editar (§II.3) |
 | `POST /api/v1/postulaciones/{id}/documentos` | Titular, mientras pueda editar (§II.3) |
 | `DELETE /api/v1/documentos/{id}` | Titular, mientras pueda editar (§II.3) |

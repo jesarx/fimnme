@@ -172,7 +172,7 @@ func TestEvaluacionPorJurado(t *testing.T) {
 	// y puede descargarlos. Lo que no ve es la revisión ni el resultado.
 	vista := j1.exige(http.StatusOK, "GET", x.rutaLuis, nil)
 	campos := vista["campos"].(obj)
-	if campos["datos.nombre_completo"] != "Ana López Ruiz" || campos["datos.semblanza"] != "Semblanza de Ana." || len(lista(vista, "documentos")) != 3 {
+	if campos["datos.nombre_completo"] != "Ana López Ruiz" || campos["datos.semblanza"] != "Semblanza de Ana." || len(lista(vista, "documentos")) != 4 {
 		t.Errorf("el jurado debe ver la postulación completa: %v", campos)
 	}
 	if _, hay := vista["revision"]; hay {

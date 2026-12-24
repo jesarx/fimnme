@@ -137,7 +137,7 @@ func TestRevisionSubsanacionYDictamen(t *testing.T) {
 	vista := rita.exige(http.StatusOK, "GET", ruta, nil)
 	revision := vista["revision"].(obj)
 	if vista["editable"] != false || revision["titular"].(obj)["email"] != "luis@ejemplo.mx" || revision["toma"] != nil ||
-		len(lista(revision, "dictamenes")) != 0 || len(lista(vista, "documentos")) != 3 {
+		len(lista(revision, "dictamenes")) != 0 || len(lista(vista, "documentos")) != 4 {
 		t.Errorf("vista de revisión: %v", revision)
 	}
 	if propia := luis.exige(http.StatusOK, "GET", ruta, nil); propia["revision"] != nil || propia["subsanacion"] != nil {
@@ -255,8 +255,8 @@ func TestRevisionSubsanacionYDictamen(t *testing.T) {
 		t.Fatalf("debe encolarse un solo correo de subsanación: %d", len(enviados))
 	}
 	correo := enviados[0]
-	for _, fragmento := range []string{"**FIM50-INT-0001**", "• Teléfono: Falta la clave lada.", "• Duración en minutos (obra 1): No coincide con la partitura.",
-		"• Partitura (obra 1): Faltan las páginas 3 y 4.", "4 de enero de 2027, 23:59 h (hora de la Ciudad de México)", "Cualquier duda, escríbenos.",
+	for _, fragmento := range []string{"**FIM50-INT-0001**", "• Teléfono: Falta la clave lada.", "• Duración en minutos (Obra 1): No coincide con la partitura.",
+		"• Partitura (Obra 1): Faltan las páginas 3 y 4.", "4 de enero de 2027, 23:59 h (hora de la Ciudad de México)", "Cualquier duda, escríbenos.",
 		urlBasePrueba + "/postulaciones/FIM50-INT-0001"} {
 		if !strings.Contains(correo.Texto, fragmento) {
 			t.Errorf("falta en el correo de subsanación: %q\n%s", fragmento, correo.Texto)

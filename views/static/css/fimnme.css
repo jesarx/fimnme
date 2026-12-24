@@ -974,7 +974,7 @@ main {
   padding: var(--e2) var(--e3);
   border: 1px solid var(--borde-fuerte);
   border-radius: var(--radio);
-  background: var(--superficie);
+  background: var(--control-fondo);
   color: var(--tinta);
   font: inherit;
 }
@@ -1228,9 +1228,22 @@ main {
     padding: var(--e2);
   }
 
+  /* El nombre del paso actual se encoge o se corta antes que salirse. */
+  .avance__paso--actual > a,
+  .avance__paso--actual > span {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--e2);
+  }
+
+  .avance__paso--actual .avance__nombre {
+    font-size: 0.9375rem;
+    overflow-wrap: anywhere;
+  }
+
   .avance__paso:not(.avance__paso--actual) > a,
   .avance__paso:not(.avance__paso--actual) > span {
     display: block;
+    padding-inline: var(--e1);
   }
 
   .avance__paso:not(.avance__paso--actual) .avance__nombre,
@@ -1576,6 +1589,34 @@ main {
   margin: 0;
 }
 
+/* Compositores de las obras: lo que se pide una vez por persona. */
+.compositores {
+  margin-bottom: var(--e5);
+}
+
+.compositor {
+  margin-bottom: var(--e4);
+  padding: var(--e5);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.compositor > :last-child {
+  margin-bottom: 0;
+}
+
+.compositor__nombre {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.compositor__obras {
+  margin: 0 0 var(--e4);
+  color: var(--tinta-suave);
+  font-size: 0.9375rem;
+}
+
 /* --- Subsanación: lo que puede modificarse se resalta (RF-POST-13) --- */
 
 .campo--resaltado,
@@ -1731,7 +1772,7 @@ main {
   padding: var(--e2);
   border: 1px dashed var(--borde-fuerte);
   border-radius: var(--radio);
-  background: var(--superficie);
+  background: var(--control-fondo);
   color: var(--tinta);
   font: inherit;
 }
@@ -1740,6 +1781,34 @@ main {
   flex: 1 1 100%;
   height: 0.75rem;
   accent-color: var(--acento);
+}
+
+/* Barra de «Subir todos los archivos»: se queda a la vista mientras se eligen. */
+.subir-todos {
+  position: sticky;
+  bottom: var(--e3);
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e3);
+  margin-bottom: var(--e5);
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.subir-todos[hidden],
+.subir-todos .boton[hidden] {
+  display: none;
+}
+
+.subir-todos__estado {
+  margin: 0;
+  font-weight: 600;
 }
 
 /* Mientras sube, el formulario no admite otra subida. */
@@ -2785,7 +2854,7 @@ main {
   padding: var(--e1) var(--e2);
   border: 1px solid var(--borde-fuerte);
   border-radius: var(--radio);
-  background: var(--superficie);
+  background: var(--control-fondo);
   color: var(--tinta);
   font: inherit;
 }

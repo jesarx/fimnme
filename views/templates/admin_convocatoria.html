@@ -67,6 +67,9 @@
     <select id="{{$id}}-ambito" name="ambito">
       <option value="postulacion"{{if eq $r.Ambito "postulacion"}} selected{{end}}>{{$p.T "admin.ambito_postulacion"}}</option>
       <option value="obra"{{if eq $r.Ambito "obra"}} selected{{end}}>{{$p.T "admin.ambito_obra"}}</option>
+      {{- if not .Compositores}}
+      <option value="compositor"{{if eq $r.Ambito "compositor"}} selected{{end}}>{{$p.T "admin.ambito_compositor"}}</option>
+      {{- end}}
     </select></div>
   {{- if .Compositores}}
   <div class="campo"><label for="{{$id}}-dotacion">{{$p.T "admin.dotacion"}}</label>

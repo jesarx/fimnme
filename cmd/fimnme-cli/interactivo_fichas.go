@@ -167,7 +167,7 @@ func (c *consola) guardarRequisito(rq models.RequisitoDocumental, dotaciones []m
 	f.texto("Ayuda en español (opcional)", &rq.AyudaES)
 	f.texto("Ayuda en inglés (opcional)", &rq.AyudaEN)
 	ambito := string(rq.Ambito)
-	f.eleccion("Se adjunta por", []string{string(models.AmbitoPostulacion), string(models.AmbitoObra)}, &ambito)
+	f.eleccion("Se adjunta por", []string{string(models.AmbitoPostulacion), string(models.AmbitoObra), string(models.AmbitoCompositor)}, &ambito)
 	rq.Ambito = models.AmbitoRequisito(ambito)
 
 	// La dotación se elige por su número en la lista; 0 es la regla general.

@@ -144,7 +144,7 @@ func TestRequisitoParaDocumento(t *testing.T) {
 		{"partitura", 99, false, "[error.obra_ajena]"},
 	}
 	for _, c := range casos {
-		rq, errores := RequisitoParaDocumento(p, cfg, c.clave, c.obraID)
+		rq, errores := RequisitoParaDocumento(p, cfg, c.clave, DeObra(c.obraID))
 		if claves(errores) != c.error || (c.error == "[]" && (rq.Clave != c.clave || rq.Obligatorio != c.obligatorio)) {
 			t.Errorf("%s de la obra %d: %+v %s, se esperaba obligatorio=%v %s", c.clave, c.obraID, rq, claves(errores), c.obligatorio, c.error)
 		}
@@ -188,12 +188,18 @@ func TestLugarDeNuevoDocumento(t *testing.T) {
 			t.Errorf("%s: reemplaza %d %s, se esperaba %d %s", c.nombre, reemplazado, claves(errores), c.reemplaza, c.error)
 		}
 	}
-	d := Documento{Clave: "partitura", Version: 2, Archivo: Archivo{MIME: "application/pdf"}}
-	if nombre := NombreDeDescarga("FIM49-COM-0007", d, 2); nombre != "FIM49-COM-0007_partitura_obra2_v2.pdf" {
+	enviada := Postulacion{Folio: "FIM49-COM-0007", Obras: []Obra{{ID: 10, Orden: 1}, {ID: 11, Orden: 2}},
+		Compositores: []Compositor{{ID: 7, Nombre: "Silvestre Revueltas Sánchez"}}}
+	d := Documento{Clave: "partitura", Parte: DeObra(11), Version: 2, Archivo: Archivo{MIME: "application/pdf"}}
+	if nombre := NombreDeDescarga(enviada, d); nombre != "FIM49-COM-0007_partitura_obra2_v2.pdf" {
+		t.Errorf("nombre de descarga: %s", nombre)
+	}
+	d = Documento{Clave: "fotografia_compositor", Parte: DeCompositor(7), Version: 1, Archivo: Archivo{MIME: "image/jpeg"}}
+	if nombre := NombreDeDescarga(enviada, d); nombre != "FIM49-COM-0007_fotografia_compositor_Silvestre_Revueltas_Sanchez_v1.jpg" {
 		t.Errorf("nombre de descarga: %s", nombre)
 	}
 	d = Documento{Clave: "fotografia", Version: 1, Archivo: Archivo{MIME: "image/jpeg"}}
-	if nombre := NombreDeDescarga("borrador-12", d, 0); nombre != "borrador-12_fotografia_v1.jpg" {
+	if nombre := NombreDeDescarga(Postulacion{ID: 12}, d); nombre != "borrador-12_fotografia_v1.jpg" {
 		t.Errorf("nombre de descarga: %s", nombre)
 	}
 }

@@ -85,8 +85,7 @@
   <p class="senalado" id="s-{{$c.ID}}"><span class="senalado__rotulo">{{$p.T "subsanacion.por_corregir"}}</span>{{if $c.Senalado}} {{$c.Senalado}}{{end}}</p>
   {{- end}}
   <label for="{{$c.ID}}">{{$c.Etiqueta}}
-    {{- if $c.Condicional}} <span class="campo__opcional">{{$p.T "form.si_aplica"}}</span>
-    {{- else if not $c.Obligatorio}} <span class="campo__opcional">{{$p.T "form.opcional"}}</span>{{end}}</label>
+    {{- if not $c.Obligatorio}} <span class="campo__opcional">{{$p.T "form.opcional"}}</span>{{end}}</label>
   {{- if $c.Ayuda}}
   <p class="campo__ayuda" id="a-{{$c.ID}}">{{$c.Ayuda}}</p>
   {{- end}}
@@ -105,6 +104,7 @@
   <input id="{{$c.ID}}" name="{{$c.Ruta}}" type="{{$c.Tipo}}" value="{{$c.Valor}}"
     {{- if $c.Numerico}} inputmode="numeric"{{end}}
     {{- if $c.Autocompletar}} autocomplete="{{$c.Autocompletar}}"{{end}}
+    {{- if $c.Sugerencias}} list="{{$c.Sugerencias}}"{{end}}
     {{- if $c.Marcador}} placeholder="{{$c.Marcador}}"{{end}}
     {{- if $c.Longitud}} maxlength="{{$c.Longitud}}"{{end}}
     {{- if $c.Obligatorio}} aria-required="true"{{end}} aria-describedby="{{if $c.Resaltado}}s-{{$c.ID}} {{end}}{{if $c.Ayuda}}a-{{$c.ID}} {{end}}e-{{$c.ID}}">
@@ -283,6 +283,54 @@
 {{end}}
 
 {{- /*
+  "compositores": quiénes compusieron las obras del programa, con lo que se
+  pide de cada uno una sola vez aunque haya varias obras suyas (ADR 0033).
+  Sale de los nombres escritos en las obras: se repinta cuando cambian. Lleva
+  también la lista de nombres que se ofrece al escribir en otra obra.
+*/ -}}
+{{define "compositores"}}
+<section id="compositores" class="compositores" aria-labelledby="t-compositores"{{if .Datos.OOB}} hx-swap-oob="true"{{end}}>
+  <h3 class="titulo-seccion" id="t-compositores">{{.T "postulacion.compositores"}}</h3>
+  <p class="nota">{{if .Datos.Compositores}}{{.T "postulacion.compositores_nota"}}{{else}}{{.T "postulacion.sin_compositores"}}{{end}}</p>
+  <datalist id="nombres-de-compositores">
+    {{- range .Datos.Compositores}}<option value="{{.Nombre}}"></option>{{end -}}
+  </datalist>
+  {{- range $c := .Datos.Compositores}}
+  <form class="compositor" id="compositor-{{$c.ID}}" method="post" action="{{$.Datos.Base}}/compositores/{{$c.ID}}" novalidate aria-labelledby="t-compositor-{{$c.ID}}"
+    {{- if $c.Guardable}} data-autoguardado hx-post="{{$.Datos.Base}}/compositores/{{$c.ID}}" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all"{{end}}>
+    <h4 class="compositor__nombre" id="t-compositor-{{$c.ID}}">{{$c.Nombre}}</h4>
+    <p class="compositor__obras">{{$c.Obras}}</p>
+    {{- if and $c.Parecido $.Datos.ObrasEditable}}
+    <p class="aviso aviso--info">{{$.T "postulacion.compositor_parecido" $c.Parecido}}</p>
+    {{- end}}
+    {{- range $c.Campos}}
+    {{template "pcampo" (dict "P" $ "C" .)}}
+    {{- end}}
+    {{- if $c.Guardable}}
+    <p class="lista__acciones solo-sin-js"><button class="boton boton--menor" type="submit">{{$.T "postulacion.guardar_compositor"}}<span class="oculto"> {{$c.Nombre}}</span></button></p>
+    {{- end}}
+  </form>
+  {{- end}}
+</section>
+{{end}}
+
+{{- /*
+  "resumen_compositores": los compositores en sólo lectura, para el resumen
+  antes de enviar, la revisión y la ficha del jurado. Argumentos: P y S (el
+  paso resumido).
+*/ -}}
+{{define "resumen_compositores"}}
+{{- range .S.Compositores}}
+<div class="resumen__obra" id="compositor-{{.ID}}">
+  <p class="resumen__obra-titulo">{{$.P.T "postulacion.compositor"}} · {{.Nombre}}</p>
+  {{- range .Campos}}
+  {{template "pcampo" (dict "P" $.P "C" .)}}
+  {{- end}}
+</div>
+{{- end}}
+{{end}}
+
+{{- /*
   "subsanacion_aviso": durante una subsanación, en todos los pasos: qué pasa,
   hasta cuándo y dónde está la lista de lo señalado (RF-POST-13).
 */ -}}
@@ -306,6 +354,9 @@
   botón. Con htmx se envía igual y fimnme.js llena la barra de progreso con
   el avance de la petición (RF-POST-07). Los campos ocultos van antes del
   archivo: el servidor los lee primero para saber cuánto puede medir.
+
+  Con htmx sólo se repinta ESTA ranura, nunca la sección entera: las demás
+  pueden tener un archivo elegido que aún no se sube, y se perdería.
 */ -}}
 {{define "requisito"}}
 {{- $p := .P}}{{$r := .R}}
@@ -327,7 +378,7 @@
       <span class="entregado__detalle">{{.Tamano}} · {{$p.FechaHora .Subido}}</span>
       {{- if .Quitar}}
       <form class="entregado__quitar" method="post" action="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar"
-        hx-post="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar" hx-target="#documentos" hx-swap="outerHTML" hx-confirm="{{$p.T "documentos.confirmar_quitar"}}">
+        hx-post="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar" hx-target="closest .requisito" hx-swap="outerHTML" hx-confirm="{{$p.T "documentos.confirmar_quitar"}}">
         <button class="boton boton--menor boton--secundario" type="submit">{{$p.T "postulacion.quitar"}}<span class="oculto"> {{.Nombre}}</span></button>
       </form>
       {{- end}}
@@ -340,9 +391,10 @@
   <p class="campo__error" id="e-{{$r.Ancla}}">{{$r.Error}}</p>
   {{- if $r.PuedeSubir}}
   <form class="subida" method="post" action="{{$p.Datos.Base}}/documentos" enctype="multipart/form-data"
-    hx-post="{{$p.Datos.Base}}/documentos" hx-encoding="multipart/form-data" hx-target="#documentos" hx-swap="outerHTML">
+    hx-post="{{$p.Datos.Base}}/documentos" hx-encoding="multipart/form-data" hx-target="closest .requisito" hx-swap="outerHTML">
     <input type="hidden" name="clave" value="{{$r.Clave}}">
     {{- if $r.ObraID}}<input type="hidden" name="obra_id" value="{{$r.ObraID}}">{{end}}
+    {{- if $r.CompositorID}}<input type="hidden" name="compositor_id" value="{{$r.CompositorID}}">{{end}}
     {{- if $r.Reemplaza}}<input type="hidden" name="reemplaza" value="{{$r.Reemplaza}}">{{end}}
     <label class="subida__etiqueta" for="a-{{$r.Ancla}}">{{if $r.Reemplaza}}{{$p.T "documentos.reemplazar"}}{{else}}{{$p.T "documentos.elegir"}}{{end}}</label>
     <input class="subida__archivo" id="a-{{$r.Ancla}}" name="archivo" type="file" accept="{{$r.Accept}}" required aria-describedby="f-{{$r.Ancla}} e-{{$r.Ancla}}">
@@ -355,7 +407,11 @@
 </li>
 {{end}}
 
-{{- /* "documentos": el paso de documentos, agrupado por postulación y por obra. */ -}}
+{{- /*
+  "documentos": el paso de documentos, agrupado por de quién o de qué son: de
+  quien postula, de cada compositor y de cada obra. El botón que sube todo lo
+  elegido, uno tras otro, es de fimnme.js: sin JavaScript no aparece.
+*/ -}}
 {{define "documentos"}}
 <section id="documentos" class="documentos" aria-label="{{.T "seccion.documentos"}}">
   {{- range .Datos.Documentos}}
@@ -370,10 +426,18 @@
       {{template "requisito" (dict "P" $ "R" .)}}
       {{- end}}
     </ul>
-    {{- else}}
+    {{- else if not .Nota}}
     <p class="nota">{{$.T "documentos.nada_que_entregar"}}</p>
     {{- end}}
   </section>
+  {{- end}}
+  {{- if .Datos.Editable}}
+  <div class="subir-todos" id="subir-todos" hidden
+    data-elegidos="{{.T "documentos.elegidos"}}" data-subiendo="{{.T "documentos.subiendo"}}" data-listos="{{.T "documentos.todos_subidos"}}"
+    data-rechazados="{{.T "documentos.algunos_rechazados"}}" data-interrumpida="{{.T "documentos.subida_interrumpida"}}">
+    <p class="subir-todos__estado" role="status" tabindex="-1"></p>
+    <button class="boton" type="button">{{.T "documentos.subir_todos"}}</button>
+  </div>
   {{- end}}
 </section>
 {{end}}
@@ -390,6 +454,7 @@
 {{- template "avance" .}}
 {{- template "faltantes" .}}
 {{- if eq .Datos.Paso "obras"}}{{template "obras_resumen" .}}{{end}}
+{{- if and .Datos.EsInterpretes .Datos.RepintarCompositores}}{{template "compositores" .}}{{end}}
 {{- range .Datos.Errores}}
 <p class="campo__error" id="e-{{.ID}}" hx-swap-oob="true">{{.Mensaje}}</p>
 {{- end}}
@@ -433,14 +498,15 @@
 {{define "f_obras"}}
 {{- template "obras" .}}
 {{- template "obras_resumen" .}}
+{{- if .Datos.EsInterpretes}}{{template "compositores" .}}{{end}}
 {{- template "guardado" .}}
 {{- template "avance" .}}
 {{- template "faltantes" .}}
 {{end}}
 
-{{- /* "f_documentos": los documentos enteros, tras subir o quitar uno. */ -}}
-{{define "f_documentos"}}
-{{- template "documentos" .}}
+{{- /* "f_requisito": la ranura de un documento, tras subirlo o quitarlo. */ -}}
+{{define "f_requisito"}}
+{{- template "requisito" (dict "P" . "R" .Datos.Requisito)}}
 {{- template "guardado" .}}
 {{- template "avance" .}}
 {{- template "faltantes" .}}

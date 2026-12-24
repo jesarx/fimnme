@@ -8,7 +8,8 @@
  *
  *   1. Marca el documento como «con JavaScript» y activa el menú móvil.
  *   2. Avisa cuando un guardado automático falla, y no deja ir lo capturado;
- *      llena la barra de progreso de las subidas.
+ *      llena la barra de progreso de las subidas y sube, con un solo botón,
+ *      todos los archivos elegidos.
  *   3. Muestra las horas en la hora local de quien mira.
  *
  * La CSP no admite código en línea: por eso todo está aquí, y htmx se usa
@@ -105,6 +106,111 @@
     barra.hidden = false;
     barra.value = Math.round((evento.detail.loaded / evento.detail.total) * 100);
   });
+
+  /* --- «Subir todos los archivos» --------------------------------------- */
+
+  // Cada documento tiene su propio formulario. Este botón los envía uno tras
+  // otro —no a la vez: son archivos grandes y la conexión es una— y deja para
+  // el final lo que no se aceptó, con su motivo junto a cada documento.
+  var barraDeTodos = document.getElementById("subir-todos");
+  var enCola = null; // subida en curso: {pendientes, total, subidos, rechazados}
+
+  function conArchivo() {
+    return Array.prototype.filter.call(document.querySelectorAll("form.subida"), function (formulario) {
+      return formulario.elements.archivo.files.length > 0;
+    });
+  }
+
+  function decirDeTodos(clave, valores) {
+    var texto = clave ? barraDeTodos.getAttribute("data-" + clave) : "";
+    Object.keys(valores || {}).forEach(function (nombre) {
+      texto = texto.replace("{" + nombre + "}", valores[nombre]);
+    });
+    barraDeTodos.querySelector(".subir-todos__estado").textContent = texto;
+  }
+
+  // Cuenta lo elegido y muestra la barra sólo si hay algo que subir.
+  function contarElegidos() {
+    if (!barraDeTodos || enCola) return;
+    var elegidos = conArchivo().length;
+    barraDeTodos.querySelector("button").hidden = elegidos === 0;
+    if (elegidos > 0) {
+      barraDeTodos.hidden = false;
+      decirDeTodos("elegidos", { n: elegidos });
+    }
+  }
+
+  function terminarCola(clave) {
+    var cola = enCola;
+    enCola = null;
+    barraDeTodos.querySelector("button").disabled = false;
+    contarElegidos();
+    decirDeTodos(clave, { n: cola.subidos, m: cola.rechazados });
+    // Con la pausa, el foco no se lo queda la última ranura repintada.
+    window.setTimeout(function () {
+      barraDeTodos.querySelector(".subir-todos__estado").focus();
+    }, 50);
+  }
+
+  function subirSiguiente() {
+    var formulario = enCola.pendientes.shift();
+    if (!formulario) {
+      terminarCola(enCola.rechazados ? "rechazados" : "listos");
+      return;
+    }
+    enCola.actual = formulario;
+    enCola.ranura = formulario.closest(".requisito").id;
+    decirDeTodos("subiendo", { n: enCola.total - enCola.pendientes.length, total: enCola.total });
+    window.htmx.trigger(formulario, "submit");
+  }
+
+  if (barraDeTodos && window.htmx) {
+    document.addEventListener("change", function (evento) {
+      if (evento.target.matches && evento.target.matches(".subida__archivo")) {
+        contarElegidos();
+      }
+    });
+
+    barraDeTodos.querySelector("button").addEventListener("click", function () {
+      var formularios = conArchivo();
+      if (enCola || !formularios.length) return;
+      this.disabled = true;
+      enCola = { pendientes: formularios, total: formularios.length, subidos: 0, rechazados: 0 };
+      subirSiguiente();
+    });
+
+    document.addEventListener("htmx:afterRequest", function (evento) {
+      // El formulario ya no está en la página (su ranura se repintó), y htmx
+      // avisa desde un elemento que sí: se reconoce por la petición.
+      if (!enCola || evento.detail.requestConfig.elt !== enCola.actual) {
+        // Una subida suelta, o un documento quitado: puede haber otros elegidos.
+        window.setTimeout(contarElegidos, 0);
+        return;
+      }
+      if (!evento.detail.successful) {
+        terminarCola("interrumpida");
+        return;
+      }
+      // La ranura ya se repintó: si trae error, el servidor no lo aceptó. Se
+      // busca el mensaje y no la clase de la ranura, que htmx tarda unos
+      // milisegundos en poner.
+      window.setTimeout(function () {
+        var ranura = document.getElementById(enCola.ranura);
+        if (ranura && ranura.querySelector(".campo__error:not(:empty)")) {
+          enCola.rechazados++;
+        } else {
+          enCola.subidos++;
+        }
+        subirSiguiente();
+      }, 0);
+    });
+
+    // Un archivo elegido y no subido se pierde al salir: el navegador pregunta.
+    window.addEventListener("beforeunload", function (evento) {
+      if (conArchivo().length) evento.preventDefault();
+    });
+    contarElegidos(); // el navegador pudo conservar la selección al volver
+  }
 
   /* --- 2b. Búsquedas con la URL limpia ----------------------------------- */
 

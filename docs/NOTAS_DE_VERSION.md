@@ -1,5 +1,47 @@
 # Notas de versión
 
+## 1.0.0-beta.2 · 24 de diciembre de 2026
+
+Primera lista de cambios de las pruebas. Decisiones en el
+[ADR 0033](adr/0033-compositores-de-las-obras.md).
+
+### Convocatoria de Intérpretes
+
+| Página | Cambio |
+|---|---|
+| **Concierto** | En la Ciudad de México ya no aparecen los datos de la sede: la CNMO elige sede, fecha y horario. En cualquier otro estado se piden, y se añade el **contacto de la sede** (correo). |
+| **Obras** | Se quitan los requerimientos técnicos de cada obra: son del concierto. La liga a audio o video explica cómo debe ser la dirección. |
+| **Obras** | Sección nueva, **Compositores de las obras**: la semblanza se escribe una vez por persona, aunque haya varias obras suyas. Si dos nombres se parecen, se avisa. |
+| **Documentos** | Cada fotografía dice de quién es: del solista o del ensamble, y de cada compositor, una sola vez por persona. |
+
+### Las dos convocatorias
+
+- **«Subir todos los archivos»**: sube lo elegido, uno tras otro. Subir un archivo ya no
+  borra los demás.
+- **Tema oscuro nuevo**, con más contraste entre la página, las tarjetas y los campos.
+
+### Corregido
+
+- La lista de lo que falta mostraba claves internas (`campo.documento.partitura`) en vez
+  del nombre del documento.
+- En el teléfono, el nombre del paso «Documentos» se cortaba.
+
+### Al actualizar
+
+`make deploy` aplica sola la **migración 0011**. Los borradores se conservan:
+
+- las semblanzas pasan de la obra a su compositor (si había dos del mismo, queda la más
+  larga);
+- los requerimientos técnicos de cada obra se añaden a los del concierto;
+- en las convocatorias de Intérpretes abiertas se empieza a pedir la fotografía de cada
+  compositor. Se puede volver opcional en la administración, en los requisitos.
+
+Quien use la API: `obra.semblanza_compositor` deja de existir al capturar (es
+`compositor.semblanza`, en `PATCH /api/v1/compositores/{id}`), y el `manifiesto.csv` de
+las descargas tiene una columna más, `compositor`.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.2`.
+
 ## 1.0.0-beta.1 · 17 de noviembre de 2026
 
 Primera versión **beta**: el plan de desarrollo está completo (pasos 1 a 14, más los

@@ -101,13 +101,15 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | Id | Requisito | Tipo | Procedimiento | Aceptación |
 |---|---|---|---|---|
 | V-POS-01 | RF-AUT | A+M | `TestRegistroVerificacionYSesion`; a mano: registrarse, confirmar el correo, salir y entrar, recuperar la contraseña | Todo el ciclo funciona. El consentimiento del aviso queda con su versión y su sello de tiempo. |
-| V-POS-02 | §1.A | A+M | `TestReglasDelEnvio`; a mano, en Intérpretes, cambiar la entidad del concierto entre CDMX y otra | Fuera de CDMX se exigen sede, domicilio, fecha y hora; en CDMX no se piden. |
+| V-POS-02 | §1.A | A+M | `TestReglasDelEnvio`; a mano, en Intérpretes, cambiar la entidad del concierto entre CDMX y otra | Fuera de CDMX se exigen sede, contacto, domicilio, fecha y hora; en CDMX no aparecen ni se aceptan. |
 | V-POS-03 | §1.A | A+M | `TestPostulacionDeSolista`; a mano, ensamble con varios integrantes (nombre e instrumento) | Lista nominal de longitud libre. |
 | V-POS-04 | §1.A | A+M | `TestDocumentosPorDotacion`, `TestRequisitosAplicablesPorDotacion`; a mano, en Compositores, cambiar la dotación de una obra | Los documentos obligatorios cambian según la dotación, como se configuraron. Más de 2 obras no se admite. |
 | V-POS-05 | §1.A | M | Capturar 1 a 3 ligas de video: una válida, una inexistente | La inexistente bloquea el envío con su motivo; la válida no. |
 | V-POS-06 | §1.B | A+M | `TestEnvioYAcuse`, `TestFolioYConfirmacion`, `TestAcusePDF`; a mano, enviar | El envío es irreversible: asigna folio (`FIM49-INT-0001`), congela la postulación y emite el acuse en PDF, también por correo. |
 | V-POS-07 | §1.B | A | `TestEnvioExigeCorreoVerificado` | Sin el correo confirmado no se envía. |
 | V-POS-08 | RF-DOC | A | `TestDetectarMIMEPorFirma`, `TestSubidaYDescargaDeDocumentos` | El tipo de archivo se reconoce por su contenido, no por su nombre; los límites de tamaño se aplican. |
+| V-POS-10 | RN-06b | A+M | `TestCompositoresDeLasObras`, `TestElegirCompositor`; a mano, dos obras del mismo compositor y una de otro | Una semblanza y una fotografía por persona. Un nombre parecido se avisa y no se junta. |
+| V-POS-11 | ADR 0033 | M | Elegir varios archivos, subir uno solo y después pulsar «Subir todos los archivos», uno de ellos con formato equivocado | Los elegidos no se pierden; se suben todos y el equivocado dice su motivo. |
 | V-POS-09 | RNF-09 | M | Recorrer el formulario completo en un teléfono | Se puede postular de principio a fin sin desplazamiento horizontal. |
 
 ### 3.5 Revisión documental
@@ -214,7 +216,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **230 pruebas, 0 fallas** (versión 1.0.0-beta.1). |
+| V-ENT-01 | `make verificar` en verde: **235 pruebas, 0 fallas** (versión 1.0.0-beta.2). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

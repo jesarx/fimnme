@@ -429,36 +429,9 @@ func (a *App) documentosEnRevision(idioma string, pr *postulacionEnRevision) []v
 }
 
 // elementosSenalables lista todo lo que un revisor puede señalar en una
-// subsanación: campos, listas y documentos, por paso y por obra. Los campos
-// extendidos no: no se desbloquean (RF-CLI-26).
+// subsanación.
 func (a *App) elementosSenalables(idioma string, ab *postulacionAbierta) []vistaOpcion {
-	var opciones []vistaOpcion
-	agregar := func(clase models.ClaseProblema, campo string, obraID int64, prefijo string) {
-		opciones = append(opciones, vistaOpcion{Valor: elementoDeDesbloqueo(clase, campo, obraID),
-			Texto: prefijo + a.etiquetaDeElemento(idioma, ab, clase, campo, obraID)})
-	}
-	seccion := func(s string) string { return a.vistas.T(idioma, "seccion."+s) + " · " }
-	for _, def := range ab.formulario.Campos {
-		agregar(models.ProblemaCampo, def.Ruta, 0, seccion(models.SeccionDeElemento(models.ProblemaCampo, def.Ruta)))
-	}
-	if ab.formulario.TieneIntegrantes {
-		agregar(models.ProblemaCampo, models.CampoIntegrantes, 0, seccion(models.SeccionDatos))
-	}
-	if ab.formulario.TieneVideos {
-		agregar(models.ProblemaCampo, models.CampoVideos, 0, seccion(models.SeccionDatos))
-	}
-	agregar(models.ProblemaCampo, models.CampoObras, 0, "")
-	for _, obra := range ab.p.Obras {
-		for _, def := range ab.formulario.CamposObra {
-			agregar(models.ProblemaCampo, def.Ruta, obra.ID, "")
-		}
-	}
-	for _, grupo := range a.documentosDeVista(idioma, ab) {
-		for _, rq := range grupo.Requisitos {
-			agregar(models.ProblemaDocumento, rq.Clave, rq.ObraID, seccion(models.SeccionDocumentos))
-		}
-	}
-	return opciones
+	return a.opcionesDeElementos(idioma, ab, func(models.ClaseProblema, string, models.Parte) bool { return true })
 }
 
 // filasDeProblema es cuántos renglones vacíos ofrece el formulario de
@@ -487,7 +460,7 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 			continue
 		}
 		paso := a.vistaDe(r, pr.ab, seccion)
-		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), Grupos: paso.Grupos, Obras: paso.Obras}
+		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), Grupos: paso.Grupos, Obras: paso.Obras, Compositores: paso.Compositores}
 		if paso.TieneIntegrantes {
 			resumen.Integrantes = paso.Integrantes
 		}
@@ -519,7 +492,7 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 	// Lo que cambió en el último reenvío (RF-REV-07).
 	if cambios, err := a.datos.DiferenciasDelUltimoEnvio(r.Context(), p.ID); err == nil {
 		for _, cambio := range cambios {
-			v.Cambios = append(v.Cambios, vistaCambio{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, cambio.Clase, cambio.Campo, cambio.ObraID),
+			v.Cambios = append(v.Cambios, vistaCambio{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, cambio.Clase, cambio.Campo, cambio.Parte),
 				Antes: cambio.Antes, Despues: cambio.Despues})
 		}
 	} else {
@@ -541,8 +514,8 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 		}
 		base := fmt.Sprintf("/revision/postulaciones/%d", p.ID)
 		for _, problema := range s.Problemas {
-			vs.Problemas = append(vs.Problemas, vistaProblema{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, problema.Clase, problema.Campo, problema.ObraID),
-				Problema: problema.Problema, URL: base + "#" + anclaDeElementoEnRevision(problema.Clase, problema.Campo, problema.ObraID, p)})
+			vs.Problemas = append(vs.Problemas, vistaProblema{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, problema.Clase, problema.Campo, problema.Parte),
+				Problema: problema.Problema, URL: base + "#" + anclaDeElementoEnRevision(problema.Clase, problema.Campo, problema.Parte, p)})
 		}
 		for _, solicitud := range s.Solicitudes {
 			estado, clase := "subsanacion.solicitud_pendiente", "proxima"
@@ -552,7 +525,7 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 				estado, clase = "subsanacion.solicitud_negada", "cerrada"
 			}
 			vs.Solicitudes = append(vs.Solicitudes, vistaSolicitudEnRevision{ID: solicitud.ID, Pendiente: !solicitud.Resuelta,
-				vistaSolicitud: vistaSolicitud{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, solicitud.Clase, solicitud.Campo, solicitud.ObraID),
+				vistaSolicitud: vistaSolicitud{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, solicitud.Clase, solicitud.Campo, solicitud.Parte),
 					Justificacion: solicitud.Justificacion, Estado: estado, Clase: clase, Motivo: solicitud.MotivoRespuesta}})
 		}
 		v.Subsanaciones = append(v.Subsanaciones, vs)
@@ -577,10 +550,10 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 
 // anclaDeElementoEnRevision lleva, en la vista de revisión, al elemento
 // señalado: al documento vigente si es un documento; si no, a su paso.
-func anclaDeElementoEnRevision(clase models.ClaseProblema, campo string, obraID int64, p models.Postulacion) string {
+func anclaDeElementoEnRevision(clase models.ClaseProblema, campo string, parte models.Parte, p models.Postulacion) string {
 	if clase == models.ProblemaDocumento {
 		for _, d := range p.Documentos {
-			if d.Clave == campo && d.ObraID == obraID {
+			if d.Clave == campo && d.Parte == parte {
 				return fmt.Sprintf("documento-%d", d.ID)
 			}
 		}
@@ -721,16 +694,15 @@ func (a *App) subsanacionDesdeLaRevision(w http.ResponseWriter, r *http.Request)
 		nueva := models.NuevaSubsanacion{Nota: textoDeFormulario(r.PostFormValue("nota"))}
 		problemas := r.PostForm["problema"]
 		for i, elemento := range r.PostForm["elemento"] {
-			partes := strings.SplitN(elemento, "|", 3)
-			if len(partes) != 3 {
+			clase, campo, parte, ok := models.ElementoDeClave(elemento)
+			if !ok {
 				continue // renglón sin elemento: no cuenta
 			}
-			obraID, _ := strconv.ParseInt(partes[2], 10, 64)
 			problema := ""
 			if i < len(problemas) {
 				problema = textoDeFormulario(problemas[i])
 			}
-			nueva.Problemas = append(nueva.Problemas, models.ProblemaSubsanacion{Clase: models.ClaseProblema(partes[0]), Campo: partes[1], ObraID: obraID, Problema: problema})
+			nueva.Problemas = append(nueva.Problemas, models.ProblemaSubsanacion{Clase: clase, Campo: campo, Parte: parte, Problema: problema})
 		}
 		// Una fecha escrita que no se entiende se rechaza: tomar otra en su
 		// lugar le daría al postulante un plazo que nadie eligió.
