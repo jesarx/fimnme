@@ -78,7 +78,7 @@ func TestMigrarYSembrarDemo(t *testing.T) {
 	// La demostración trae la configuración inicial: requisitos, criterios y un
 	// catálogo de dotaciones con su excepción (medios electrónicos fijos, sin particellas).
 	cfg, err := repo.ConfiguracionDeConvocatoria(ctx, compositores.ID)
-	if err != nil || len(cfg.Dotaciones) != 8 || len(cfg.Requisitos) != 5 || len(cfg.Criterios) != 2 {
+	if err != nil || len(cfg.Dotaciones) != 9 || len(cfg.Requisitos) != 4 || len(cfg.Criterios) != 2 {
 		t.Fatalf("configuración de demostración incompleta: %d dotaciones, %d requisitos, %d criterios (%v)",
 			len(cfg.Dotaciones), len(cfg.Requisitos), len(cfg.Criterios), err)
 	}
@@ -856,13 +856,14 @@ func TestModoInteractivo(t *testing.T) {
 
 	// 4. Dotaciones: alta, rechazo de una sin nombre y baja lógica.
 	salio = dialogo(t, dir, "1", "1", "5",
-		"n", "Trío de cuerdas", "String trio", intro, intro, intro, intro,
-		"n", intro, intro, intro, intro, intro, intro,
-		"1", intro, intro, intro, intro, intro, "n")
+		"n", "Trío de cuerdas", "String trio", intro, intro, intro, intro, intro,
+		"n", intro, intro, intro, intro, intro, intro, intro,
+		"1", intro, intro, intro, intro, intro, "n", "n")
 	if !strings.Contains(salio, "Dotación creada") || !strings.Contains(salio, "nombre_es: ") || !strings.Contains(salio, "[inactiva]") {
 		t.Errorf("dotaciones:\n%s", salio)
 	}
-	if cfg = nueva(); len(cfg.Dotaciones) != 1 || cfg.Dotaciones[0].NombreEN != "String trio" || cfg.Dotaciones[0].Activa {
+	if cfg = nueva(); len(cfg.Dotaciones) != 2 || cfg.Dotaciones[0].NombreEN != "String trio" || cfg.Dotaciones[0].Activa ||
+		cfg.Dotaciones[0].VariosInstrumentistas || !cfg.Dotaciones[1].Otras {
 		t.Fatalf("dotaciones tras el diálogo: %+v", cfg.Dotaciones)
 	}
 
@@ -870,8 +871,8 @@ func TestModoInteractivo(t *testing.T) {
 	requisitos := len(cfg.Requisitos)
 	ultimo := fmt.Sprint(requisitos + 1)
 	salio = dialogo(t, dir, "1", "1", "6",
-		"n", "carta", "Carta de motivos", intro, intro, intro, "obra", "7", "1", "s", "application/pdf, image/png", "5", intro, intro,
-		ultimo, "e", intro, intro, intro, intro, intro, intro, "0", "n", intro, "12", "2", intro)
+		"n", "carta", "Carta de motivos", intro, intro, intro, "obra", "7", "1", "s", intro, "application/pdf, image/png", "5", intro, intro, intro,
+		ultimo, "e", intro, intro, intro, intro, intro, intro, "0", "n", intro, intro, "12", "2", intro, intro)
 	if !strings.Contains(salio, "Elija un número de la lista") || !strings.Contains(salio, "Requisito creado") || !strings.Contains(salio, "Requisito actualizado") {
 		t.Errorf("requisitos:\n%s", salio)
 	}

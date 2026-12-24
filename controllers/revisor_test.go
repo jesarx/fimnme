@@ -48,7 +48,7 @@ func nuevaRevisionDePrueba(t *testing.T) *revisionDePrueba {
 	e := nuevoEntorno(t)
 	admin, interpretes, compositores, _, _ := e.convocatoriasAbiertas()
 	x := &revisionDePrueba{e: e, admin: admin, interpretes: interpretes}
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 	x.luis, x.ana = e.postulanteVerificado("luis@ejemplo.mx"), e.postulanteVerificado("ana@ejemplo.mx")
 	rutaLuis, obraID := e.solistaCompleto(x.luis, interpretes, "luis")
 	x.idLuis, x.obraDeLuis = id(x.luis.exige(http.StatusOK, "POST", rutaLuis+"/envio", si)["id"]), obraID

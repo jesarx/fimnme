@@ -19,8 +19,6 @@
 package views
 
 import (
-	"strconv"
-
 	"github.com/jesarx/fimnme/models"
 )
 
@@ -147,19 +145,19 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 	for _, d := range cfg.Dotaciones {
 		if d.Activa {
 			dotaciones = append(dotaciones, map[string]any{"id": d.ID, "nombre_es": d.NombreES, "nombre_en": d.NombreEN,
-				"descripcion_es": d.DescripcionES, "descripcion_en": d.DescripcionEN})
+				"descripcion_es": d.DescripcionES, "descripcion_en": d.DescripcionEN,
+				"varios_instrumentistas": d.VariosInstrumentistas, "otras": d.Otras})
 		}
 	}
 
 	// Documentos: qué se pide (para la postulación, para cada compositor y
 	// para cada obra, según su dotación) y qué se ha entregado.
-	requisitos := requisitosJSON(cfg.Requisitos, 0, models.AmbitoPostulacion, models.Parte{})
+	requisitos := requisitosJSON(p, cfg, models.Parte{})
 	for _, c := range p.Compositores {
-		requisitos = append(requisitos, requisitosJSON(cfg.Requisitos, 0, models.AmbitoCompositor, models.DeCompositor(c.ID))...)
+		requisitos = append(requisitos, requisitosJSON(p, cfg, models.DeCompositor(c.ID))...)
 	}
 	for _, o := range p.Obras {
-		dotacionID, _ := strconv.ParseInt(o.Campos["obra.dotacion_id"], 10, 64)
-		requisitos = append(requisitos, requisitosJSON(cfg.Requisitos, dotacionID, models.AmbitoObra, models.DeObra(o.ID))...)
+		requisitos = append(requisitos, requisitosJSON(p, cfg, models.DeObra(o.ID))...)
 	}
 	documentos := make([]map[string]any, 0, len(p.Documentos))
 	for _, d := range p.Documentos {
@@ -217,15 +215,13 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 	}
 }
 
-// requisitosJSON describe los documentos que se piden en un ámbito: a la
-// postulación, a un compositor o a una obra, según la dotación de ésta. Trae los
-// dos idiomas de cada etiqueta, como el resto del contenido editorial.
-func requisitosJSON(todos []models.RequisitoDocumental, dotacionID int64, ambito models.AmbitoRequisito, parte models.Parte) []map[string]any {
+// requisitosJSON describe los documentos que se piden a una parte de la
+// postulación: a ella misma, a un compositor o a una obra, según la dotación de
+// ésta. Trae los dos idiomas de cada etiqueta, como el resto del contenido
+// editorial.
+func requisitosJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria, parte models.Parte) []map[string]any {
 	lista := []map[string]any{}
-	for _, rq := range models.RequisitosAplicables(todos, dotacionID) {
-		if rq.Ambito != ambito {
-			continue
-		}
+	for _, rq := range models.RequisitosDeParte(p, cfg, parte) {
 		mimes := rq.MimesPermitidos
 		if mimes == nil {
 			mimes = []string{}

@@ -76,15 +76,22 @@ func (c *consola) pantallaDeDotaciones(convocatoriaID int64) (pantalla, error) {
 	p.resumen = []string{"Una dotación no se elimina: se desactiva, y deja de ofrecerse sin afectar a las obras que ya la usan."}
 	for i, dotacion := range cfg.Dotaciones {
 		estado := ""
-		if !dotacion.Activa {
+		switch {
+		case dotacion.Otras:
+			estado = " [siempre se ofrece]"
+		case !dotacion.Activa:
 			estado = " [inactiva]"
+		}
+		if !dotacion.VariosInstrumentistas {
+			estado += " [de solista]"
 		}
 		p.opciones = append(p.opciones, opcionDeMenu{strconv.Itoa(i + 1),
 			fmt.Sprintf("%s%s (orden %d)", dotacion.NombreES, estado, dotacion.Orden),
 			func() error { return c.guardarDotacion(dotacion, "Dotación actualizada.") }})
 	}
 	p.opciones = append(p.opciones, opcionDeMenu{"n", "Nueva dotación", func() error {
-		return c.guardarDotacion(models.Dotacion{ConvocatoriaID: convocatoriaID, Activa: true, Orden: len(cfg.Dotaciones) + 1}, "Dotación creada.")
+		return c.guardarDotacion(models.Dotacion{ConvocatoriaID: convocatoriaID, Activa: true, VariosInstrumentistas: true,
+			Orden: len(cfg.Dotaciones)}, "Dotación creada.")
 	}})
 	return p, nil
 }
@@ -97,7 +104,10 @@ func (c *consola) guardarDotacion(d models.Dotacion, exito string) error {
 	f.texto("Descripción en español (opcional)", &d.DescripcionES)
 	f.texto("Descripción en inglés (opcional)", &d.DescripcionEN)
 	f.entero("Orden en la lista", &d.Orden)
-	f.siNo("Activa", &d.Activa)
+	if !d.Otras {
+		f.siNo("Es para más de un instrumentista (se piden particellas)", &d.VariosInstrumentistas)
+		f.siNo("Activa", &d.Activa)
+	}
 	if f.err != nil {
 		return f.err
 	}
@@ -130,6 +140,12 @@ func (c *consola) pantallaDeRequisitos(convocatoriaID int64) (pantalla, error) {
 		if requisito.Obligatorio {
 			caracter = "obligatorio"
 		}
+		if requisito.SoloVariosInstrumentistas {
+			caracter += " (sólo con más de un instrumentista)"
+		}
+		if !requisito.Activo {
+			caracter = "retirado"
+		}
 		p.opciones = append(p.opciones, opcionDeMenu{strconv.Itoa(i + 1),
 			fmt.Sprintf("%s · por %s · %s · %s · %s · hasta %d MB", requisito.Clave, requisito.Ambito,
 				nombreDeDotacion(cfg.Dotaciones, requisito.DotacionID), caracter,
@@ -152,7 +168,7 @@ func (c *consola) pantallaDeRequisitos(convocatoriaID int64) (pantalla, error) {
 	}
 	p.opciones = append(p.opciones, opcionDeMenu{"n", "Nuevo requisito", func() error {
 		return c.guardarRequisito(models.RequisitoDocumental{ConvocatoriaID: convocatoriaID, Ambito: models.AmbitoObra,
-			MimesPermitidos: []string{"application/pdf"}, TamanoMaxBytes: 30 * megabyte, MaxArchivos: 1,
+			MimesPermitidos: []string{"application/pdf"}, TamanoMaxBytes: 10 * megabyte, MaxArchivos: 1, Activo: true,
 			Orden: len(cfg.Requisitos) + 1}, cfg.Dotaciones, "Requisito creado.")
 	}})
 	return p, nil
@@ -194,6 +210,11 @@ func (c *consola) guardarRequisito(rq models.RequisitoDocumental, dotaciones []m
 	}
 
 	f.siNo("Obligatorio", &rq.Obligatorio)
+	if len(dotaciones) > 0 && rq.Ambito == models.AmbitoObra {
+		f.siNo("Sólo en obras para más de un instrumentista", &rq.SoloVariosInstrumentistas)
+	} else {
+		rq.SoloVariosInstrumentistas = false
+	}
 	formatos := strings.Join(rq.MimesPermitidos, ",")
 	f.texto("Formatos admitidos, separados por coma ("+strings.Join(models.MimesAdmitidos, ", ")+")", &formatos)
 	rq.MimesPermitidos = strings.FieldsFunc(formatos, func(r rune) bool { return r == ',' || r == ' ' })
@@ -202,6 +223,7 @@ func (c *consola) guardarRequisito(rq models.RequisitoDocumental, dotaciones []m
 	rq.TamanoMaxBytes = int64(megas) * megabyte
 	f.entero("Máximo de archivos", &rq.MaxArchivos)
 	f.entero("Orden en la lista", &rq.Orden)
+	f.siNo("Se pide (en «no» se retira, sin perder lo ya entregado)", &rq.Activo)
 	if f.err != nil {
 		return f.err
 	}

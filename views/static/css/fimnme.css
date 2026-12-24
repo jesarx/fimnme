@@ -293,25 +293,89 @@ main:focus {
   margin: 0;
 }
 
-.menu__tema {
-  padding-left: var(--e2);
+/* Tema e idioma: dos controles pequeños al final del menú. El nombre de cada
+   uno está escrito para lectores de pantalla y aparece al pasar el cursor. */
+.menu__ajustes {
+  display: flex;
+  align-items: center;
+  gap: var(--e2);
+  padding-left: var(--e3);
   border-left: 1px solid var(--sobre-oscuro-filete);
 }
 
-.menu__tema button {
+.menu__ajustes form {
+  display: flex;
+}
+
+/* Interruptor del tema: el sol a la izquierda en claro, la luna a la derecha
+   en oscuro. Sólo se ve el botón del tema en vigor. */
+.menu .interruptor {
+  display: none;
+  align-items: center;
+  width: 2.75rem;
+  height: 1.5rem;
+  padding: 0.125rem;
+  border: 1px solid var(--sobre-oscuro-borde);
+  border-radius: 999px;
+  background: var(--sobre-oscuro-realce);
+}
+
+.interruptor svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  padding: 0.0625rem;
+  border-radius: 50%;
+  background: var(--sobre-oscuro);
+  color: var(--cabecera-fondo);
+}
+
+.menu .interruptor--claro {
+  display: inline-flex;
+  justify-content: flex-start;
+}
+
+.menu .interruptor--oscuro {
+  justify-content: flex-end;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) .menu .interruptor--claro {
+    display: none;
+  }
+
+  :root:not([data-tema="claro"]) .menu .interruptor--oscuro {
+    display: inline-flex;
+  }
+}
+
+:root[data-tema="oscuro"] .menu .interruptor--claro {
+  display: none;
+}
+
+:root[data-tema="oscuro"] .menu .interruptor--oscuro {
+  display: inline-flex;
+}
+
+.menu .interruptor:hover,
+.menu .menu__idioma:hover {
+  border-color: var(--sobre-oscuro);
+}
+
+.menu .menu__idioma {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--sobre-oscuro-borde);
+  border-radius: 999px;
 }
 
-.menu__tema svg {
-  width: 1.125rem;
-  height: 1.125rem;
+.bandera {
   flex: none;
-}
-.menu__idioma {
-  padding-left: var(--e2);
-  border-left: 1px solid var(--sobre-oscuro-filete);
+  width: 1.125rem;
+  height: 0.75rem;
+  border-radius: 2px;
 }
 
 /* En pantallas angostas el menú baja a un segundo renglón: se compacta y el
@@ -326,13 +390,8 @@ main:focus {
     padding-inline: var(--e2);
   }
 
-  .menu__tema {
+  .menu__ajustes {
     margin-left: auto;
-    padding-left: 0;
-    border-left: 0;
-  }
-
-  .menu__idioma {
     padding-left: 0;
     border-left: 0;
   }
@@ -386,7 +445,7 @@ main:focus {
   }
 
   .js .menu a,
-  .js .menu button {
+  .js .menu > form button {
     width: 100%;
     padding: var(--e3) 0;
     border-radius: 0;
@@ -403,11 +462,34 @@ main:focus {
     color: var(--logo-foro);
   }
 
-  .js .menu__tema,
-  .js .menu__idioma {
+  .js .menu__ajustes {
     margin: 0;
-    padding: 0;
+    padding: var(--e3) 0 0;
     border: 0;
+    border-top: 1px solid var(--sobre-oscuro-realce);
+  }
+
+  /* Con el dedo hace falta más: aquí hay sitio. */
+  .js .menu .menu__idioma,
+  .js .menu .interruptor {
+    width: auto;
+    height: 2rem;
+    border: 1px solid var(--sobre-oscuro-borde);
+    border-radius: 999px;
+  }
+
+  .js .menu .menu__idioma {
+    padding: 0 0.875rem;
+  }
+
+  .js .menu .interruptor {
+    width: 3.75rem;
+    padding: 0.1875rem;
+  }
+
+  .js .menu .interruptor svg {
+    width: 1.5rem;
+    height: 1.5rem;
   }
 }
 
@@ -554,6 +636,24 @@ main {
 
 .pie__enlaces a {
   color: var(--pie-enlace);
+}
+
+.pie__enlaces form {
+  margin: 0;
+}
+
+.pie__boton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pie-enlace);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pie__boton:hover {
+  color: var(--sobre-oscuro);
 }
 
 .pie__enlaces a:hover {
@@ -977,6 +1077,61 @@ main {
   background: var(--control-fondo);
   color: var(--tinta);
   font: inherit;
+}
+
+/* Un campo con un botón dentro: el ojo de una contraseña o el calendario de
+   una fecha. Los botones son de fimnme.js: sin él no aparecen. */
+.con-boton {
+  position: relative;
+}
+
+.js .con-boton > input {
+  padding-right: 3rem;
+}
+
+.boton-de-campo {
+  display: none;
+}
+
+.js .boton-de-campo {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio);
+  background: none;
+  color: var(--tinta-suave);
+  cursor: pointer;
+}
+
+.js .boton-de-campo:hover {
+  color: var(--acento);
+}
+
+.boton-de-campo svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.boton-de-campo[aria-pressed="false"] .boton-de-campo__raya {
+  display: none;
+}
+
+/* El control de fecha del navegador, que sólo presta su calendario. No puede
+   ir con display: none: el calendario se abre junto a él. */
+.campo .con-boton > .calendario {
+  position: absolute;
+  inset: auto 0 0 auto;
+  width: 2.75rem;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .campo--error input:not([type="checkbox"]),
@@ -1571,6 +1726,17 @@ main {
   flex-wrap: wrap;
   gap: var(--e2);
   margin: 0;
+}
+
+/* Lo que se precisa de «otras dotaciones», ligado a la dotación de arriba. */
+.otra-dotacion:not(:empty) {
+  margin-bottom: var(--e5);
+  padding-left: var(--e4);
+  border-left: 3px solid var(--acento);
+}
+
+.otra-dotacion > :last-child {
+  margin-bottom: 0;
 }
 
 .obra__campos > :last-child {

@@ -42,16 +42,43 @@
   {{- if .Ayuda}}
   <p class="campo__ayuda" id="c-{{.Nombre}}-ayuda">{{.P.T .Ayuda}}</p>
   {{- end}}
+  {{- if eq .Tipo "password"}}
+  <div class="con-boton">
+  {{- end}}
   <input id="c-{{.Nombre}}" name="{{.Nombre}}" type="{{.Tipo}}"
     {{- if ne .Tipo "password"}} value="{{.P.Formulario.Valor .Nombre}}"{{end}}
     {{- if .Autocompletar}} autocomplete="{{.Autocompletar}}"{{end}}
     {{- if .Requerido}} required{{end}}
     {{- if $error}} aria-invalid="true"{{end}}
     {{- if or .Ayuda $error}} aria-describedby="{{if .Ayuda}}c-{{.Nombre}}-ayuda{{end}}{{if $error}} c-{{.Nombre}}-error{{end}}"{{end}}>
+  {{- if eq .Tipo "password"}}
+  {{- /* El ojo: enseña lo escrito mientras está pulsado. Lo mueve fimnme.js;
+       sin JavaScript no aparece. */}}
+  <button class="boton-de-campo" type="button" data-ver-clave aria-pressed="false" aria-controls="c-{{.Nombre}}" title="{{.P.T "form.ver_clave"}}">
+    <span class="oculto">{{.P.T "form.ver_clave"}}</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 12S5.5 5 12 5s10.5 7 10.5 7-4 7-10.5 7S1.5 12 1.5 12z"/><circle cx="12" cy="12" r="3.2"/><path class="boton-de-campo__raya" d="M4 20L20 4"/></svg>
+  </button>
+  </div>
+  {{- end}}
   {{- if $error}}
   <p class="campo__error" id="c-{{.Nombre}}-error">{{.P.T $error}}</p>
   {{- end}}
 </div>
+{{end}}
+
+{{- /*
+  "calendario": el botón que abre un calendario junto a un campo de fecha. El
+  campo sigue siendo de texto, en dd/mm/aaaa, y puede escribirse; al elegir un
+  día fimnme.js lo escribe por la persona. Sin JavaScript no aparece. Va
+  dentro de un "con-boton", después del campo. Argumentos: P y Hora, la hora
+  («23:59») que se pone si el campo lleva fecha y hora y aún no tiene ninguna;
+  vacía si es sólo de fecha.
+*/ -}}
+{{define "calendario"}}
+<button class="boton-de-campo" type="button" data-calendario="{{.Hora}}" title="{{.P.T "form.abrir_calendario"}}">
+  <span class="oculto">{{.P.T "form.abrir_calendario"}}</span>
+  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v15H4zM4 10h16M8 3v4.5M16 3v4.5"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/></svg>
+</button>
 {{end}}
 
 {{- /*

@@ -136,7 +136,7 @@ func TestRequisitoParaDocumento(t *testing.T) {
 		{"partitura", 10, true, "[]"},
 		{"particellas", 10, true, "[]"},
 		{"particellas", 11, false, "[]"}, // la electroacústica no las exige
-		{"audio", 10, false, "[]"},
+		{"audio", 10, false, "[error.requisito_inexistente]"},
 		{"audio", 11, true, "[]"},                                  // y sí exige el audio
 		{"fotografia", 10, false, "[error.requisito_inexistente]"}, // la fotografía no es de una obra
 		{"partitura", 0, false, "[error.requisito_inexistente]"},   // ni la partitura de la postulación
@@ -214,9 +214,9 @@ func TestFolioYConfirmacion(t *testing.T) {
 			t.Errorf("folio %s, se esperaba %s", obtenido, esperado)
 		}
 	}
-	if claves(ValidarConfirmacionDeEnvio(ConfirmacionEnvio{})) != "[error.confirmar_envio error.aceptar_bases]" ||
-		claves(ValidarConfirmacionDeEnvio(ConfirmacionEnvio{Confirmo: true})) != "[error.aceptar_bases]" ||
-		ValidarConfirmacionDeEnvio(ConfirmacionEnvio{Confirmo: true, AceptoBases: true}) != nil {
+	if claves(ValidarConfirmacionDeEnvio(ConfirmacionEnvio{})) != "[error.confirmar_envio error.aceptar_bases error.aceptar_terminos]" ||
+		claves(ValidarConfirmacionDeEnvio(ConfirmacionEnvio{Confirmo: true, AceptoTerminos: true})) != "[error.aceptar_bases]" ||
+		ValidarConfirmacionDeEnvio(ConfirmacionEnvio{Confirmo: true, AceptoBases: true, AceptoTerminos: true}) != nil {
 		t.Error("confirmación de envío incorrecta")
 	}
 }

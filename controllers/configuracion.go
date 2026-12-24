@@ -394,6 +394,8 @@ type entradaDotacion struct {
 	DescripcionEN string `json:"descripcion_en"`
 	Orden         int    `json:"orden"`
 	Activa        *bool  `json:"activa"` // omitida = activa
+	// VariosInstrumentistas omitido = sí: se piden particellas.
+	VariosInstrumentistas *bool `json:"varios_instrumentistas"`
 }
 
 // guardarDotacion crea (id 0, con la convocatoria de la ruta) o actualiza.
@@ -407,6 +409,7 @@ func (a *App) guardarDotacion(w http.ResponseWriter, r *http.Request, estado int
 		NombreES: strings.TrimSpace(entrada.NombreES), NombreEN: strings.TrimSpace(entrada.NombreEN),
 		DescripcionES: entrada.DescripcionES, DescripcionEN: entrada.DescripcionEN,
 		Orden: entrada.Orden, Activa: entrada.Activa == nil || *entrada.Activa,
+		VariosInstrumentistas: entrada.VariosInstrumentistas == nil || *entrada.VariosInstrumentistas,
 	}
 	_, convocatoriaID, err := a.datos.GuardarDotacion(r.Context(), a.actorDe(r), d)
 	if a.falloDatos(w, r, err) {
@@ -444,6 +447,9 @@ type entradaRequisito struct {
 	TamanoMaxBytes  int64    `json:"tamano_max_bytes"`
 	MaxArchivos     *int     `json:"max_archivos"` // omitido = 1
 	Orden           int      `json:"orden"`
+	Activo          *bool    `json:"activo"` // omitido = se pide
+	// SoloVariosInstrumentistas: sólo en obras para más de una persona.
+	SoloVariosInstrumentistas bool `json:"solo_varios_instrumentistas"`
 }
 
 func (a *App) guardarRequisito(w http.ResponseWriter, r *http.Request, estado int, id, convocatoriaID int64) {
@@ -457,6 +463,7 @@ func (a *App) guardarRequisito(w http.ResponseWriter, r *http.Request, estado in
 		AyudaES: entrada.AyudaES, AyudaEN: entrada.AyudaEN, Ambito: models.AmbitoRequisito(entrada.Ambito),
 		Obligatorio: entrada.Obligatorio, MimesPermitidos: entrada.MimesPermitidos,
 		TamanoMaxBytes: entrada.TamanoMaxBytes, MaxArchivos: 1, Orden: entrada.Orden,
+		Activo: entrada.Activo == nil || *entrada.Activo, SoloVariosInstrumentistas: entrada.SoloVariosInstrumentistas,
 	}
 	if entrada.MaxArchivos != nil {
 		rq.MaxArchivos = *entrada.MaxArchivos

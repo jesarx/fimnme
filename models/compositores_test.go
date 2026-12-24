@@ -21,6 +21,7 @@ package models
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"testing"
 )
 
@@ -180,5 +181,72 @@ func TestMigracionDeCompositores(t *testing.T) {
 		if n := contar(t, r, consulta); n != esperado {
 			t.Errorf("%s: %d, se esperaba %d", consulta, n, esperado)
 		}
+	}
+}
+
+// La migración 0012 pone los límites nuevos y retira el audio sólo donde aún se
+// recibe, sin borrar lo entregado, y no adivina qué dotaciones son de solista.
+func TestMigracionDeDotaciones(t *testing.T) {
+	r := migrarHasta(t, 11)
+	const ahora = "2027-01-01T00:00:00Z"
+	edicion := ejecutar(t, r, `INSERT INTO edicion (numero, anio, nombre_es, nombre_en, creado_at) VALUES (49, 2027, 'E', 'E', ?)`, ahora)
+	otra := ejecutar(t, r, `INSERT INTO edicion (numero, anio, nombre_es, nombre_en, creado_at) VALUES (48, 2026, 'E', 'E', ?)`, ahora)
+	convocatoria := func(edicion int64, estado string) (int64, map[string]int64) {
+		id := ejecutar(t, r, `INSERT INTO convocatoria (edicion_id, tipo, titulo_es, titulo_en, bases_md_es, bases_md_en, estado, creado_at, actualizado_at)
+			VALUES (?, 'compositores', 'T', 'T', '', '', ?, ?, ?)`, edicion, estado, ahora, ahora)
+		ejecutar(t, r, `INSERT INTO dotacion (convocatoria_id, nombre_es, nombre_en, orden) VALUES (?, 'Piano', 'Piano', 1)`, id)
+		requisitos := map[string]int64{}
+		for _, clave := range []string{"partitura", "particellas", "audio"} {
+			requisitos[clave] = ejecutar(t, r, `INSERT INTO requisito_documental (convocatoria_id, clave, etiqueta_es, etiqueta_en, ambito, mimes_permitidos, tamano_max_bytes)
+				VALUES (?, ?, ?, 'x', 'obra', '["application/pdf"]', 31457280)`, id, clave, clave)
+		}
+		return id, requisitos
+	}
+	abierta, requisitos := convocatoria(edicion, "postulacion")
+	cerrada, _ := convocatoria(otra, "archivada")
+	usuario := ejecutar(t, r, `INSERT INTO usuario (email, password_hash, nombre, apellidos, creado_at, actualizado_at)
+		VALUES ('ana@ejemplo.mx', 'x', 'Ana', 'López', ?, ?)`, ahora, ahora)
+	postulacion := ejecutar(t, r, `INSERT INTO postulacion (convocatoria_id, usuario_id, creado_at, actualizado_at) VALUES (?, ?, ?, ?)`, abierta, usuario, ahora, ahora)
+	obra := ejecutar(t, r, `INSERT INTO obra (postulacion_id, orden, titulo, creado_at) VALUES (?, 1, 'Uno', ?)`, postulacion, ahora)
+	archivo := ejecutar(t, r, `INSERT INTO archivo (sha256, nombre_original, mime, tamano_bytes, clave, creado_at) VALUES ('a', 'a.mp3', 'audio/mpeg', 1, 'a', ?)`, ahora)
+	ejecutar(t, r, `INSERT INTO documento (postulacion_id, obra_id, requisito_id, archivo_id, subido_at) VALUES (?, ?, ?, ?, ?)`, postulacion, obra, requisitos["audio"], archivo, ahora)
+
+	ctx := context.Background()
+	if _, err := r.Migrar(ctx, actorPrueba); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := r.ConfiguracionDeConvocatoria(ctx, abierta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Dotaciones) != 2 || !cfg.Dotaciones[0].VariosInstrumentistas || cfg.Dotaciones[0].Otras || !cfg.Dotaciones[1].Otras || !cfg.Dotaciones[1].Activa {
+		t.Errorf("dotaciones: %+v", cfg.Dotaciones)
+	}
+	for _, rq := range cfg.Requisitos {
+		maximo := map[string]int64{"partitura": 10 << 20, "particellas": 20 << 20, "audio": 30 << 20}[rq.Clave]
+		if rq.TamanoMaxBytes != maximo || rq.SoloVariosInstrumentistas != (rq.Clave == "particellas") || rq.Activo != (rq.Clave != "audio") {
+			t.Errorf("requisito %s: %+v", rq.Clave, rq)
+		}
+	}
+	// El audio que ya se había subido sigue a la vista, sin exigirse.
+	p, err := r.PostulacionPorID(ctx, postulacion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conAudio := RequisitosDeParte(p, cfg, DeObra(obra))
+	p.Documentos = nil
+	if sinAudio := RequisitosDeParte(p, cfg, DeObra(obra)); len(conAudio) != 3 || len(sinAudio) != 2 ||
+		slices.ContainsFunc(conAudio, func(rq RequisitoDocumental) bool { return rq.Clave == "audio" && rq.Obligatorio }) {
+		t.Errorf("requisitos con y sin el audio entregado: %+v / %+v", conAudio, sinAudio)
+	}
+	// Una edición archivada queda como estaba.
+	if n := contar(t, r, "SELECT COUNT(*) FROM requisito_documental WHERE convocatoria_id = ? AND tamano_max_bytes = 31457280 AND activo = 1 AND solo_varios_instrumentistas = 0", cerrada); n != 3 {
+		t.Errorf("la edición archivada cambió: quedan %d requisitos iguales", n)
+	}
+	if n := contar(t, r, "SELECT COUNT(*) FROM dotacion WHERE convocatoria_id = ?", cerrada); n != 1 {
+		t.Errorf("la edición archivada tiene %d dotaciones", n)
+	}
+	if n := contar(t, r, "SELECT COUNT(*) FROM pragma_foreign_key_check"); n != 0 {
+		t.Errorf("%d llaves foráneas rotas", n)
 	}
 }

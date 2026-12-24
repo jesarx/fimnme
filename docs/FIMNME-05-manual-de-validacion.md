@@ -110,6 +110,9 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-POS-08 | RF-DOC | A | `TestDetectarMIMEPorFirma`, `TestSubidaYDescargaDeDocumentos` | El tipo de archivo se reconoce por su contenido, no por su nombre; los límites de tamaño se aplican. |
 | V-POS-10 | RN-06b | A+M | `TestCompositoresDeLasObras`, `TestElegirCompositor`; a mano, dos obras del mismo compositor y una de otro | Una semblanza y una fotografía por persona. Un nombre parecido se avisa y no se junta. |
 | V-POS-11 | ADR 0033 | M | Elegir varios archivos, subir uno solo y después pulsar «Subir todos los archivos», uno de ellos con formato equivocado | Los elegidos no se pierden; se suben todos y el equivocado dice su motivo. |
+| V-POS-12 | RN-07, RN-07b | A+M | `TestOtrasDotacionesYSolistas`, `TestReglasDelEnvio`, `TestMigracionDeDotaciones`; a mano, elegir una dotación de solista, una de conjunto y «Otras dotaciones» | Las particellas sólo se piden con más de un instrumentista. «Otras dotaciones» pregunta cuál es y cuántas personas la tocan. |
+| V-POS-13 | ADR 0034 | A+M | `TestConvocatoriaConSesion`; a mano, abrir una convocatoria sin sesión, con sesión y con una postulación empezada | Con sesión no se ofrece crear cuenta: se inicia, se continúa o se consulta la postulación. |
+| V-POS-14 | ADR 0034 | M | Elegir una fecha con el calendario y otra escribiéndola; subir un PDF que rebase el límite | La fecha queda en dd/mm/aaaa y se guarda sola. El PDF se rechaza al elegirlo y se dice cómo reducirlo. |
 | V-POS-09 | RNF-09 | M | Recorrer el formulario completo en un teléfono | Se puede postular de principio a fin sin desplazamiento horizontal. |
 
 ### 3.5 Revisión documental
@@ -216,7 +219,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **235 pruebas, 0 fallas** (versión 1.0.0-beta.2). |
+| V-ENT-01 | `make verificar` en verde: **238 pruebas, 0 fallas** (versión 1.0.0-beta.3). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

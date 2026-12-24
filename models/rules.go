@@ -175,6 +175,12 @@ func ValidarRecuperacion(email string) []ErrorCampo {
 // así podrá pedirse de nuevo el consentimiento cuando exista el definitivo.
 const VersionAvisoPrivacidad = "provisional"
 
+// VersionTerminos identifica el texto de los términos y condiciones de
+// participación que se acepta al enviar; queda en el acuse de cada envío. Es
+// una propuesta pendiente de revisión jurídica: al publicarse el texto
+// definitivo (claves «terminos.» de views/i18n) se cambia aquí la versión.
+const VersionTerminos = "propuesta-1"
+
 // Vigencia de los enlaces de un solo uso (RF-AUT-02 y RF-AUT-04).
 const (
 	VigenciaVerificacion = 24 * time.Hour
@@ -571,6 +577,11 @@ func ValidarRequisito(rq RequisitoDocumental, cfg ConfiguracionConvocatoria) []E
 			errores = append(errores, ErrorCampo{Campo: "ambito", Clave: "error.ambito_dotacion"})
 		}
 	}
+	if rq.SoloVariosInstrumentistas && (cfg.Convocatoria.Tipo != TipoCompositores || rq.Ambito != AmbitoObra) {
+		// Cuántos tocan se sabe por la dotación, que sólo tienen las obras de
+		// Compositores.
+		errores = append(errores, ErrorCampo{Campo: "solo_varios_instrumentistas", Clave: "error.solo_varios"})
+	}
 	mimesValidos := len(rq.MimesPermitidos) > 0
 	for _, mime := range rq.MimesPermitidos {
 		mimesValidos = mimesValidos && slices.Contains(MimesAdmitidos, mime)
@@ -630,6 +641,74 @@ func RequisitosAplicables(requisitos []RequisitoDocumental, dotacionID int64) []
 	}
 	slices.SortStableFunc(aplicables, func(a, b RequisitoDocumental) int { return a.Orden - b.Orden })
 	return aplicables
+}
+
+// DotacionDeObra devuelve la dotación elegida en una obra; la segunda es false
+// si aún no se elige.
+func DotacionDeObra(campos map[string]string, dotaciones []Dotacion) (Dotacion, bool) {
+	id, err := strconv.ParseInt(campos["obra.dotacion_id"], 10, 64)
+	if err != nil {
+		return Dotacion{}, false
+	}
+	for _, d := range dotaciones {
+		if d.ID == id {
+			return d, true
+		}
+	}
+	return Dotacion{}, false
+}
+
+// EsParaVariosInstrumentistas dice si una obra la toca más de una persona. Lo
+// dice su dotación o, si es una de «otras dotaciones», quien postula. Mientras
+// no se sepa se supone que sí: es mejor anunciar las particellas de más que
+// pedirlas por sorpresa al final.
+func EsParaVariosInstrumentistas(campos map[string]string, dotaciones []Dotacion) bool {
+	d, elegida := DotacionDeObra(campos, dotaciones)
+	switch {
+	case !elegida:
+		return true
+	case d.Otras:
+		return campos["obra.dotacion_otra_instrumentistas"] != OpcionUnInstrumentista
+	}
+	return d.VariosInstrumentistas
+}
+
+// RequisitosDeParte resuelve qué documentos corresponden a una parte de la
+// postulación: a ella misma, a un compositor o a una obra. Es la única que lo
+// decide; la usan la pantalla, la API, la subida y el envío.
+//
+// Un requisito retirado, o que la dotación de la obra no pide, no aparece. La
+// excepción es lo que ya se entregó: si hay un documento, su requisito sigue a
+// la vista, como opcional, para que nada de lo entregado quede escondido.
+func RequisitosDeParte(p Postulacion, cfg ConfiguracionConvocatoria, parte Parte) []RequisitoDocumental {
+	ambito, dotacionID, varios := AmbitoPostulacion, int64(0), true
+	switch {
+	case parte.CompositorID != 0:
+		ambito = AmbitoCompositor
+	case parte.ObraID != 0:
+		ambito = AmbitoObra
+		for _, obra := range p.Obras {
+			if obra.ID == parte.ObraID {
+				// Sin dotación elegida valen las reglas generales (id 0).
+				dotacion, _ := DotacionDeObra(obra.Campos, cfg.Dotaciones)
+				dotacionID, varios = dotacion.ID, EsParaVariosInstrumentistas(obra.Campos, cfg.Dotaciones)
+			}
+		}
+	}
+	var lista []RequisitoDocumental
+	for _, rq := range RequisitosAplicables(cfg.Requisitos, dotacionID) {
+		if rq.Ambito != ambito {
+			continue
+		}
+		if !rq.Activo || (rq.SoloVariosInstrumentistas && !varios) {
+			if !slices.ContainsFunc(p.Documentos, func(d Documento) bool { return d.Clave == rq.Clave && d.Parte == parte }) {
+				continue
+			}
+			rq.Obligatorio = false
+		}
+		lista = append(lista, rq)
+	}
+	return lista
 }
 
 // ProximoEstadoAutomatico dice a qué estado debe pasar una convocatoria por
@@ -813,34 +892,41 @@ func RequisitosIniciales(tipo TipoConvocatoria) []RequisitoDocumental {
 	// distintas, la de quien toca y la de cada compositor.
 	fotografia := RequisitoDocumental{
 		Clave: "fotografia", EtiquetaES: "Fotografía de quien postula", EtiquetaEN: "Photograph of the applicant", Ambito: AmbitoPostulacion,
-		Obligatorio: true, MimesPermitidos: []string{"image/jpeg", "image/png"}, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 1,
+		Obligatorio: true, MimesPermitidos: []string{"image/jpeg", "image/png"}, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 1, Activo: true,
 	}
 	if tipo == TipoInterpretes {
 		fotografia.EtiquetaES, fotografia.EtiquetaEN = "Fotografía del solista o del ensamble", "Photograph of the soloist or ensemble"
 	}
 	partitura := RequisitoDocumental{
 		Clave: "partitura", EtiquetaES: "Partitura", EtiquetaEN: "Score", Ambito: AmbitoObra,
-		Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(30), MaxArchivos: 1, Orden: 2,
+		Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(10), MaxArchivos: 1, Orden: 2, Activo: true,
 	}
 	if tipo == TipoCompositores {
 		return []RequisitoDocumental{fotografia, partitura,
-			// Las particellas van reunidas en un solo PDF (decisión de la CNMO).
+			// Las particellas van reunidas en un solo PDF y sólo se piden si la
+			// obra la toca más de una persona (decisiones de la CNMO). El audio
+			// no se sube: se da su liga en la obra (ADR 0034).
 			{Clave: "particellas", EtiquetaES: "Particellas", EtiquetaEN: "Parts", Ambito: AmbitoObra,
-				AyudaES: "Todas las particellas reunidas en un solo archivo PDF.", AyudaEN: "All the parts together in a single PDF file.",
-				Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(30), MaxArchivos: 1, Orden: 3},
-			{Clave: "audio", EtiquetaES: "Archivo de audio", EtiquetaEN: "Audio file", Ambito: AmbitoObra,
-				Obligatorio: false, MimesPermitidos: []string{"audio/wav", "audio/flac", "audio/mpeg"},
-				TamanoMaxBytes: megabytes(30), MaxArchivos: 1, Orden: 4},
+				AyudaES: "Todas las particellas en un solo archivo PDF.", AyudaEN: "All the parts in a single PDF file.",
+				Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(20), MaxArchivos: 1, Orden: 3,
+				SoloVariosInstrumentistas: true, Activo: true},
 		}
 	}
 	return []RequisitoDocumental{fotografia,
 		{Clave: "fotografia_compositor", EtiquetaES: "Fotografía del compositor o la compositora", EtiquetaEN: "Photograph of the composer",
 			AyudaES: "Una sola por persona, aunque propongas varias de sus obras.", AyudaEN: "Only one per person, even if you propose several of their works.",
-			Ambito: AmbitoCompositor, Obligatorio: true, MimesPermitidos: fotografia.MimesPermitidos, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 2},
+			Ambito: AmbitoCompositor, Obligatorio: true, MimesPermitidos: fotografia.MimesPermitidos, TamanoMaxBytes: megabytes(5), MaxArchivos: 1, Orden: 2, Activo: true},
 		partitura,
 		{Clave: "autorizacion", EtiquetaES: "Autorización del titular de la obra", EtiquetaEN: "Authorisation from the rights holder",
-			Ambito: AmbitoObra, Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(10), MaxArchivos: 1, Orden: 3},
+			Ambito: AmbitoObra, Obligatorio: true, MimesPermitidos: pdf, TamanoMaxBytes: megabytes(2), MaxArchivos: 1, Orden: 3, Activo: true},
 	}
+}
+
+// DotacionOtras es la entrada «Otras dotaciones» con que nace toda convocatoria
+// de Compositores: cada edición ofrece ciertas dotaciones, pero siempre recibe
+// obras para cualquiera.
+func DotacionOtras() Dotacion {
+	return Dotacion{NombreES: "Otras dotaciones", NombreEN: "Other instrumentations", Activa: true, VariosInstrumentistas: true, Otras: true}
 }
 
 // CriteriosIniciales son los dos criterios de la v1 (RF-EVA-03): ambos
@@ -903,6 +989,10 @@ const (
 // existen: la sede, la fecha y la hora las elige la CNMO, y el sistema no
 // admite que se capturen.
 const CondicionFueraDeCDMX = "fuera_de_cdmx"
+
+// CondicionOtraDotacion: el campo de una obra sólo existe cuando en ella se
+// eligió «Otras dotaciones».
+const CondicionOtraDotacion = "otra_dotacion"
 
 // DefinicionCampo describe un campo del formulario de postulación. Es la
 // definición DECLARATIVA de la que salen la captura, la validación del envío
@@ -980,7 +1070,8 @@ func tablaDeDatos(tipo TipoConvocatoria, sub Subcategoria) string {
 }
 
 // camposDePersona son los datos generales de un solista (§5.3.1) y de un
-// compositor (§5.3.5), que son los mismos.
+// compositor (§5.3.5), que son los mismos. No piden correo: es el de la
+// cuenta, que ya está confirmado (ADR 0034).
 func camposDePersona(tabla string) []DefinicionCampo {
 	genero := campo("datos", tabla, "genero", CampoOpcion, true, 0)
 	genero.Opciones = OpcionesGenero
@@ -990,7 +1081,6 @@ func camposDePersona(tabla string) []DefinicionCampo {
 		genero,
 		campo("datos", tabla, "fecha_nacimiento", CampoFechaNacimiento, true, 0),
 		campo("datos", tabla, "telefono", CampoTexto, true, 30),
-		campo("datos", tabla, "email_contacto", CampoCorreo, true, 0),
 		campo("datos", tabla, "nacionalidad", CampoPais, true, 0),
 		campo("datos", tabla, "pais_residencia", CampoPais, true, 0),
 		campo("datos", tabla, "entidad_residencia", CampoEntidadResidencia, true, 100),
@@ -998,14 +1088,16 @@ func camposDePersona(tabla string) []DefinicionCampo {
 	}
 }
 
-// camposDeEnsamble son los datos generales de un ensamble (§5.3.2).
+// camposDeEnsamble son los datos generales de un ensamble (§5.3.2). Su correo
+// es opcional: sólo si tiene uno propio, distinto del de la cuenta de quien lo
+// representa.
 func camposDeEnsamble() []DefinicionCampo {
 	const tabla = "datos_ensamble"
 	return []DefinicionCampo{
 		campo("datos", tabla, "nombre_ensamble", CampoTexto, true, 200),
 		campo("datos", tabla, "representante", CampoTexto, true, 200),
 		campo("datos", tabla, "telefono", CampoTexto, true, 30),
-		campo("datos", tabla, "email_contacto", CampoCorreo, true, 0),
+		campo("datos", tabla, "email_contacto", CampoCorreo, false, 0),
 		campo("datos", tabla, "dotacion_texto", CampoTexto, true, 500),
 		campo("datos", tabla, "anio_fundacion", CampoAnio, true, 0),
 		campo("datos", tabla, "pais_residencia", CampoPais, true, 0),
@@ -1045,7 +1137,9 @@ func camposDeCompositor() []DefinicionCampo {
 // (§5.3.4) u obra de autoría propia en Compositores (§5.3.6).
 //
 // Los requerimientos técnicos sólo son de la obra en Compositores, donde no
-// hay un concierto que los reúna. En Intérpretes son del concierto.
+// hay un concierto que los reúna; son opcionales. En Intérpretes son del
+// concierto. La liga a una grabación es opcional en las dos: de una obra que
+// se estrena puede no haber ninguna.
 func camposDeObra(tipo TipoConvocatoria) []DefinicionCampo {
 	const tabla = "obra"
 	duracion := campo("obra", tabla, "duracion_min", CampoEntero, true, 0)
@@ -1053,13 +1147,19 @@ func camposDeObra(tipo TipoConvocatoria) []DefinicionCampo {
 	estreno := campo("obra", tabla, "estreno", CampoOpcion, true, 0)
 	estreno.Opciones = OpcionesEstreno
 	if tipo == TipoCompositores {
+		otra := campo("obra", tabla, "dotacion_otra", CampoTexto, false, 300)
+		otra.Condicion = CondicionOtraDotacion
+		cuantos := campo("obra", tabla, "dotacion_otra_instrumentistas", CampoOpcion, false, 0)
+		cuantos.Opciones, cuantos.Condicion = OpcionesInstrumentistas, CondicionOtraDotacion
 		return []DefinicionCampo{
 			campo("obra", tabla, "titulo", CampoTexto, true, 300),
 			duracion,
 			estreno,
 			campo("obra", tabla, "dotacion_id", CampoDotacion, true, 0),
+			otra,
+			cuantos,
 			campo("obra", tabla, "nota_obra", CampoTextoLargo, true, LimiteTextoLargo),
-			campo("obra", tabla, "requerimientos_tecnicos", CampoTextoLargo, true, LimiteTextoLargo),
+			campo("obra", tabla, "requerimientos_tecnicos", CampoTextoLargo, false, LimiteTextoLargo),
 			campo("obra", tabla, "liga_media", CampoURL, false, 0),
 		}
 	}
@@ -1069,7 +1169,7 @@ func camposDeObra(tipo TipoConvocatoria) []DefinicionCampo {
 		duracion,
 		estreno,
 		campo("obra", tabla, "nota_obra", CampoTextoLargo, true, LimiteTextoLargo),
-		campo("obra", tabla, "liga_media", CampoURL, true, 0),
+		campo("obra", tabla, "liga_media", CampoURL, false, 0),
 	}
 }
 
@@ -1391,6 +1491,16 @@ func CampoAplica(def DefinicionCampo, campos map[string]string) bool {
 	return def.Condicion == "" || CondicionCumplida(def.Condicion, campos)
 }
 
+// CampoDeObraAplica es lo mismo para un campo de una obra, cuya condición
+// depende de la dotación elegida en ella.
+func CampoDeObraAplica(def DefinicionCampo, campos map[string]string, dotaciones []Dotacion) bool {
+	if def.Condicion != CondicionOtraDotacion {
+		return def.Condicion == ""
+	}
+	dotacion, _ := DotacionDeObra(campos, dotaciones)
+	return dotacion.Otras
+}
+
 // ValidarParaEnvio comprueba que una postulación esté completa y devuelve la
 // lista exacta de lo que le falta (RN-03). Lista vacía = puede enviarse.
 //
@@ -1406,7 +1516,8 @@ func CampoAplica(def DefinicionCampo, campos map[string]string) bool {
 //     permitida (RN-05), y cada obra con sus campos obligatorios; en
 //     Intérpretes, además, la semblanza de cada compositor, una sola vez;
 //  5. los documentos obligatorios de la postulación, de cada compositor y de
-//     cada obra, según la dotación de cada una (RN-07);
+//     cada obra, según la dotación de cada una (RN-07): las particellas,
+//     sólo si la toca más de una persona;
 //  6. que el titular haya verificado su correo (RF-AUT-02).
 //
 // Un valor capturado que ya no es válido también bloquea: por ejemplo, una
@@ -1423,7 +1534,7 @@ func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usua
 	}
 	revisar := func(definiciones []DefinicionCampo, valores map[string]string, parte Parte) {
 		for _, def := range definiciones {
-			if !CampoAplica(def, p.Campos) {
+			if parte.ObraID == 0 && !CampoAplica(def, p.Campos) || parte.ObraID != 0 && !CampoDeObraAplica(def, valores, cfg.Dotaciones) {
 				continue
 			}
 			valor := strings.TrimSpace(valores[def.Ruta])
@@ -1491,23 +1602,20 @@ func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usua
 	tiene := func(clave string, parte Parte) bool {
 		return slices.ContainsFunc(p.Documentos, func(d Documento) bool { return d.Clave == clave && d.Parte == parte })
 	}
-	exigir := func(dotacionID int64, parte Parte, ambito AmbitoRequisito) {
-		for _, requisito := range RequisitosAplicables(cfg.Requisitos, dotacionID) {
-			if requisito.Ambito == ambito && requisito.Obligatorio && !tiene(requisito.Clave, parte) {
+	exigir := func(parte Parte) {
+		for _, requisito := range RequisitosDeParte(p, cfg, parte) {
+			if requisito.Obligatorio && !tiene(requisito.Clave, parte) {
 				bloqueadores = append(bloqueadores, Bloqueador{Seccion: SeccionDocumentos, Campo: "documento." + requisito.Clave,
 					Parte: parte, Clave: "bloqueo.documento_faltante", Requisito: &requisito})
 			}
 		}
 	}
-	exigir(0, Parte{}, AmbitoPostulacion)
+	exigir(Parte{})
 	for _, compositor := range p.Compositores {
-		exigir(0, DeCompositor(compositor.ID), AmbitoCompositor)
+		exigir(DeCompositor(compositor.ID))
 	}
 	for _, obra := range p.Obras {
-		// La dotación de CADA obra decide qué documentos se le piden. Si aún
-		// no se elige, valen las reglas generales.
-		dotacionID, _ := strconv.ParseInt(obra.Campos["obra.dotacion_id"], 10, 64)
-		exigir(dotacionID, DeObra(obra.ID), AmbitoObra)
+		exigir(DeObra(obra.ID))
 	}
 
 	// 6. Correo verificado.
@@ -1637,21 +1745,11 @@ func validarParte(p Postulacion, parte Parte) []ErrorCampo {
 // «audio» puede ser opcional para un cuarteto y obligatorio para una obra
 // electroacústica, con formatos y tamaños distintos.
 func RequisitoParaDocumento(p Postulacion, cfg ConfiguracionConvocatoria, clave string, parte Parte) (RequisitoDocumental, []ErrorCampo) {
-	ambito, dotacionID := AmbitoPostulacion, int64(0)
 	if errores := validarParte(p, parte); len(errores) > 0 {
 		return RequisitoDocumental{}, errores
 	}
-	switch {
-	case parte.CompositorID != 0:
-		ambito = AmbitoCompositor
-	case parte.ObraID != 0:
-		posicion := slices.IndexFunc(p.Obras, func(o Obra) bool { return o.ID == parte.ObraID })
-		ambito = AmbitoObra
-		// Sin dotación elegida valen las reglas generales (ParseInt da 0).
-		dotacionID, _ = strconv.ParseInt(p.Obras[posicion].Campos["obra.dotacion_id"], 10, 64)
-	}
-	for _, rq := range RequisitosAplicables(cfg.Requisitos, dotacionID) {
-		if rq.Clave == clave && rq.Ambito == ambito {
+	for _, rq := range RequisitosDeParte(p, cfg, parte) {
+		if rq.Clave == clave {
 			return rq, nil
 		}
 	}
@@ -1728,8 +1826,9 @@ func ValidarArchivoDeConvocatoria(clase ClaseArchivoConvocatoria, nombre, mime s
 
 // --- Envío (§4.1) -------------------------------------------------------------
 
-// ValidarConfirmacionDeEnvio exige las dos declaraciones del envío
-// (RF-POST-10): que se entiende que es irreversible y que se aceptan las bases.
+// ValidarConfirmacionDeEnvio exige las tres declaraciones del envío
+// (RF-POST-10): que se entiende que es irreversible, que se aceptan las bases
+// de la convocatoria y que se aceptan los términos y condiciones.
 func ValidarConfirmacionDeEnvio(c ConfirmacionEnvio) []ErrorCampo {
 	var errores []ErrorCampo
 	if !c.Confirmo {
@@ -1737,6 +1836,9 @@ func ValidarConfirmacionDeEnvio(c ConfirmacionEnvio) []ErrorCampo {
 	}
 	if !c.AceptoBases {
 		errores = append(errores, ErrorCampo{Campo: "acepto_bases", Clave: "error.aceptar_bases"})
+	}
+	if !c.AceptoTerminos {
+		errores = append(errores, ErrorCampo{Campo: "acepto_terminos", Clave: "error.aceptar_terminos"})
 	}
 	return errores
 }
@@ -1913,13 +2015,15 @@ func SnapshotDeEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usuar
 	}
 	s := SnapshotEnvio{
 		Folio: folio, Version: version, EnviadaAt: enviadaAt.UTC().Format(formatoTiempo), Idioma: titular.Idioma,
-		Edicion:      SnapshotEdicion{Numero: c.Edicion.Numero, Anio: c.Edicion.Anio, NombreES: c.Edicion.NombreES, NombreEN: c.Edicion.NombreEN},
-		Convocatoria: SnapshotConvocatoria{ID: c.ID, Tipo: string(c.Tipo), TituloES: c.TituloES, TituloEN: c.TituloEN},
-		Subcategoria: string(p.Subcategoria),
-		Titular:      SnapshotTitular{Nombre: titular.Nombre, Apellidos: titular.Apellidos, Email: titular.Email},
-		Campos:       definidos(formulario.Campos, p.Campos),
-		Obras:        []SnapshotObra{},
-		Documentos:   []SnapshotDocumento{},
+		// No hay envío sin aceptarlos (ValidarConfirmacionDeEnvio).
+		TerminosVersion: VersionTerminos,
+		Edicion:         SnapshotEdicion{Numero: c.Edicion.Numero, Anio: c.Edicion.Anio, NombreES: c.Edicion.NombreES, NombreEN: c.Edicion.NombreEN},
+		Convocatoria:    SnapshotConvocatoria{ID: c.ID, Tipo: string(c.Tipo), TituloES: c.TituloES, TituloEN: c.TituloEN},
+		Subcategoria:    string(p.Subcategoria),
+		Titular:         SnapshotTitular{Nombre: titular.Nombre, Apellidos: titular.Apellidos, Email: titular.Email},
+		Campos:          definidos(formulario.Campos, p.Campos),
+		Obras:           []SnapshotObra{},
+		Documentos:      []SnapshotDocumento{},
 	}
 	if s.Idioma != IdiomaEN {
 		s.Idioma = IdiomaES
@@ -1932,11 +2036,8 @@ func SnapshotDeEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usuar
 	}
 	for _, o := range p.Obras {
 		obra := SnapshotObra{ID: o.ID, Orden: o.Orden, Campos: definidos(formulario.CamposObra, o.Campos)}
-		dotacionID, _ := strconv.ParseInt(o.Campos["obra.dotacion_id"], 10, 64)
-		for _, d := range cfg.Dotaciones {
-			if d.ID == dotacionID && dotacionID != 0 {
-				obra.DotacionES, obra.DotacionEN = d.NombreES, d.NombreEN
-			}
+		if d, elegida := DotacionDeObra(o.Campos, cfg.Dotaciones); elegida {
+			obra.DotacionES, obra.DotacionEN = d.NombreES, d.NombreEN
 		}
 		s.Obras = append(s.Obras, obra)
 	}
@@ -2246,15 +2347,22 @@ func (pe PermisoDeEdicion) Campo(ruta string, parte Parte) bool {
 		// sólo se captura mientras la postulación es un borrador.
 		return pe.Total
 	}
+	if ruta == "obra.dotacion_otra" || ruta == "obra.dotacion_otra_instrumentistas" {
+		// Precisan la dotación: si ésta puede cambiarse, también ellos.
+		if pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_id", parte)] {
+			return true
+		}
+	}
 	return pe.Total || pe.desbloqueados[ClaveDeElemento(ProblemaCampo, ruta, parte)] || pe.abierta(parte)
 }
 
 // Documento indica si puede subirse o retirarse el documento de un requisito.
-// Con la dotación de una obra señalada también pueden cambiar sus documentos:
-// cuáles se piden depende de ella (RN-07).
+// Con la dotación de una obra señalada, o lo que la precisa, también pueden
+// cambiar sus documentos: cuáles se piden depende de ella (RN-07).
 func (pe PermisoDeEdicion) Documento(clave string, parte Parte) bool {
 	return pe.Total || pe.desbloqueados[ClaveDeElemento(ProblemaDocumento, clave, parte)] || pe.abierta(parte) ||
-		(parte.ObraID != 0 && pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_id", parte)])
+		(parte.ObraID != 0 && (pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_id", parte)] ||
+			pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_otra_instrumentistas", parte)]))
 }
 
 // validarElemento comprueba que un elemento exista en la postulación: que el
@@ -2280,7 +2388,9 @@ func validarElemento(p Postulacion, cfg ConfiguracionConvocatoria, clase ClasePr
 		}
 		return nil
 	case parte.ObraID != 0:
-		if _, existe := formulario.CampoDeObra(campo); !existe {
+		def, existe := formulario.CampoDeObra(campo)
+		posicion := slices.IndexFunc(p.Obras, func(o Obra) bool { return o.ID == parte.ObraID })
+		if !existe || !CampoDeObraAplica(def, p.Obras[posicion].Campos, cfg.Dotaciones) {
 			return inexistente
 		}
 		return nil

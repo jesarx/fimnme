@@ -133,6 +133,7 @@ func ConfiguracionJSON(cfg models.ConfiguracionConvocatoria, archivos map[models
 		dotaciones = append(dotaciones, map[string]any{
 			"id": d.ID, "nombre_es": d.NombreES, "nombre_en": d.NombreEN,
 			"descripcion_es": d.DescripcionES, "descripcion_en": d.DescripcionEN, "orden": d.Orden, "activa": d.Activa,
+			"varios_instrumentistas": d.VariosInstrumentistas, "otras": d.Otras,
 		})
 	}
 	requisitos := make([]map[string]any, 0, len(cfg.Requisitos))
@@ -146,6 +147,7 @@ func ConfiguracionJSON(cfg models.ConfiguracionConvocatoria, archivos map[models
 			"etiqueta_es": rq.EtiquetaES, "etiqueta_en": rq.EtiquetaEN, "ayuda_es": rq.AyudaES, "ayuda_en": rq.AyudaEN,
 			"ambito": string(rq.Ambito), "obligatorio": rq.Obligatorio, "mimes_permitidos": mimes,
 			"tamano_max_bytes": rq.TamanoMaxBytes, "max_archivos": rq.MaxArchivos, "orden": rq.Orden,
+			"solo_varios_instrumentistas": rq.SoloVariosInstrumentistas, "activo": rq.Activo,
 		})
 	}
 	criterios := make([]map[string]any, 0, len(cfg.Criterios))

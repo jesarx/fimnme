@@ -111,14 +111,17 @@ type vistaCampo struct {
 	Numerico      bool   // teclado numérico en móvil
 	Autocompletar string
 	Marcador      string // texto de ejemplo dentro del campo vacío («dd/mm/aaaa»)
-	Valor         string
-	Texto         string // el valor tal como se lee: el nombre de la opción elegida
-	Obligatorio   bool
-	Longitud      int
-	Opciones      []vistaOpcion
-	Sugerencias   string // id de la lista de valores que se ofrecen al escribir
-	Editable      bool
-	Error         string
+	Calendario    bool   // es una fecha: lleva el botón que abre el calendario
+	// DeOtraDotacion: sólo se pregunta al elegir «Otras dotaciones».
+	DeOtraDotacion bool
+	Valor          string
+	Texto          string // el valor tal como se lee: el nombre de la opción elegida
+	Obligatorio    bool
+	Longitud       int
+	Opciones       []vistaOpcion
+	Sugerencias    string // id de la lista de valores que se ofrecen al escribir
+	Editable       bool
+	Error          string
 	// Durante una subsanación, lo que puede modificarse se resalta, con el
 	// motivo que dio el revisor (RF-POST-13).
 	Resaltado bool
@@ -256,7 +259,9 @@ type vistaPostulacion struct {
 	OOB      bool                // los bloques comunes se marcan «fuera de banda»
 	Errores  []vistaErrorDeCampo // error de cada campo enviado
 	Repintar []vistaCampo        // campos que cambian de forma
-	Regrupar []vistaGrupo        // grupos que cambian de forma
+	// RepintarDotacion es la obra cuya dotación cambió, o nil.
+	RepintarDotacion *vistaObra
+	Regrupar         []vistaGrupo // grupos que cambian de forma
 	// RepintarCompositores indica que cambió quiénes son los compositores.
 	RepintarCompositores bool
 	// Requisito es la ranura que se repinta tras subir o quitar un documento.
@@ -425,6 +430,7 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 		c.Resaltado, c.Senalado = true, ab.senalados[models.ClaveDeElemento(models.ProblemaCampo, def.Ruta, parte)]
 	}
 	c.Obligatorio = def.Obligatorio || def.Condicion != ""
+	c.DeOtraDotacion = def.Condicion == models.CondicionOtraDotacion
 	c.Texto = c.Valor
 
 	switch def.Tipo {
@@ -440,7 +446,7 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 		// Texto en dd/mm/aaaa, no <input type="date">: el navegador lo
 		// mostraría en el formato de SU idioma (véase fechas.go).
 		c.Texto, c.Valor = a.vistas.FechaCivil(idioma, c.Valor), fechaParaCaptura(c.Valor)
-		c.Marcador, c.Longitud = a.vistas.T(idioma, "form.marcador_fecha"), 10
+		c.Marcador, c.Longitud, c.Calendario = a.vistas.T(idioma, "form.marcador_fecha"), 10, true
 		c.Ayuda = strings.TrimSpace(c.Ayuda + " " + a.vistas.T(idioma, "form.formato_fecha"))
 	case models.CampoHora:
 		c.Marcador, c.Longitud = a.vistas.T(idioma, "form.marcador_hora"), 5
@@ -571,6 +577,9 @@ func (a *App) obraDeVista(idioma string, ab *postulacionAbierta, indice int) vis
 	v := vistaObra{ID: obra.ID, Numero: indice + 1, Titulo: obra.Campos["obra.titulo"],
 		Primera: indice == 0, Ultima: indice == len(ab.p.Obras)-1, Editable: ab.permiso.Campo(models.CampoObras, models.Parte{})}
 	for _, def := range ab.formulario.CamposObra {
+		if !models.CampoDeObraAplica(def, obra.Campos, ab.cfg.Dotaciones) {
+			continue
+		}
 		v.Campos = append(v.Campos, a.campoDeVista(idioma, ab, def, obra.Campos, models.DeObra(obra.ID)))
 	}
 	for _, ext := range ab.extendidosDeObra {
@@ -1422,6 +1431,18 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 		definiciones = append(definiciones, ext.Definicion())
 	}
 	escritos, cambios := cambiosDe(r, definiciones, ab.p.Obras[indice].Campos)
+	// Al dejar «otras dotaciones», lo que la precisaba deja de existir, pero el
+	// formulario que estaba en pantalla todavía lo trae: se ignora.
+	resultantes := maps.Clone(ab.p.Obras[indice].Campos)
+	dotacion, cambioLaDotacion := cambios["obra.dotacion_id"]
+	if cambioLaDotacion {
+		resultantes["obra.dotacion_id"] = dotacion
+	}
+	for _, def := range definiciones {
+		if def.Condicion != "" && !models.CampoDeObraAplica(def, resultantes, ab.cfg.Dotaciones) {
+			delete(cambios, def.Ruta)
+		}
+	}
 	antes := ab.p.Compositores
 	var resultado models.ResultadoGuardado
 	fallo := ""
@@ -1439,6 +1460,9 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 	v := a.vistaDe(r, ab, models.SeccionObras)
 	v.Fallo, v.GuardadoAhora = fallo, fallo == "" && len(resultado.Guardados) > 0
 	v.Obras[indice].Campos = conErrores(v.Obras[indice].Campos, escritos, errores)
+	if cambioLaDotacion {
+		v.RepintarDotacion = &v.Obras[indice]
+	}
 	_, cambioElTitulo := cambios["obra.titulo"]
 	v.RepintarCompositores = cambioElTitulo || !slices.EqualFunc(antes, ab.p.Compositores, func(x, y models.Compositor) bool {
 		return x.ID == y.ID && x.Nombre == y.Nombre && slices.Equal(x.Obras, y.Obras)

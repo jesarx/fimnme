@@ -57,6 +57,13 @@ type vistaConvocatoria struct {
 	BasesPDF         string
 	BasesPDFRespaldo bool
 	Imagen           string
+	// Con sesión iniciada, en vez de invitar a crear una cuenta: MiPostulacion
+	// es la dirección de la que ya tiene aquí, con su texto y el de su botón
+	// (claves); PuedeIniciar, que no tiene y puede abrirla ahora.
+	MiPostulacion, MiTexto, MiAccion string
+	PuedeIniciar                     bool
+	ID                               int64
+	EsInterpretes                    bool
 }
 
 // vistaEtapa es un renglón del calendario de la convocatoria.
@@ -210,9 +217,69 @@ func (a *App) convocatoria(w http.ResponseWriter, r *http.Request) {
 	if _, hay := archivos[models.ArchivoImagen]; hay {
 		vista.Imagen = vista.URL + "/imagen"
 	}
+	if p.Sesion != nil {
+		if err := a.conSuPostulacion(r, c, &vista); err != nil {
+			a.errorInterno(w, r, "leer la postulación de la cuenta", err)
+			return
+		}
+	}
 	p.Titulo = vista.Titulo + " · " + vista.Edicion
 	p.Datos = vista
 	a.pintar(w, r, http.StatusOK, "convocatoria.html", p)
+}
+
+// conSuPostulacion añade a la página de una convocatoria lo que corresponde a
+// quien ya inició sesión: ir a su postulación, si tiene una en ella, o abrirla.
+func (a *App) conSuPostulacion(r *http.Request, c models.Convocatoria, vista *vistaConvocatoria) error {
+	sesion := sesionDe(r)
+	resumenes, err := a.datos.PostulacionesDeUsuario(r.Context(), sesion.Usuario.ID)
+	if err != nil {
+		return err
+	}
+	enPlazo := len(models.EnPlazoDePostulacion(c, a.ahora())) == 0
+	for _, rp := range resumenes {
+		if rp.Convocatoria.ID != c.ID {
+			continue
+		}
+		vista.MiPostulacion = fmt.Sprintf("/postulaciones/%d", rp.ID)
+		vista.MiTexto, vista.MiAccion = "convocatoria.ya_postulaste", "convocatoria.ver_postulacion"
+		if rp.Estado == models.PostulacionBorrador {
+			vista.MiTexto = "panel.borrador_vencido"
+			if enPlazo {
+				vista.MiTexto, vista.MiAccion = "convocatoria.borrador_abierto", "convocatoria.continuar"
+			}
+		}
+		return nil
+	}
+	vista.ID, vista.EsInterpretes = c.ID, c.Tipo == models.TipoInterpretes
+	vista.PuedeIniciar = enPlazo && models.PuedePostular(sesion)
+	return nil
+}
+
+// apartadoDeTerminos es una sección de los términos y condiciones.
+type apartadoDeTerminos struct {
+	Titulo string
+	Texto  template.HTML
+}
+
+// terminosYCondiciones muestra los términos y condiciones de participación,
+// que se aceptan al enviar una postulación. Los apartados salen de las
+// traducciones, numerados desde 1, hasta el primero que no exista.
+func (a *App) terminosYCondiciones(w http.ResponseWriter, r *http.Request) {
+	p := a.pagina(r, "terminos.titulo")
+	var apartados []apartadoDeTerminos
+	for i := 1; ; i++ {
+		titulo := a.vistas.TextoOpcional(p.Idioma, fmt.Sprintf("terminos.%d_titulo", i))
+		if titulo == "" {
+			break
+		}
+		apartados = append(apartados, apartadoDeTerminos{titulo, views.Markdown(a.vistas.T(p.Idioma, fmt.Sprintf("terminos.%d_texto", i)))})
+	}
+	p.Datos = struct {
+		Apartados []apartadoDeTerminos
+		Version   string
+	}{apartados, models.VersionTerminos}
+	a.pintar(w, r, http.StatusOK, "terminos.html", p)
 }
 
 // avisoPrivacidad muestra el aviso de privacidad (LFPDPPP).

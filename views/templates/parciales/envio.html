@@ -156,8 +156,13 @@
     </div>
     <div class="campo campo--casilla">
       <input id="c-acepto_bases" name="acepto_bases" type="checkbox" value="1"{{if $e.ErrorBases}} aria-invalid="true" aria-describedby="e-acepto_bases"{{end}}>
-      <label for="c-acepto_bases">{{.T "envio.acepto_bases"}}</label>
+      <label for="c-acepto_bases">{{.T "envio.acepto_bases"}} <a href="{{$e.Bases}}" target="_blank" rel="noopener">{{.T "envio.bases_enlace"}}<span class="oculto"> {{.T "form.otra_pestana"}}</span></a>.</label>
       {{- if $e.ErrorBases}}<p class="campo__error" id="e-acepto_bases">{{$e.ErrorBases}}</p>{{end}}
+    </div>
+    <div class="campo campo--casilla">
+      <input id="c-acepto_terminos" name="acepto_terminos" type="checkbox" value="1"{{if $e.ErrorTerminos}} aria-invalid="true" aria-describedby="e-acepto_terminos"{{end}}>
+      <label for="c-acepto_terminos">{{.T "envio.acepto_terminos"}} <a href="/terminos-y-condiciones" target="_blank" rel="noopener">{{.T "envio.terminos_enlace"}}<span class="oculto"> {{.T "form.otra_pestana"}}</span></a>.</label>
+      {{- if $e.ErrorTerminos}}<p class="campo__error" id="e-acepto_terminos">{{$e.ErrorTerminos}}</p>{{end}}
     </div>
     <p><button class="boton" type="submit"{{if not $e.Lista}} disabled{{end}}>{{if $e.Reenvio}}{{.T "envio.reenviar"}}{{else}}{{.T "envio.enviar"}}{{end}}</button></p>
   </form>

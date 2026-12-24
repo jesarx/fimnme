@@ -194,7 +194,7 @@ func TestImportacionDeDotaciones(t *testing.T) {
 	if confirmada["estado"] != "confirmada" || confirmada["confirmada_at"] == nil || confirmada["puede_confirmarse"] != false {
 		t.Errorf("importación confirmada: %v", confirmada)
 	}
-	if dotaciones() != "Cuarteto de cuerdas | Obra electroacústica | Quinteto de alientos | Orquesta de cámara" {
+	if dotaciones() != "Cuarteto de cuerdas | Obra electroacústica | Quinteto de alientos | Orquesta de cámara | Otras dotaciones" {
 		t.Errorf("catálogo tras importar: %s", dotaciones())
 	}
 	// La de nombre idéntico recibió lo que le faltaba, sin perder lo que tenía.

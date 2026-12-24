@@ -303,7 +303,7 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | RF-POST-07 | Subida de archivos asíncrona, con barra de progreso, validación de MIME real (por firma del archivo, no por extensión) y de tamaño, y reemplazo del archivo. | M |
 | RF-POST-08 | Ligas a video: **máximo 3** por postulación, de cualquier plataforma. El sistema **valida** que la URL sea sintácticamente correcta y que responda públicamente (ver §5.4). | M |
 | RF-POST-09 | La pantalla "Revisión y envío" muestra la postulación completa y la lista de bloqueadores. El botón de envío se habilita sólo si no hay bloqueadores. | M |
-| RF-POST-10 | El envío exige confirmación explícita ("entiendo que ya no podré editar mi postulación") y aceptación de las bases. | M |
+| RF-POST-10 | El envío exige confirmación explícita ("entiendo que ya no podré editar mi postulación") y aceptación de las bases y de los términos y condiciones de participación, con un enlace a cada texto. El acuse anota la versión aceptada. | M |
 | RF-POST-11 | Al enviar se genera el **acuse en PDF** y se envía por correo con el folio. También queda descargable desde la plataforma. | M |
 | RF-POST-12 | El postulante consulta el estado de su postulación y su histórico de años anteriores en todo momento. | M |
 | RF-POST-13 | Ante una subsanación, el postulante recibe un correo con los errores señalados. La postulación se reabre **sólo en los elementos señalados** (documentos y/o campos). El resto se muestra en sólo lectura, visiblemente atenuado, con los elementos editables resaltados. | M |
@@ -319,12 +319,13 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | Género | catálogo (Mujer / Hombre / No binario / Otro / Prefiero no decir) | ✅ |
 | Fecha de nacimiento | fecha | ✅ |
 | Teléfono | texto (30) | ✅ |
-| Correo electrónico de contacto | correo | ✅ |
 | Nacionalidad | catálogo ISO 3166-1 | ✅ |
 | País de residencia | catálogo ISO 3166-1 | ✅ |
 | Entidad de residencia | catálogo de 32 entidades si país = México; texto libre en otro caso | ✅ |
 | Semblanza artística | texto largo (límite configurable, sugerido 1500 caracteres) | ✅ |
 | Ligas a videos de ejecución | 1 a 3 URL | ✅ (mínimo 1) |
+
+El correo es el de la cuenta: no se pide otro (ADR 0034).
 
 #### 5.3.2 Campos — Intérpretes / Ensamble
 
@@ -333,7 +334,7 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | Nombre del ensamble | texto (200) | ✅ |
 | Nombre completo del representante | texto (200) | ✅ |
 | Teléfono | texto (30) | ✅ |
-| Correo electrónico de contacto | correo | ✅ |
+| Correo electrónico del ensamble, si tiene uno distinto del de la cuenta | correo | ❌ |
 | Dotación del ensamble | texto (500), descripción libre | ✅ |
 | **Integrantes** | lista dinámica: nombre + instrumento, n filas | ✅ (mínimo 1) |
 | Año de fundación | entero (1900 – año actual) | ✅ |
@@ -367,7 +368,7 @@ La condicionalidad se implementa como una regla declarativa validada en cliente 
 | Duración en minutos | entero | ✅ |
 | ¿Es estreno? | enum (`estreno_mundial`, `estreno_mexico`, `no_es_estreno`) | ✅ |
 | Nota de la obra | texto largo | ✅ |
-| Liga a audio o video de la obra | URL | ✅ |
+| Liga a audio o video de la obra | URL | ❌ (un estreno puede no tener grabación) |
 
 Por cada compositor de las obras, **una sola vez** aunque haya varias obras suyas: **semblanza** (texto largo, obligatoria) y **fotografía** (ADR 0033).
 Documentos por obra: **partitura**, **autorización del titular de la obra**.
@@ -386,12 +387,14 @@ Idénticos a Solista (§5.3.1) **excepto** las ligas a videos de ejecución, que
 | Título | texto (300) | ✅ |
 | Duración en minutos | entero | ✅ |
 | ¿Es estreno? | enum | ✅ |
-| Dotación instrumental | referencia al catálogo de la edición | ✅ |
+| Dotación instrumental | referencia al catálogo de la edición, que siempre incluye «Otras dotaciones» | ✅ |
+| ¿Cuál es la dotación? | texto (300) | Sólo con «Otras dotaciones» |
+| ¿Cuántas personas la tocan? | enum (`un_instrumentista`, `varios_instrumentistas`) | Sólo con «Otras dotaciones» |
 | Nota de la obra | texto largo | ✅ |
-| Requerimientos técnicos | texto largo | ✅ |
+| Requerimientos técnicos | texto largo | ❌ |
 | Liga a audio o video | URL | ❌ |
 
-Documentos por obra: **partitura**, **particellas**, **archivo(s) de audio** — cada uno obligatorio u opcional **según la dotación seleccionada** (una obra electroacústica no tiene particellas; una obra para solo tampoco). Configurable en `requisito_documental`.
+Documentos por obra: **partitura** y **particellas** en un solo PDF, éstas sólo si la obra es para más de un instrumentista. Cada dotación del catálogo dice si lo es, y puede tener además reglas propias. La grabación no se sube: se da su liga (ADR 0034). Configurable en `requisito_documental`.
 Documentos de la postulación: **fotografía**.
 Máximo **2 obras** por postulación (configurable).
 
@@ -402,7 +405,7 @@ Máximo **2 obras** por postulación (configurable).
 | RF-DOC-01 | Validación de MIME real (lectura de la firma del archivo), extensión y tamaño máximo. | M |
 | RF-DOC-02 | Cálculo y almacenamiento del SHA-256. Deduplicación por hash. | M |
 | RF-DOC-03 | Los archivos **nunca** se sirven directamente por el servidor web. Se sirven a través de la aplicación, con verificación de permisos en cada petición. | M |
-| RF-DOC-04 | Límites por defecto (configurables): fotografía ≤ 5 MB (JPEG/PNG); partitura y particellas ≤ 30 MB (PDF); autorización ≤ 10 MB (PDF); audio ≤ 100 MB (WAV/FLAC/MP3). | M |
+| RF-DOC-04 | Límites por defecto (configurables): fotografía ≤ 5 MB (JPEG/PNG); partitura ≤ 10 MB, particellas ≤ 20 MB y autorización ≤ 2 MB (PDF). Si un PDF no cabe, se dice cómo reducirlo. | M |
 | RF-DOC-05 | Análisis antivirus (ClamAV) antes de marcar el archivo como disponible. | S |
 | RF-DOC-06 | Cada documento tiene dictamen de revisión: `pendiente`, `valido`, `invalido`. | M |
 | RF-DOC-07 | **Nada se sobrescribe**: al reemplazar un archivo, el anterior se conserva con `version` incremental y referencia `reemplaza_a`. | M |
@@ -1208,6 +1211,10 @@ CREATE TABLE dotacion (
     descripcion_en  TEXT,
     orden           INTEGER NOT NULL DEFAULT 0,
     activa          INTEGER NOT NULL DEFAULT 1 CHECK (activa IN (0,1)),
+    -- 0 = la toca una sola persona: no se piden particellas (migracion 0012).
+    varios_instrumentistas INTEGER NOT NULL DEFAULT 1 CHECK (varios_instrumentistas IN (0,1)),
+    -- 1 = la entrada «Otras dotaciones», que siempre se ofrece.
+    otras           INTEGER NOT NULL DEFAULT 0 CHECK (otras IN (0,1)),
     UNIQUE (convocatoria_id, nombre_es)
 );
 
@@ -1231,6 +1238,10 @@ CREATE TABLE requisito_documental (
     tamano_max_bytes INTEGER NOT NULL,
     max_archivos     INTEGER NOT NULL DEFAULT 1,
     orden            INTEGER NOT NULL DEFAULT 0,
+    -- 1 = solo en obras para mas de un instrumentista (migracion 0012).
+    solo_varios_instrumentistas INTEGER NOT NULL DEFAULT 0 CHECK (solo_varios_instrumentistas IN (0,1)),
+    -- 0 = dejo de pedirse; lo ya entregado se conserva.
+    activo           INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
     UNIQUE (convocatoria_id, dotacion_id, clave)
 );
 
@@ -1383,9 +1394,12 @@ CREATE TABLE obra (
     duracion_min            INTEGER,
     estreno                 TEXT CHECK (estreno IN ('estreno_mundial','estreno_mexico','no_es_estreno')),
     dotacion_id             INTEGER REFERENCES dotacion(id),  -- solo compositores
+    dotacion_otra           TEXT,   -- cual es, con «Otras dotaciones»
+    dotacion_otra_instrumentistas TEXT
+                            CHECK (dotacion_otra_instrumentistas IN ('un_instrumentista','varios_instrumentistas')),
     nota_obra               TEXT,
     requerimientos_tecnicos TEXT,   -- solo compositores
-    liga_media              TEXT,   -- obligatoria en interpretes, opcional en compositores
+    liga_media              TEXT,   -- opcional
     liga_media_estado       TEXT NOT NULL DEFAULT 'pendiente'
                             CHECK (liga_media_estado IN ('pendiente','ok','inaccesible','no_publico')),
     campos_extra            TEXT NOT NULL DEFAULT '{}',
@@ -1854,7 +1868,7 @@ Extracto (lista completa en el documento 03):
 | `datos.pais_residencia` | País de residencia | postulación | ambas |
 | `datos.entidad_residencia` | Entidad de residencia | postulación | ambas |
 | `datos.telefono` | Teléfono | postulación | ambas |
-| `datos.email_contacto` | Correo de contacto | postulación | ambas |
+| `datos.email_contacto` | Correo del ensamble | postulación | intérpretes |
 | `datos.semblanza` | Semblanza | postulación | ambas |
 | `ensamble.nombre` | Nombre del ensamble | postulación | intérpretes |
 | `ensamble.representante` | Representante | postulación | intérpretes |
@@ -1878,6 +1892,7 @@ Extracto (lista completa en el documento 03):
 | `obra.duracion_min` | Duración (min) | obra | ambas |
 | `obra.estreno` | Tipo de estreno | obra | ambas |
 | `obra.dotacion` | Dotación | obra | compositores |
+| `obra.dotacion_otra` | Dotación, si es otra | obra | compositores |
 | `obra.nota` | Nota de la obra | obra | ambas |
 | `obra.semblanza_compositor` | Semblanza del compositor(a) | obra | intérpretes |
 | `obra.requerimientos` | Requerimientos técnicos | obra | compositores |
@@ -1906,12 +1921,13 @@ Todas deben implementarse en el dominio y **cubrirse con pruebas unitarias**.
 |---|---|
 | RN-01 | Un usuario tiene como máximo **una** postulación por convocatoria por edición. |
 | RN-02 | Una postulación sólo se puede crear o editar si la convocatoria está en etapa `postulacion`, **o** si la postulación está en `en_subsanacion` y la fecha límite no ha vencido. |
-| RN-03 | El envío exige: campos obligatorios completos, al menos una obra, todos los documentos obligatorios presentes, ligas de video válidas, bases aceptadas y correo verificado. |
+| RN-03 | El envío exige: campos obligatorios completos, al menos una obra, todos los documentos obligatorios presentes, ligas de video válidas, bases y términos aceptados y correo verificado. |
 | RN-04 | Enviada la postulación, ningún campo es editable por el postulante hasta que exista una subsanación abierta. |
 | RN-05 | Compositores: máximo 2 obras (`convocatoria.max_obras`). Intérpretes: sin límite de obras ni de duración total. |
 | RN-06 | Intérpretes: si `concierto.entidad <> 'CDMX'`, entonces sede, contacto, domicilio, fecha y hora son obligatorios. Si es CDMX, no se capturan: los decide la CNMO. |
 | RN-06b | Intérpretes: la semblanza y la fotografía de un compositor se piden una vez por postulación, aunque haya varias obras suyas. Dos nombres parecidos se avisan y nunca se juntan solos. |
-| RN-07 | La obligatoriedad de partitura / particellas / audio en Compositores se resuelve según la `dotacion` de **cada obra**. |
+| RN-07 | Los documentos que se piden en Compositores se resuelven según la `dotacion` de **cada obra**. Las particellas, sólo si la obra es para más de un instrumentista. |
+| RN-07b | Toda convocatoria de Compositores ofrece «Otras dotaciones», que no se puede retirar. Quien la elige escribe cuál es y si la toca una persona o varias. |
 | RN-08 | Máximo **3** ligas de video por postulación; mínimo 1 en Intérpretes. Todas se validan al enviar. |
 | RN-09 | El nombre artístico es **opcional** en ambas convocatorias. |
 | RN-10 | Un ensamble debe declarar al menos **un** integrante (nombre + instrumento). Sin máximo. |

@@ -134,6 +134,20 @@ crece por pasos.
 **Pendiente, para otra edición:** el acervo común de semblanzas, fotografías y notas de
 obra (ADR 0033, §1).
 
+## Beta 3 — segunda lista de cambios
+
+**Decisiones:** [ADR 0034](adr/0034-dotaciones-ligas-limites-y-terminos.md). **Detalle:**
+[notas de versión](NOTAS_DE_VERSION.md).
+
+- Dotaciones de uno o de varios instrumentistas, y «Otras dotaciones» siempre.
+- Liga a la grabación en vez de archivo de audio; PDF con límites menores.
+- Un solo correo, salvo el propio de un ensamble.
+- Términos y condiciones de participación (propuesta) y su aceptación al enviar.
+- Página de la convocatoria según la sesión, calendario en las fechas, ojo en las
+  contraseñas y cabecera compacta.
+
+**Pendiente:** revisión jurídica de los términos y condiciones.
+
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
 **Decisiones:** [ADR 0032](adr/0032-segundo-factor-tema-fechas-y-ajustes.md).
@@ -1133,4 +1147,17 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     esa convocatoria no tiene propuesta de concierto.
 91. **El perfil de dominio (§1.A)** todavía dice que fuera de la Ciudad de México se piden
     cuatro datos de la sede y no menciona la fotografía del compositor. No se modificó por
-    ser un documento institucional; si la CNMO está de acuerdo, se actualiza.
+    ser un documento institucional; si la CNMO está de acuerdo, se actualiza. Tampoco
+    recoge que el audio de Compositores es ahora una liga.
+92. **Términos y condiciones**: son una propuesta y la página lo dice. Al llegar el texto
+    definitivo se sustituyen las claves `terminos.` de los dos idiomas, se cambia
+    `VersionTerminos` en `models/rules.go` y se quita el aviso de la plantilla.
+93. **Ley de protección de datos aplicable**: el perfil de dominio cita la LFPDPPP, que
+    rige a particulares. El INBAL es una entidad pública, y lo probable es que le
+    corresponda la ley general de sujetos obligados. Los términos dicen «la legislación
+    mexicana aplicable»; lo confirma el área jurídica, también para el aviso.
+94. **Dotaciones de solista ya registradas**: al actualizar quedan como de varios
+    instrumentistas. El administrador desmarca las que son de solista.
+95. **iLovePDF** es un servicio externo y las partituras son material inédito. La página
+    avisa que el archivo se envía a otro sitio. Si la CNMO prefiere no recomendarlo, se
+    quita el enlace.

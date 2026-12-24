@@ -238,6 +238,8 @@ Catálogo de dotaciones instrumentales de una convocatoria de Compositores; camb
 | `descripcion_en` | TEXT | sí |  |  |
 | `orden` | INTEGER | no | `0` |  |
 | `activa` | INTEGER | no | `1` | 0 = ya no se ofrece al postular. Valores: `0`, `1`. |
+| `varios_instrumentistas` | INTEGER | no | `1` | 0 = la obra la toca una sola persona: no se piden particellas. Valores: `0`, `1`. |
+| `otras` | INTEGER | no | `0` | 1 = la entrada «Otras dotaciones», que crea el sistema y no se retira. Valores: `0`, `1`. |
 
 *Únicos:* (convocatoria_id, nombre_es).
 
@@ -263,6 +265,8 @@ Qué documento se pide, para qué ámbito (postulación, obra o, en Intérpretes
 | `tamano_max_bytes` | INTEGER | no |  | Tamaño máximo por archivo. |
 | `max_archivos` | INTEGER | no | `1` | Cuántos archivos admite. |
 | `orden` | INTEGER | no | `0` |  |
+| `solo_varios_instrumentistas` | INTEGER | no | `0` | 1 = sólo se pide en obras para más de un instrumentista (Compositores). Valores: `0`, `1`. |
+| `activo` | INTEGER | no | `1` | 0 = dejó de pedirse; lo ya entregado se conserva y se ve. Valores: `0`, `1`. |
 
 *Únicos:* (convocatoria_id, dotacion_id, clave).
 
@@ -335,7 +339,7 @@ Datos generales de una postulación de solista (Intérpretes).
 | `genero` | TEXT | sí |  |  |
 | `fecha_nacimiento` | TEXT | sí |  | Iso-8601 'aaaa-mm-dd'. |
 | `telefono` | TEXT | sí |  |  |
-| `email_contacto` | TEXT NOCASE | sí |  |  |
+| `email_contacto` | TEXT NOCASE | sí |   Ya no se captura (ADR 0034): se conserva lo entregado antes. |
 | `nacionalidad` | TEXT | sí |  | Iso 3166-1 alpha-2. |
 | `pais_residencia` | TEXT | sí |  |  |
 | `entidad_residencia` | TEXT | sí |  |  |
@@ -353,7 +357,7 @@ Datos generales de una postulación de ensamble (Intérpretes).
 | `nombre_ensamble` | TEXT | sí |  |  |
 | `representante` | TEXT | sí |  |  |
 | `telefono` | TEXT | sí |  |  |
-| `email_contacto` | TEXT NOCASE | sí |  |  |
+| `email_contacto` | TEXT NOCASE | sí |   Correo propio del ensamble, opcional. |
 | `dotacion_texto` | TEXT | sí |  | Descripcion libre de la plantilla. |
 | `anio_fundacion` | INTEGER | sí |  |  |
 | `pais_residencia` | TEXT | sí |  |  |
@@ -374,7 +378,7 @@ Datos generales de una postulación de Compositores.
 | `genero` | TEXT | sí |  |  |
 | `fecha_nacimiento` | TEXT | sí |  |  |
 | `telefono` | TEXT | sí |  |  |
-| `email_contacto` | TEXT NOCASE | sí |  |  |
+| `email_contacto` | TEXT NOCASE | sí |   Ya no se captura (ADR 0034): se conserva lo entregado antes. |
 | `nacionalidad` | TEXT | sí |  |  |
 | `pais_residencia` | TEXT | sí |  |  |
 | `entidad_residencia` | TEXT | sí |  |  |
@@ -447,7 +451,9 @@ Una obra del programa (Intérpretes) o una obra postulada (Compositores, hasta d
 | `dotacion_id` | INTEGER | sí |  | Solo compositores. → `dotacion`. |
 | `nota_obra` | TEXT | sí |  |  |
 | `requerimientos_tecnicos` | TEXT | sí |  | Solo compositores. En Intérpretes los requerimientos son del concierto (`propuesta_concierto`). |
-| `liga_media` | TEXT | sí |  | Obligatoria en interpretes, opcional en compositores. |
+| `dotacion_otra` | TEXT | sí |  | Sólo con «Otras dotaciones»: cuál es, escrita por quien postula. |
+| `dotacion_otra_instrumentistas` | TEXT | sí |  | Sólo con «Otras dotaciones». Valores: `un_instrumentista`, `varios_instrumentistas`. |
+| `liga_media` | TEXT | sí |  | Liga a una grabación, opcional en las dos convocatorias. |
 | `liga_media_estado` | TEXT | no | `'pendiente'` | Valores: `pendiente`, `ok`, `inaccesible`, `no_publico`. |
 | `campos_extra` | TEXT | no | `'{}'` | Reservada; los campos extendidos usan columnas `x_…`. |
 | `creado_at` | TEXT | no |  | Alta del registro. |
@@ -1170,7 +1176,7 @@ Respuestas de acceso:
 
 | Ruta | Quién |
 |---|---|
-| `/`, `/convocatorias/…`, `/aviso-de-privacidad` | Público |
+| `/`, `/convocatorias/…`, `/aviso-de-privacidad`, `/terminos-y-condiciones` | Público |
 | `/cuenta/registro`, `/cuenta/ingresar`, `/cuenta/recuperar`, `/cuenta/verificar`, `/cuenta/restablecer`, `/cuenta/activar` | Público (enlaces de un solo uso donde aplica) |
 | `/cuenta/segundo-factor` | Sesión pendiente del segundo paso |
 | `/cuenta` y sus formularios | Cualquier sesión |

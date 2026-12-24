@@ -100,7 +100,7 @@ var columnasDeImportacion = map[string]struct {
 	columnas     []string
 	obligatorias int
 }{
-	ImportacionDotaciones: {[]string{"nombre_es", "nombre_en", "descripcion_es", "descripcion_en"}, 1},
+	ImportacionDotaciones: {[]string{"nombre_es", "nombre_en", "descripcion_es", "descripcion_en", "varios_instrumentistas"}, 1},
 	ImportacionJurados:    {[]string{"email", "nombre", "apellidos", "idioma"}, 3},
 	ImportacionRevisores:  {[]string{"email", "nombre", "apellidos", "idioma"}, 3},
 }
@@ -367,6 +367,9 @@ func FilasDeImportacion(tipo string, hoja HojaDeCalculo) ([]FilaDeImportacion, [
 			if llave == "" {
 				falla("error.fila_incompleta")
 			}
+			if _, entendida := siONoDeCelda(fila.Valores["varios_instrumentistas"]); !entendida {
+				falla("error.si_o_no")
+			}
 		} else {
 			fila.Valores["email"] = NormalizarEmail(fila.Valores["email"])
 			if fila.Valores["idioma"] == "" {
@@ -395,6 +398,18 @@ func FilasDeImportacion(tipo string, hoja HojaDeCalculo) ([]FilaDeImportacion, [
 		return nil, []ErrorCampo{{Campo: "archivo", Clave: "error.demasiadas_filas"}}
 	}
 	return filas, nil
+}
+
+// siONoDeCelda lee una columna de sí o no. Vacía es sí, que es lo habitual en
+// «varios_instrumentistas»; la segunda es false si no se entiende.
+func siONoDeCelda(valor string) (si, entendida bool) {
+	switch compararSinDetalles(valor) {
+	case "", "si", "1", "yes":
+		return true, true
+	case "no", "0":
+		return false, true
+	}
+	return false, false
 }
 
 // Candidato es un registro existente que podría ser el de un renglón.

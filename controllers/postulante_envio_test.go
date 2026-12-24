@@ -173,7 +173,7 @@ func TestRevisionYEnvioDesdeLaPagina(t *testing.T) {
 		"17 de mayo de 1990",
 		`href="`+base+`/datos">Modificar`)
 	noAparece(t, w, `name="datos.nombre_completo"`) // el resumen es de sólo lectura
-	esperar(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}}), http.StatusUnprocessableEntity, "aún no puede enviarse")
+	esperar(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}, "acepto_terminos": {"1"}}), http.StatusUnprocessableEntity, "aún no puede enviarse")
 
 	ana.subirDesdeLaPagina(base, [][2]string{{"clave", "autorizacion"}, {"obra_id", fmt.Sprint(obraID)}}, "a.pdf", pdfDePrueba("a"), false)
 	w = ana.get(base + "/envio")
@@ -181,11 +181,12 @@ func TestRevisionYEnvioDesdeLaPagina(t *testing.T) {
 
 	// Las dos declaraciones son obligatorias (RF-POST-10).
 	w = ana.post(base+"/envio", url.Values{})
-	esperar(t, w, http.StatusUnprocessableEntity, `id="e-confirmo">Debes confirmar`, `id="e-acepto_bases">Debes aceptar`)
+	esperar(t, w, http.StatusUnprocessableEntity, `id="e-confirmo">Debes confirmar`, `id="e-acepto_bases">Debes aceptar`, `id="e-acepto_terminos">Debes aceptar`,
+		`href="/terminos-y-condiciones" target="_blank"`, `<a href="/convocatorias/50/interpretes" target="_blank"`)
 	if p := e.postulacionDe(postulacionID); p.Estado != models.PostulacionBorrador {
 		t.Fatalf("sin las declaraciones no debe enviarse: %s", p.Estado)
 	}
-	redirige(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}}), base+"/envio?aviso=enviada")
+	redirige(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}, "acepto_terminos": {"1"}}), base+"/envio?aviso=enviada")
 	p := e.postulacionDe(postulacionID)
 	if p.Estado != models.PostulacionEnviada || p.Folio == "" || len(p.Acuses) != 1 {
 		t.Fatalf("tras enviar: %s %q %d acuses", p.Estado, p.Folio, len(p.Acuses))
@@ -213,7 +214,7 @@ func TestRevisionYEnvioDesdeLaPagina(t *testing.T) {
 	esperar(t, ana.get(base+"/documentos"), http.StatusOK, "_fotografia_v1.jpg")
 	noAparece(t, ana.get(base+"/documentos"), `enctype="multipart/form-data"`)
 	esperar(t, ana.subirDesdeLaPagina(base, [][2]string{{"clave", "fotografia"}}, "r.jpg", contenidoJPEG, false), http.StatusUnprocessableEntity, "ya fue enviada")
-	esperar(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}}), http.StatusUnprocessableEntity)
+	esperar(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}, "acepto_terminos": {"1"}}), http.StatusUnprocessableEntity)
 	if len(e.postulacionDe(postulacionID).Acuses) != 1 {
 		t.Error("una postulación enviada no se vuelve a enviar")
 	}
@@ -224,7 +225,7 @@ func TestSubsanacionDesdeLaPagina(t *testing.T) {
 	admin, interpretes, _, _, _ := e.convocatoriasAbiertas()
 	ana := e.postulanteVerificado("ana@ejemplo.mx")
 	api, obraID := e.solistaCompleto(ana, interpretes, "ana")
-	p := ana.exige(http.StatusOK, "POST", api+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	p := ana.exige(http.StatusOK, "POST", api+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	postulacionID := id(p["id"])
 	base := fmt.Sprintf("/postulaciones/%d", postulacionID)
 
@@ -277,7 +278,7 @@ func TestSubsanacionDesdeLaPagina(t *testing.T) {
 	// Reenviar con la fotografía nueva: segundo acuse, y vuelve a revisión.
 	ana.subirDesdeLaPagina(base, [][2]string{{"clave", "fotografia"}}, "nueva.png", contenidoPNG, false)
 	ana.htmx(fmt.Sprintf("%s/obras/%d", base, obraID), url.Values{"obra.duracion_min": {"14"}})
-	redirige(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}}), base+"/envio?aviso=reenviada")
+	redirige(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}, "acepto_terminos": {"1"}}), base+"/envio?aviso=reenviada")
 	p2 := e.postulacionDe(postulacionID)
 	if p2.Estado != models.PostulacionEnRevision || len(p2.Acuses) != 2 || p2.Obras[0].Campos["obra.duracion_min"] != "14" {
 		t.Fatalf("tras reenviar: %s, %d acuses, duración %q", p2.Estado, len(p2.Acuses), p2.Obras[0].Campos["obra.duracion_min"])

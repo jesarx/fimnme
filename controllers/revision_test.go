@@ -79,7 +79,7 @@ func documentoDe(t *testing.T, postulacion obj, clave string) obj {
 func TestRevisionSubsanacionYDictamen(t *testing.T) {
 	e := nuevoEntorno(t)
 	admin, interpretes, compositores, _, _ := e.convocatoriasAbiertas()
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 
 	// Dos postulaciones enviadas y un borrador, que nunca entra a la revisión.
 	luis := e.postulanteVerificado("luis@ejemplo.mx")

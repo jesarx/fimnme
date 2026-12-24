@@ -478,6 +478,13 @@ type Dotacion struct {
 	DescripcionEN  string
 	Orden          int
 	Activa         bool
+	// VariosInstrumentistas distingue una obra para una sola persona de una
+	// para varias: sólo en estas últimas se piden particellas.
+	VariosInstrumentistas bool
+	// Otras marca la entrada «Otras dotaciones», que toda convocatoria de
+	// Compositores ofrece siempre: no se retira, y quien la elige escribe cuál
+	// es la dotación de su obra. La crea el sistema, no el administrador.
+	Otras bool
 }
 
 // AmbitoRequisito indica a qué se adjunta un documento.
@@ -507,6 +514,12 @@ type RequisitoDocumental struct {
 	TamanoMaxBytes  int64
 	MaxArchivos     int
 	Orden           int
+	// SoloVariosInstrumentistas: el documento sólo se pide en las obras para
+	// más de un instrumentista (las particellas).
+	SoloVariosInstrumentistas bool
+	// Activo en false retira el requisito sin perder lo ya entregado: deja de
+	// pedirse, pero el documento de quien ya lo subió sigue a la vista.
+	Activo bool
 }
 
 // CriterioEvaluacion es un criterio con el que el jurado califica.
@@ -562,11 +575,12 @@ func (c ConfiguracionConvocatoria) Activos(perfil Perfil) int {
 	return n
 }
 
-// DotacionesActivas cuenta las dotaciones que puede elegir un postulante.
+// DotacionesActivas cuenta las dotaciones que esta edición ofrece. No cuenta
+// «Otras dotaciones», que existe siempre.
 func (c ConfiguracionConvocatoria) DotacionesActivas() int {
 	n := 0
 	for _, d := range c.Dotaciones {
-		if d.Activa {
+		if d.Activa && !d.Otras {
 			n++
 		}
 	}
@@ -750,6 +764,9 @@ type Acuse struct {
 type ConfirmacionEnvio struct {
 	Confirmo    bool // «entiendo que ya no podré editar mi postulación»
 	AceptoBases bool
+	// AceptoTerminos: los términos y condiciones de participación, que son los
+	// mismos para todas las convocatorias (página /terminos-y-condiciones).
+	AceptoTerminos bool
 }
 
 // ErrorDeEnvio indica que la postulación no pudo enviarse porque le falta
@@ -770,20 +787,23 @@ func (e *ErrorDeEnvio) Error() string {
 // Es un formato persistente: sus nombres de campo no se cambian; sólo se
 // añaden campos nuevos.
 type SnapshotEnvio struct {
-	Folio        string               `json:"folio"`
-	Version      int                  `json:"version"`
-	EnviadaAt    string               `json:"enviada_at"` // UTC, ISO-8601
-	Idioma       string               `json:"idioma"`     // idioma del acuse
-	Edicion      SnapshotEdicion      `json:"edicion"`
-	Convocatoria SnapshotConvocatoria `json:"convocatoria"`
-	Subcategoria string               `json:"subcategoria,omitempty"`
-	Titular      SnapshotTitular      `json:"titular"`
-	Campos       map[string]string    `json:"campos"`
-	Integrantes  []SnapshotIntegrante `json:"integrantes,omitempty"`
-	Videos       []SnapshotVideo      `json:"videos,omitempty"`
-	Obras        []SnapshotObra       `json:"obras"`
-	Compositores []SnapshotCompositor `json:"compositores,omitempty"`
-	Documentos   []SnapshotDocumento  `json:"documentos"`
+	Folio     string `json:"folio"`
+	Version   int    `json:"version"`
+	EnviadaAt string `json:"enviada_at"` // UTC, ISO-8601
+	Idioma    string `json:"idioma"`     // idioma del acuse
+	// TerminosVersion es la versión de los términos y condiciones que se
+	// aceptó con este envío. Vacía en los anteriores a la 1.0.0-beta.3.
+	TerminosVersion string               `json:"terminos_version,omitempty"`
+	Edicion         SnapshotEdicion      `json:"edicion"`
+	Convocatoria    SnapshotConvocatoria `json:"convocatoria"`
+	Subcategoria    string               `json:"subcategoria,omitempty"`
+	Titular         SnapshotTitular      `json:"titular"`
+	Campos          map[string]string    `json:"campos"`
+	Integrantes     []SnapshotIntegrante `json:"integrantes,omitempty"`
+	Videos          []SnapshotVideo      `json:"videos,omitempty"`
+	Obras           []SnapshotObra       `json:"obras"`
+	Compositores    []SnapshotCompositor `json:"compositores,omitempty"`
+	Documentos      []SnapshotDocumento  `json:"documentos"`
 }
 
 // SnapshotEdicion identifica la edición del Foro.

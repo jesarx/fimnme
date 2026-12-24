@@ -394,18 +394,20 @@ func (a *App) apiDescargarAcuse(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v1/postulaciones/{id}/envio   — envía la postulación (irreversible)
 //
-// Cuerpo: {"confirmo": true, "acepto_bases": true}. Si a la postulación le
-// falta algo responde 422 con código «incompleta» y la lista de bloqueadores.
+// Cuerpo: {"confirmo": true, "acepto_bases": true, "acepto_terminos": true}.
+// Si a la postulación le falta algo responde 422 con código «incompleta» y la
+// lista de bloqueadores.
 func (a *App) apiEnviarPostulacion(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	var entrada struct {
-		Confirmo    bool `json:"confirmo"`
-		AceptoBases bool `json:"acepto_bases"`
+		Confirmo       bool `json:"confirmo"`
+		AceptoBases    bool `json:"acepto_bases"`
+		AceptoTerminos bool `json:"acepto_terminos"`
 	}
 	if !ok || !a.leerJSON(w, r, &entrada) {
 		return
 	}
-	err := a.enviarPostulacion(r, id, models.ConfirmacionEnvio{Confirmo: entrada.Confirmo, AceptoBases: entrada.AceptoBases})
+	err := a.enviarPostulacion(r, id, models.ConfirmacionEnvio{Confirmo: entrada.Confirmo, AceptoBases: entrada.AceptoBases, AceptoTerminos: entrada.AceptoTerminos})
 	var incompleta *models.ErrorDeEnvio
 	if errors.As(err, &incompleta) {
 		cuerpo := views.ErrorDeEnvioJSON(a.vistas.T(idiomaDe(r), "api.incompleta"), a.bloqueadoresDeEnvio(r, incompleta.Bloqueadores))

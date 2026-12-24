@@ -85,6 +85,9 @@ func (m *Motor) AcusePDF(s models.SnapshotEnvio) ([]byte, error) {
 
 	// 5. Leyenda.
 	d.Espacio(10)
+	if s.TerminosVersion != "" {
+		d.Campo(t("acuse.terminos"), t("acuse.terminos_aceptados", s.TerminosVersion))
+	}
 	d.Parrafo(t("acuse.leyenda"), pdf.TintaSuave)
 	return d.Bytes()
 }
@@ -157,6 +160,10 @@ func (m *Motor) escribirPostulacion(d *pdf.Documento, s models.SnapshotEnvio, no
 		for _, def := range formulario.CamposObra {
 			if def.Tipo == models.CampoDotacion {
 				d.Campo(t("campo."+def.Ruta), bilingue(obra.DotacionES, obra.DotacionEN))
+				continue
+			}
+			// Lo que sólo se pide con «otras dotaciones» no se imprime vacío.
+			if def.Condicion != "" && obra.Campos[def.Ruta] == "" {
 				continue
 			}
 			d.Campo(t("campo."+def.Ruta), valor(def, obra.Campos[def.Ruta]))

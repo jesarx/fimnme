@@ -123,7 +123,7 @@ func seccionesPendientes(postulacion obj) string {
 func datosDeSolista() obj {
 	return obj{
 		"datos.nombre_completo": "Ana López Ruiz", "datos.nombre_artistico": "Ana L.", "datos.genero": "mujer",
-		"datos.fecha_nacimiento": "1990-05-17", "datos.telefono": "55 1234 5678", "datos.email_contacto": "ana@ejemplo.mx",
+		"datos.fecha_nacimiento": "1990-05-17", "datos.telefono": "55 1234 5678",
 		"datos.nacionalidad": "MX", "datos.pais_residencia": "MX", "datos.entidad_residencia": "JAL", "datos.semblanza": "Semblanza de Ana.",
 		"concierto.requerimientos_tecnicos": "Piano de cola.", "concierto.entidad": "CDMX",
 	}
@@ -189,9 +189,9 @@ func TestPostulacionDeSolista(t *testing.T) {
 			t.Errorf("campo sin etiqueta: %v", campo)
 		}
 	}
-	// Recién creada le falta todo: los nueve datos obligatorios del solista,
+	// Recién creada le falta todo: los ocho datos obligatorios del solista,
 	// dos del concierto, los videos, las obras, la fotografía y verificar el correo.
-	if s := seccionesPendientes(p); s != "datos=10 concierto=2 obras=1 documentos=1 envio=1" {
+	if s := seccionesPendientes(p); s != "datos=9 concierto=2 obras=1 documentos=1 envio=1" {
 		t.Errorf("pendientes por sección: %s", s)
 	}
 
@@ -514,10 +514,10 @@ func TestPostulacionDeCompositor(t *testing.T) {
 	p := eva.exige(http.StatusCreated, "POST", rutaConvocatoria, obj{})
 	ruta := fmt.Sprintf("/api/v1/postulaciones/%d", id(p["id"]))
 	definicion := p["definicion"].(obj)
-	if p["subcategoria"] != nil || definicion["tiene_videos"] != false || definicion["tiene_integrantes"] != false || len(lista(p, "dotaciones")) != 2 {
+	if p["subcategoria"] != nil || definicion["tiene_videos"] != false || definicion["tiene_integrantes"] != false || len(lista(p, "dotaciones")) != 3 {
 		t.Errorf("borrador de compositor inesperado: %v", p)
 	}
-	if s := seccionesPendientes(p); !strings.HasPrefix(s, "datos=9 obras=1 ") || strings.Contains(s, "concierto") {
+	if s := seccionesPendientes(p); !strings.HasPrefix(s, "datos=8 obras=1 ") || strings.Contains(s, "concierto") {
 		t.Errorf("secciones de Compositores: %s", s)
 	}
 	// Ni videos, ni integrantes, ni cambio de subcategoría, ni campos de concierto.

@@ -234,6 +234,95 @@
     });
   });
 
+  /* --- 2c. Un archivo que no cabe se dice al elegirlo -------------------- */
+
+  // Sin esto habría que esperar a que suba entero para saber que el servidor
+  // no lo acepta. El límite y el mensaje los escribe el servidor, y es él
+  // quien decide. En la fase de captura, para que «Subir todos» ya no lo cuente.
+  document.addEventListener("change", function (evento) {
+    var control = evento.target;
+    if (!control.matches || !control.matches(".subida__archivo")) return;
+    var formulario = control.closest("form.subida");
+    var error = control.closest(".requisito").querySelector(".campo__error");
+    var maximo = Number(formulario.getAttribute("data-maximo"));
+    var archivo = control.files[0];
+    var rebasa = Boolean(archivo && maximo && archivo.size > maximo);
+    error.textContent = rebasa ? formulario.getAttribute("data-grande") : "";
+    if (rebasa) control.value = "";
+  }, true);
+
+  /* --- 2d. El ojo de las contraseñas -------------------------------------- */
+
+  function verClave(boton, ver) {
+    document.getElementById(boton.getAttribute("aria-controls")).type = ver ? "text" : "password";
+    boton.setAttribute("aria-pressed", ver ? "true" : "false");
+  }
+
+  document.addEventListener("click", function (evento) {
+    var boton = evento.target.closest ? evento.target.closest("[data-ver-clave]") : null;
+    if (boton) verClave(boton, boton.getAttribute("aria-pressed") !== "true");
+  });
+
+  // Al enviar vuelve a ser una contraseña: si no, el navegador la guardaría
+  // entre los textos que sugiere al escribir.
+  document.addEventListener("submit", function (evento) {
+    Array.prototype.forEach.call(evento.target.querySelectorAll("[data-ver-clave]"), function (boton) {
+      verClave(boton, false);
+    });
+  }, true);
+
+  /* --- 2e. Calendario de los campos de fecha ------------------------------ */
+
+  // El campo es de texto, en dd/mm/aaaa: un control de fecha del navegador lo
+  // mostraría en el formato de SU idioma. El calendario sí es el del
+  // navegador —en el teléfono, el suyo—: se abre con un control de fecha que
+  // no se ve, y el día elegido se escribe en el campo como si se tecleara, de
+  // modo que el guardado automático se entera igual.
+  function dosCifras(numero) { return (numero < 10 ? "0" : "") + numero; }
+
+  function controlDeCalendario(boton) {
+    var caja = boton.closest(".con-boton");
+    var control = caja.querySelector(".calendario");
+    if (control) return control;
+    control = document.createElement("input");
+    control.type = "date";
+    control.className = "calendario";
+    control.tabIndex = -1;
+    control.setAttribute("aria-hidden", "true");
+    caja.appendChild(control);
+    // Lo que pasa en él no es del formulario: sólo cuenta el campo de texto.
+    control.addEventListener("input", function (evento) { evento.stopPropagation(); });
+    control.addEventListener("change", function (evento) {
+      evento.stopPropagation();
+      var partes = control.value.split("-");
+      if (partes.length !== 3) return;
+      var campo = caja.querySelector("input:not(.calendario)");
+      var hora = /\d{1,2}:\d{2}\s*$/.exec(campo.value);
+      var porOmision = boton.getAttribute("data-calendario");
+      campo.value = partes[2] + "/" + partes[1] + "/" + partes[0] + (porOmision ? " " + (hora ? hora[0].trim() : porOmision) : "");
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
+      campo.dispatchEvent(new Event("change", { bubbles: true }));
+      campo.focus();
+    });
+    return control;
+  }
+
+  document.addEventListener("click", function (evento) {
+    var boton = evento.target.closest ? evento.target.closest("[data-calendario]") : null;
+    if (!boton) return;
+    var control = controlDeCalendario(boton);
+    // Se abre en la fecha escrita, si la hay.
+    var escrita = /^\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(boton.closest(".con-boton").querySelector("input:not(.calendario)").value);
+    control.value = escrita ? escrita[3] + "-" + dosCifras(Number(escrita[2])) + "-" + dosCifras(Number(escrita[1])) : "";
+    try {
+      control.showPicker();
+    } catch (error) {
+      // Un navegador anterior a showPicker(): se abre al enfocarlo y pulsarlo.
+      control.focus();
+      control.click();
+    }
+  });
+
   /* --- 3. Horas en la hora local --------------------------------------- */
 
   // El servidor escribe la hora de la Ciudad de México, con su zona. Quien
