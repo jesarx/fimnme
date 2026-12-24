@@ -101,6 +101,7 @@
     {{- end}}
   </select>
   {{- else}}
+  {{- if $c.Calendario}}<div class="con-boton">{{end}}
   <input id="{{$c.ID}}" name="{{$c.Ruta}}" type="{{$c.Tipo}}" value="{{$c.Valor}}"
     {{- if $c.Numerico}} inputmode="numeric"{{end}}
     {{- if $c.Autocompletar}} autocomplete="{{$c.Autocompletar}}"{{end}}
@@ -108,6 +109,7 @@
     {{- if $c.Marcador}} placeholder="{{$c.Marcador}}"{{end}}
     {{- if $c.Longitud}} maxlength="{{$c.Longitud}}"{{end}}
     {{- if $c.Obligatorio}} aria-required="true"{{end}} aria-describedby="{{if $c.Resaltado}}s-{{$c.ID}} {{end}}{{if $c.Ayuda}}a-{{$c.ID}} {{end}}e-{{$c.ID}}">
+  {{- if $c.Calendario}}{{template "calendario" (dict "P" $p "Hora" "")}}</div>{{end}}
   {{- end}}
   <p class="campo__error" id="e-{{$c.ID}}">{{$c.Error}}</p>
   {{- else}}
@@ -212,6 +214,19 @@
 {{end}}
 
 {{- /*
+  "otra_dotacion": lo que se pregunta al elegir «Otras dotaciones»: cuál es y
+  si la toca una persona o varias. El recuadro existe siempre, vacío si no
+  toca: htmx lo repinta al cambiar la dotación. Argumentos: P, O y OOB.
+*/ -}}
+{{define "otra_dotacion"}}
+<div class="otra-dotacion" id="otra-dotacion-{{.O.ID}}"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  {{- range .O.Campos}}{{if .DeOtraDotacion}}
+  {{template "pcampo" (dict "P" $.P "C" .)}}
+  {{- end}}{{end -}}
+</div>
+{{end}}
+
+{{- /*
   "obra": una obra del programa. Argumentos: P y O. Lleva dos formularios:
   el de sus acciones (subir, bajar, quitar), que hace repintar la lista, y el
   de sus campos, que se guarda solo.
@@ -240,7 +255,12 @@
   <form class="obra__campos" method="post" action="{{$p.Datos.Base}}/obras/{{$o.ID}}" novalidate aria-labelledby="t-obra-{{$o.ID}}"
     data-autoguardado hx-post="{{$p.Datos.Base}}/obras/{{$o.ID}}" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all">
     {{- range $o.Campos}}
+    {{- if not .DeOtraDotacion}}
     {{template "pcampo" (dict "P" $p "C" .)}}
+    {{- end}}
+    {{- if eq .Ruta "obra.dotacion_id"}}
+    {{template "otra_dotacion" (dict "P" $p "O" $o)}}
+    {{- end}}
     {{- end}}
     {{- if $p.Datos.Editable}}
     <p class="lista__acciones solo-sin-js"><button class="boton boton--menor" type="submit">{{$p.T "postulacion.guardar_obra" $o.Numero}}</button></p>
@@ -370,6 +390,9 @@
   <p class="campo__ayuda">{{$r.Ayuda}}</p>
   {{- end}}
   <p class="campo__ayuda" id="f-{{$r.Ancla}}">{{$p.T "documentos.formatos" $r.Formatos $r.TamanoMax}}{{if gt $r.MaxArchivos 1}} {{$p.T "documentos.hasta_n" $r.MaxArchivos}}{{end}}</p>
+  {{- if and $r.AdmitePDF $r.PuedeSubir}}
+  <p class="campo__ayuda">{{$p.T "documentos.reducir_pdf" $r.TamanoMax}} <a href="https://www.ilovepdf.com/compress_pdf" target="_blank" rel="noopener noreferrer">iLovePDF<span class="oculto"> {{$p.T "form.otra_pestana"}}</span></a> {{$p.T "documentos.reducir_externo"}}</p>
+  {{- end}}
   {{- if $r.Documentos}}
   <ul class="entregados">
     {{- range $r.Documentos}}
@@ -390,7 +413,10 @@
   {{- end}}
   <p class="campo__error" id="e-{{$r.Ancla}}">{{$r.Error}}</p>
   {{- if $r.PuedeSubir}}
+  {{- /* data-maximo y data-grande: fimnme.js avisa al elegir un archivo que no
+       cabe, sin esperar a que suba entero. Quien decide es el servidor. */}}
   <form class="subida" method="post" action="{{$p.Datos.Base}}/documentos" enctype="multipart/form-data"
+    data-maximo="{{$r.MaximoBytes}}" data-grande="{{$p.T "error.archivo_grande"}}"
     hx-post="{{$p.Datos.Base}}/documentos" hx-encoding="multipart/form-data" hx-target="closest .requisito" hx-swap="outerHTML">
     <input type="hidden" name="clave" value="{{$r.Clave}}">
     {{- if $r.ObraID}}<input type="hidden" name="obra_id" value="{{$r.ObraID}}">{{end}}
@@ -457,6 +483,9 @@
 {{- if and .Datos.EsInterpretes .Datos.RepintarCompositores}}{{template "compositores" .}}{{end}}
 {{- range .Datos.Errores}}
 <p class="campo__error" id="e-{{.ID}}" hx-swap-oob="true">{{.Mensaje}}</p>
+{{- end}}
+{{- with .Datos.RepintarDotacion}}
+{{template "otra_dotacion" (dict "P" $ "O" . "OOB" true)}}
 {{- end}}
 {{- range .Datos.Repintar}}
 {{template "pcampo" (dict "P" $ "C" . "OOB" true)}}

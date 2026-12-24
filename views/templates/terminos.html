@@ -1,0 +1,19 @@
+{{- /*
+  Términos y condiciones de participación (ADR 0034). PROPUESTA pendiente de
+  revisión jurídica. El texto está en las traducciones, por apartados
+  («terminos.1_titulo», «terminos.1_texto», …) y en Markdown; añadir uno es
+  añadir sus claves en los dos idiomas. Al sustituirlo por el definitivo se
+  cambia VersionTerminos en models/rules.go y se quita el aviso.
+*/ -}}
+{{define "contenido"}}
+<article class="prosa prosa--estrecha">
+  <h1>{{.T "terminos.titulo"}}</h1>
+  <p class="aviso">{{.T "terminos.pendiente"}}</p>
+  <p class="entrada">{{.T "terminos.entrada"}}</p>
+  {{- range $i, $a := .Datos.Apartados}}
+  <h2>{{suma $i 1}}. {{$a.Titulo}}</h2>
+  {{$a.Texto}}
+  {{- end}}
+  <p class="nota">{{.T "terminos.version" .Datos.Version}}</p>
+</article>
+{{end}}

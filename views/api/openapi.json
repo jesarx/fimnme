@@ -1347,7 +1347,11 @@
                   },
                   "activa": {
                     "type": "boolean",
-                    "description": "Omitida = activa. Para retirarla del catálogo: false"
+                    "description": "Omitida = activa. Para retirarla del catálogo: false. «Otras dotaciones» nunca se retira"
+                  },
+                  "varios_instrumentistas": {
+                    "type": "boolean",
+                    "description": "Omitido = true. En false la obra la toca una sola persona y no se piden particellas"
                   }
                 },
                 "required": [
@@ -2618,6 +2622,14 @@
                   },
                   "orden": {
                     "type": "integer"
+                  },
+                  "solo_varios_instrumentistas": {
+                    "type": "boolean",
+                    "description": "true = sólo se pide en obras para más de un instrumentista (Compositores, ámbito obra)"
+                  },
+                  "activo": {
+                    "type": "boolean",
+                    "description": "Omitido = se pide. En false deja de pedirse; lo ya entregado se conserva"
                   }
                 },
                 "required": [
@@ -3505,7 +3517,11 @@
                   },
                   "activa": {
                     "type": "boolean",
-                    "description": "Omitida = activa. Para retirarla del catálogo: false"
+                    "description": "Omitida = activa. Para retirarla del catálogo: false. «Otras dotaciones» nunca se retira"
+                  },
+                  "varios_instrumentistas": {
+                    "type": "boolean",
+                    "description": "Omitido = true. En false la obra la toca una sola persona y no se piden particellas"
                   }
                 },
                 "required": [
@@ -7850,11 +7866,16 @@
                   "acepto_bases": {
                     "type": "boolean",
                     "description": "Acepto las bases de la convocatoria"
+                  },
+                  "acepto_terminos": {
+                    "type": "boolean",
+                    "description": "Acepto los términos y condiciones de participación (/terminos-y-condiciones)"
                   }
                 },
                 "required": [
                   "confirmo",
-                  "acepto_bases"
+                  "acepto_bases",
+                  "acepto_terminos"
                 ]
               }
             }
@@ -9683,6 +9704,14 @@
                   },
                   "orden": {
                     "type": "integer"
+                  },
+                  "solo_varios_instrumentistas": {
+                    "type": "boolean",
+                    "description": "true = sólo se pide en obras para más de un instrumentista (Compositores, ámbito obra)"
+                  },
+                  "activo": {
+                    "type": "boolean",
+                    "description": "Omitido = se pide. En false deja de pedirse; lo ya entregado se conserva"
                   }
                 },
                 "required": [
@@ -11043,7 +11072,7 @@
             "items": {
               "type": "object"
             },
-            "description": "Dotaciones que puede elegirse para una obra"
+            "description": "Dotaciones que pueden elegirse para una obra. La que trae «otras» en true pide además obra.dotacion_otra y obra.dotacion_otra_instrumentistas"
           },
           "definicion": {
             "type": "object",

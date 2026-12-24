@@ -256,7 +256,7 @@ func TestConvocatoriaDesdeCeroHastaPublicarse(t *testing.T) {
 	}
 	if c["estado"] != "borrador" || c["max_obras"].(float64) != 2 || c["max_videos"].(float64) != 3 || c["duracion_max_programa_min"] != nil ||
 		c["duracion_min_programa_min"].(float64) != 0 ||
-		fmt.Sprint(claves(c, "requisitos")) != "[fotografia partitura particellas audio]" ||
+		fmt.Sprint(claves(c, "requisitos")) != "[fotografia partitura particellas]" ||
 		fmt.Sprint(claves(c, "criterios")) != "[realizacion artistico]" {
 		t.Errorf("convocatoria nueva inesperada: %v", c)
 	}
@@ -354,7 +354,7 @@ func TestDotacionesRequisitosYCriterios(t *testing.T) {
 	c := admin.exige(http.StatusCreated, "POST", ruta+"/dotaciones", obj{"nombre_es": "Cuarteto de cuerdas", "nombre_en": "String quartet", "orden": 1})
 	c = admin.exige(http.StatusCreated, "POST", ruta+"/dotaciones", obj{"nombre_es": "Obra electroacústica", "orden": 2})
 	dotaciones := lista(c, "dotaciones")
-	if len(dotaciones) != 2 || dotaciones[0]["nombre_es"] != "Cuarteto de cuerdas" || dotaciones[1]["activa"] != true {
+	if len(dotaciones) != 3 || dotaciones[2]["otras"] != true || dotaciones[0]["nombre_es"] != "Cuarteto de cuerdas" || dotaciones[1]["activa"] != true {
 		t.Fatalf("dotaciones inesperadas: %v", dotaciones)
 	}
 	electro := id(dotaciones[1]["id"])
@@ -376,8 +376,8 @@ func TestDotacionesRequisitosYCriterios(t *testing.T) {
 		"obligatorio": false, "mimes_permitidos": []string{"application/pdf"}, "tamano_max_bytes": 30 << 20}
 	c = admin.exige(http.StatusCreated, "POST", ruta+"/requisitos", particellas)
 	requisitos := lista(c, "requisitos")
-	if len(requisitos) != 5 {
-		t.Fatalf("se esperaban 5 requisitos, hay %d", len(requisitos))
+	if len(requisitos) != 4 {
+		t.Fatalf("se esperaban 4 requisitos, hay %d", len(requisitos))
 	}
 	especifico := requisitos[slices.IndexFunc(requisitos, func(r obj) bool { return id(r["dotacion_id"]) == electro })]
 	if especifico["obligatorio"] != false || especifico["max_archivos"].(float64) != 1 {
@@ -393,8 +393,8 @@ func TestDotacionesRequisitosYCriterios(t *testing.T) {
 	}
 	obligatoria := func(dotacionID int64) bool {
 		aplicables := models.RequisitosAplicables(cfg.Requisitos, dotacionID)
-		if len(aplicables) != 4 {
-			t.Fatalf("se esperaban 4 requisitos aplicables, hay %d", len(aplicables))
+		if len(aplicables) != 3 {
+			t.Fatalf("se esperaban 3 requisitos aplicables, hay %d", len(aplicables))
 		}
 		return aplicables[slices.IndexFunc(aplicables, func(r models.RequisitoDocumental) bool { return r.Clave == "particellas" })].Obligatorio
 	}
@@ -428,13 +428,13 @@ func TestDotacionesRequisitosYCriterios(t *testing.T) {
 			t.Errorf("%s: campos %v, se esperaban %s", nombre, campos, caso.campos)
 		}
 	}
-	// Editar un requisito: subir el tamaño máximo del audio.
-	audio := requisitos[slices.IndexFunc(requisitos, func(r obj) bool { return r["clave"] == "audio" })]
-	audio["tamano_max_bytes"] = 150 << 20
-	rutaAudio := fmt.Sprintf("/api/v1/requisitos/%d", id(audio["id"]))
-	delete(audio, "id")
-	editado := admin.exige(http.StatusOK, "PUT", rutaAudio, audio)
-	if r := lista(editado, "requisitos"); r[slices.IndexFunc(r, func(r obj) bool { return r["clave"] == "audio" })]["tamano_max_bytes"].(float64) != 150<<20 {
+	// Editar un requisito: subir el tamaño máximo de la partitura.
+	partitura := requisitos[slices.IndexFunc(requisitos, func(r obj) bool { return r["clave"] == "partitura" })]
+	partitura["tamano_max_bytes"] = 150 << 20
+	rutaPartitura := fmt.Sprintf("/api/v1/requisitos/%d", id(partitura["id"]))
+	delete(partitura, "id")
+	editado := admin.exige(http.StatusOK, "PUT", rutaPartitura, partitura)
+	if r := lista(editado, "requisitos"); r[slices.IndexFunc(r, func(r obj) bool { return r["clave"] == "partitura" })]["tamano_max_bytes"].(float64) != 150<<20 {
 		t.Errorf("el requisito no se actualizó: %v", editado["requisitos"])
 	}
 
@@ -752,7 +752,7 @@ func TestDuplicarConvocatoria(t *testing.T) {
 	// Se copian textos, límites, dotaciones, requisitos y criterios…
 	if copia["estado"] != "borrador" || copia["titulo_es"] != "Convocatoria de Compositores 2028" || copia["bases_md_es"] != "# Bases\n\nTexto." ||
 		copia["edicion"].(obj)["numero"].(float64) != 51 || copia["max_obras"].(float64) != 2 ||
-		len(lista(copia, "dotaciones")) != 2 || len(lista(copia, "requisitos")) != 5 || len(lista(copia, "criterios")) != 2 {
+		len(lista(copia, "dotaciones")) != 3 || len(lista(copia, "requisitos")) != 4 || len(lista(copia, "criterios")) != 2 {
 		t.Errorf("copia inesperada: %v", copia)
 	}
 	// …pero no el calendario ni las asignaciones, que son de cada año.

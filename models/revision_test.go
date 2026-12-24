@@ -324,10 +324,10 @@ func TestSolicitudDeDesbloqueo(t *testing.T) {
 		return claves(ValidarSolicitudDeDesbloqueo(p, cfg, SolicitudDesbloqueo{Clase: clase, Campo: campo, Parte: DeObra(obraID), Justificacion: justificacion}, ahoraDePrueba))
 	}
 	for nombre, c := range map[string]struct{ obtenido, esperado string }{
-		"un campo no señalado":          {pedir(ProblemaCampo, "datos.email_contacto", 0, "Tiene una letra de más."), "[]"},
+		"un campo no señalado":          {pedir(ProblemaCampo, "datos.nacionalidad", 0, "Tiene una letra de más."), "[]"},
 		"un documento":                  {pedir(ProblemaDocumento, "partitura", 10, "Subí la versión anterior."), "[]"},
 		"una solicitud ya negada":       {pedir(ProblemaCampo, "datos.genero", 0, "Insisto."), "[]"},
-		"sin justificación":             {pedir(ProblemaCampo, "datos.email_contacto", 0, ""), "[error.texto_requerido]"},
+		"sin justificación":             {pedir(ProblemaCampo, "datos.nacionalidad", 0, ""), "[error.texto_requerido]"},
 		"algo ya desbloqueado":          {pedir(ProblemaCampo, "datos.telefono", 0, "x"), "[error.ya_desbloqueado]"},
 		"algo ya pedido y sin resolver": {pedir(ProblemaCampo, "datos.semblanza", 0, "x"), "[error.solicitud_repetida]"},
 		"un campo que no existe":        {pedir(ProblemaCampo, "datos.curp", 0, "x"), "[error.elemento_inexistente]"},

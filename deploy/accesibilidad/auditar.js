@@ -70,7 +70,7 @@ async function auditar(pagina, nombre) {
     // Páginas públicas: la portada y las convocatorias que enlaza.
     await p.goto(base + '/');
     const convocatorias = await p.evaluate(() => [...new Set(Array.from(document.querySelectorAll('a[href^="/convocatorias/"]')).map((a) => a.getAttribute('href')))]);
-    for (const ruta of ['/', ...convocatorias, '/aviso-de-privacidad', '/cuenta/registro', '/cuenta/ingresar', '/cuenta/recuperar']) {
+    for (const ruta of ['/', ...convocatorias, '/aviso-de-privacidad', '/terminos-y-condiciones', '/cuenta/registro', '/cuenta/ingresar', '/cuenta/recuperar']) {
       await p.goto(base + ruta);
       await auditar(p, `${etiqueta} ${ruta}`);
     }

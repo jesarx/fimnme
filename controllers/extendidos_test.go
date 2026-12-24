@@ -151,7 +151,7 @@ func TestCamposExtendidos(t *testing.T) {
 	}
 
 	// --- 4. Envío: el acuse no lleva campos extendidos (RF-CLI-26).
-	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	if acuse := textoDePDF(t, ana.bajar(ruta+"/acuses/1").Body.Bytes()); strings.Contains(acuse, "Por la radio") || strings.Contains(acuse, "enteraste") {
 		t.Error("el acuse no debe llevar campos extendidos")
 	}
@@ -188,7 +188,7 @@ func TestCamposExtendidos(t *testing.T) {
 	if campos := ana.rechaza("PATCH", rutaObra, obj{"campos": obj{"ext.obra.x_num_interpretes": 9}}); !slices.Contains(campos, "ext.obra.x_num_interpretes") {
 		t.Errorf("el campo extendido de la obra se editó con el programa abierto: %v", campos)
 	}
-	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	rita.exige(http.StatusOK, "POST", ruta+"/dictamen", obj{"dictamen": "validada"})
 	admin.estado(interpretes, "evaluacion", "")
 

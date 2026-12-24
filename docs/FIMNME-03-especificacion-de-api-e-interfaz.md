@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.2
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.3
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -57,7 +57,7 @@ postulación no puede enviarse: cada uno dice qué falta y en qué paso.
 
 | Sección | Rutas | Para quién |
 |---|---|---|
-| Público | `/`, `/convocatorias/{edición}/{tipo}` (con `bases.pdf` e `imagen`), `/aviso-de-privacidad` | Todos |
+| Público | `/`, `/convocatorias/{edición}/{tipo}` (con `bases.pdf` e `imagen`), `/aviso-de-privacidad`, `/terminos-y-condiciones` | Todos |
 | Cuenta | `/cuenta/registro`, `/cuenta/ingresar`, `/cuenta/recuperar`, `/cuenta/verificar`, `/cuenta/restablecer`, `/cuenta/activar`, `/cuenta/segundo-factor`, `/cuenta` | Según el caso |
 | Postulante | `/postulaciones` (panel) y `/postulaciones/{id}/{paso}`: `datos`, `concierto`, `obras`, `documentos`, `envio` | Titular |
 | Enlace permanente | `/postulaciones/{folio}` (p. ej. `FIM49-INT-0137`): no cambia entre versiones | Según visibilidad |
@@ -235,7 +235,7 @@ de este módulo están en el [ADR 0007](adr/0007-captura-de-postulaciones.md).
 | `POST /api/v1/postulaciones/{id}/documentos` | Sube un documento. Formulario `multipart/form-data` con `clave` (el requisito: `fotografia`, `fotografia_compositor`, `partitura`, `autorizacion`, `particellas`, `audio`…), `obra_id` si es de una obra o `compositor_id` si es de un compositor y, **al final**, `archivo`. Si ya había uno, lo reemplaza y conserva el anterior como versión |
 | `DELETE /api/v1/documentos/{id}` | Retira un documento del borrador (no lo borra) |
 | `GET /api/v1/documentos/{id}/archivo` | Descarga un documento. Con `?descargar=1` se ofrece como descarga en vez de mostrarse. Queda registrada |
-| `POST /api/v1/postulaciones/{id}/envio` | **Envía la postulación; es irreversible.** Cuerpo: `{"confirmo": true, "acepto_bases": true}`. Si falta algo responde `422` con código `incompleta` y la lista |
+| `POST /api/v1/postulaciones/{id}/envio` | **Envía la postulación; es irreversible.** Cuerpo: `{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}`. Si falta algo responde `422` con código `incompleta` y la lista |
 | `GET /api/v1/postulaciones/{id}/acuses/{version}` | Descarga el acuse en PDF |
 | `PUT` · `DELETE /api/v1/convocatorias/{id}/archivos/{clase}` | Sólo `admin_sistema`. Carga o retira `bases_pdf_es`, `bases_pdf_en` o `imagen` (formulario con `archivo`) |
 
@@ -256,7 +256,7 @@ curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -F clave=partitura -F obra_
 ```
 
 ```bash
-curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d '{"confirmo":true,"acepto_bases":true}' http://127.0.0.1:8080/api/v1/postulaciones/1/envio
+curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d '{"confirmo":true,"acepto_bases":true,"acepto_terminos":true}' http://127.0.0.1:8080/api/v1/postulaciones/1/envio
 ```
 
 ```bash
@@ -501,7 +501,7 @@ Tipos de importación y columnas de la hoja (el primer renglón, con estos nombr
 
 | `tipo` | Columnas | Obligatorias |
 |---|---|---|
-| `dotaciones` (sólo Compositores) | `nombre_es`, `nombre_en`, `descripcion_es`, `descripcion_en` | `nombre_es` |
+| `dotaciones` (sólo Compositores) | `nombre_es`, `nombre_en`, `descripcion_es`, `descripcion_en`, `varios_instrumentistas` (`sí` o `no`; vacía es `sí`) | `nombre_es` |
 | `usuarios_jurado`, `usuarios_revisor` | `email`, `nombre`, `apellidos`, `idioma` | las tres primeras |
 
 Una dotación sólo se da por existente si su nombre es **idéntico**; en una importación de

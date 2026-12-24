@@ -93,7 +93,7 @@ func hastaRevision(t *testing.T) *evaluacionDePrueba {
 	e := nuevoEntorno(t)
 	admin, interpretes, compositores, cuarteto, _ := e.convocatoriasAbiertas()
 	x := &evaluacionDePrueba{e: e, admin: admin, interpretes: interpretes, compositores: compositores}
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 
 	x.luis, x.ana, x.eva = e.postulanteVerificado("luis@ejemplo.mx"), e.postulanteVerificado("ana@ejemplo.mx"), e.postulanteVerificado("eva@ejemplo.mx")
 	x.rutaLuis, _ = e.solistaCompleto(x.luis, interpretes, "luis")
@@ -724,7 +724,7 @@ func TestExcusaDelJurado(t *testing.T) {
 func TestValidacionTardiaSeSumaALaEvaluacion(t *testing.T) {
 	e := nuevoEntorno(t)
 	admin, interpretes, _, _, _ := e.convocatoriasAbiertas()
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 	luis, ana := e.postulanteVerificado("luis@ejemplo.mx"), e.postulanteVerificado("ana@ejemplo.mx")
 	rutaLuis, _ := e.solistaCompleto(luis, interpretes, "luis")
 	rutaAna, _ := e.solistaCompleto(ana, interpretes, "ana")

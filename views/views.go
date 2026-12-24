@@ -309,27 +309,6 @@ const (
 	TemaOscuro     = "oscuro"
 )
 
-// TemaActual nombra el tema en vigor para el botón de la cabecera.
-func (p *Pagina) TemaActual() string {
-	if p.Tema == "" {
-		return TemaAutomatico
-	}
-	return p.Tema
-}
-
-// SiguienteTema es el tema al que lleva el botón: automático → claro →
-// oscuro → automático.
-func (p *Pagina) SiguienteTema() string {
-	switch p.Tema {
-	case TemaClaro:
-		return TemaOscuro
-	case TemaOscuro:
-		return TemaAutomatico
-	default:
-		return TemaClaro
-	}
-}
-
 // EsDesarrollo indica si debe mostrarse la franja de entorno de desarrollo.
 func (p *Pagina) EsDesarrollo() bool {
 	return p.Entorno == "desarrollo"

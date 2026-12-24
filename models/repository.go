@@ -742,8 +742,9 @@ func (r *Repositorio) ConvocatoriasEnCurso(ctx context.Context) ([]int64, error)
 
 func leerDotaciones(ctx context.Context, q consultor, convocatoriaID int64) ([]Dotacion, error) {
 	filas, err := q.QueryContext(ctx, `
-		SELECT id, convocatoria_id, nombre_es, nombre_en, COALESCE(descripcion_es, ''), COALESCE(descripcion_en, ''), orden, activa
-		FROM dotacion WHERE convocatoria_id = ? ORDER BY orden, id`, convocatoriaID)
+		SELECT id, convocatoria_id, nombre_es, nombre_en, COALESCE(descripcion_es, ''), COALESCE(descripcion_en, ''), orden, activa,
+		       varios_instrumentistas, otras
+		FROM dotacion WHERE convocatoria_id = ? ORDER BY otras, orden, id`, convocatoriaID)
 	if err != nil {
 		return nil, err
 	}
@@ -751,7 +752,8 @@ func leerDotaciones(ctx context.Context, q consultor, convocatoriaID int64) ([]D
 	var lista []Dotacion
 	for filas.Next() {
 		var d Dotacion
-		if err := filas.Scan(&d.ID, &d.ConvocatoriaID, &d.NombreES, &d.NombreEN, &d.DescripcionES, &d.DescripcionEN, &d.Orden, &d.Activa); err != nil {
+		if err := filas.Scan(&d.ID, &d.ConvocatoriaID, &d.NombreES, &d.NombreEN, &d.DescripcionES, &d.DescripcionEN, &d.Orden, &d.Activa,
+			&d.VariosInstrumentistas, &d.Otras); err != nil {
 			return nil, err
 		}
 		lista = append(lista, d)
@@ -762,7 +764,7 @@ func leerDotaciones(ctx context.Context, q consultor, convocatoriaID int64) ([]D
 func leerRequisitos(ctx context.Context, q consultor, convocatoriaID int64) ([]RequisitoDocumental, error) {
 	filas, err := q.QueryContext(ctx, `
 		SELECT id, convocatoria_id, dotacion_id, clave, etiqueta_es, etiqueta_en, COALESCE(ayuda_es, ''), COALESCE(ayuda_en, ''),
-		       ambito, obligatorio, mimes_permitidos, tamano_max_bytes, max_archivos, orden
+		       ambito, obligatorio, mimes_permitidos, tamano_max_bytes, max_archivos, orden, solo_varios_instrumentistas, activo
 		FROM requisito_documental WHERE convocatoria_id = ? ORDER BY orden, id`, convocatoriaID)
 	if err != nil {
 		return nil, err
@@ -773,7 +775,8 @@ func leerRequisitos(ctx context.Context, q consultor, convocatoriaID int64) ([]R
 		var rq RequisitoDocumental
 		var ambito, mimes string
 		if err := filas.Scan(&rq.ID, &rq.ConvocatoriaID, &rq.DotacionID, &rq.Clave, &rq.EtiquetaES, &rq.EtiquetaEN,
-			&rq.AyudaES, &rq.AyudaEN, &ambito, &rq.Obligatorio, &mimes, &rq.TamanoMaxBytes, &rq.MaxArchivos, &rq.Orden); err != nil {
+			&rq.AyudaES, &rq.AyudaEN, &ambito, &rq.Obligatorio, &mimes, &rq.TamanoMaxBytes, &rq.MaxArchivos, &rq.Orden,
+			&rq.SoloVariosInstrumentistas, &rq.Activo); err != nil {
 			return nil, err
 		}
 		rq.Ambito = AmbitoRequisito(ambito)
@@ -892,10 +895,12 @@ func insertarRequisito(ctx context.Context, tx *sql.Tx, rq RequisitoDocumental) 
 	}
 	res, err := tx.ExecContext(ctx, `
 		INSERT INTO requisito_documental (convocatoria_id, dotacion_id, clave, etiqueta_es, etiqueta_en, ayuda_es, ayuda_en,
-		                                  ambito, obligatorio, mimes_permitidos, tamano_max_bytes, max_archivos, orden)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		                                  ambito, obligatorio, mimes_permitidos, tamano_max_bytes, max_archivos, orden,
+		                                  solo_varios_instrumentistas, activo)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rq.ConvocatoriaID, rq.DotacionID, rq.Clave, rq.EtiquetaES, rq.EtiquetaEN, nuloSiVacio(rq.AyudaES), nuloSiVacio(rq.AyudaEN),
-		string(rq.Ambito), rq.Obligatorio, string(mimes), rq.TamanoMaxBytes, rq.MaxArchivos, rq.Orden)
+		string(rq.Ambito), rq.Obligatorio, string(mimes), rq.TamanoMaxBytes, rq.MaxArchivos, rq.Orden,
+		rq.SoloVariosInstrumentistas, rq.Activo)
 	if err != nil {
 		return 0, fmt.Errorf("requisito %s: %w", rq.Clave, err)
 	}
@@ -917,9 +922,11 @@ func insertarCriterio(ctx context.Context, tx *sql.Tx, c CriterioEvaluacion) (in
 
 func insertarDotacion(ctx context.Context, tx *sql.Tx, d Dotacion) (int64, error) {
 	res, err := tx.ExecContext(ctx, `
-		INSERT INTO dotacion (convocatoria_id, nombre_es, nombre_en, descripcion_es, descripcion_en, orden, activa)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		d.ConvocatoriaID, d.NombreES, d.NombreEN, nuloSiVacio(d.DescripcionES), nuloSiVacio(d.DescripcionEN), d.Orden, d.Activa)
+		INSERT INTO dotacion (convocatoria_id, nombre_es, nombre_en, descripcion_es, descripcion_en, orden, activa,
+		                      varios_instrumentistas, otras)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.ConvocatoriaID, d.NombreES, d.NombreEN, nuloSiVacio(d.DescripcionES), nuloSiVacio(d.DescripcionEN), d.Orden, d.Activa,
+		d.VariosInstrumentistas, d.Otras)
 	if err != nil {
 		return 0, fmt.Errorf("dotación %s: %w", d.NombreES, err)
 	}
@@ -1007,6 +1014,13 @@ func (r *Repositorio) CrearConvocatoriaConfigurada(ctx context.Context, actor Ac
 		}
 		datos := datosConvocatoria(c)
 		datos["etapas"] = etapas
+		if c.Tipo == TipoCompositores {
+			otras := DotacionOtras()
+			otras.ConvocatoriaID = id
+			if _, err := insertarDotacion(ctx, tx, otras); err != nil {
+				return err
+			}
+		}
 		datos["requisitos"], datos["criterios"] = len(requisitos), len(criterios)
 		return r.auditar(ctx, tx, actor, "convocatoria.crear", "convocatoria", id, nil, datos)
 	})
@@ -1140,6 +1154,10 @@ func (r *Repositorio) DuplicarConvocatoria(ctx context.Context, actor Actor, ori
 		// Las dotaciones reciben id nuevo: los requisitos específicos deben
 		// apuntar a la copia, no a la dotación del año anterior.
 		nuevoID := map[int64]int64{0: 0}
+		if nueva.Tipo == TipoCompositores && !slices.ContainsFunc(origen.Dotaciones, func(d Dotacion) bool { return d.Otras }) {
+			// Una convocatoria anterior a la 1.0.0-beta.3 no la tenía.
+			origen.Dotaciones = append(origen.Dotaciones, DotacionOtras())
+		}
 		for _, d := range origen.Dotaciones {
 			anteriorID := d.ID
 			d.ConvocatoriaID = id
@@ -1148,6 +1166,9 @@ func (r *Repositorio) DuplicarConvocatoria(ctx context.Context, actor Actor, ori
 			}
 		}
 		for _, rq := range origen.Requisitos {
+			if !rq.Activo {
+				continue // uno retirado sólo existe por lo que ya se entregó allá
+			}
 			rq.ConvocatoriaID, rq.DotacionID = id, nuevoID[rq.DotacionID]
 			if _, err := insertarRequisito(ctx, tx, rq); err != nil {
 				return err
@@ -1177,15 +1198,23 @@ func convocatoriaDe(ctx context.Context, tx *sql.Tx, tabla string, id int64) (in
 
 // GuardarDotacion crea una dotación (d.ID == 0) o actualiza una existente
 // (RF-CONV-06). Una dotación no se borra: se desactiva con Activa = false, y
-// deja de ofrecerse sin afectar a las obras que ya la usan. Devuelve su id y
-// el de su convocatoria.
+// deja de ofrecerse sin afectar a las obras que ya la usan. La de «Otras
+// dotaciones» no se desactiva. Devuelve su id y el de su convocatoria.
 func (r *Repositorio) GuardarDotacion(ctx context.Context, actor Actor, d Dotacion) (id, convocatoriaID int64, err error) {
-	id = d.ID
+	id, d.Otras = d.ID, false
 	err = r.operacion(ctx, "guardar dotación", func(tx *sql.Tx) error {
 		if d.ID != 0 {
 			var err error
 			if d.ConvocatoriaID, err = convocatoriaDe(ctx, tx, "dotacion", d.ID); err != nil {
 				return err
+			}
+			if err = tx.QueryRowContext(ctx, "SELECT otras FROM dotacion WHERE id = ?", d.ID).Scan(&d.Otras); err != nil {
+				return err
+			}
+			if d.Otras {
+				// «Otras dotaciones» se ofrece siempre, y cuántos tocan lo dice
+				// quien postula: de ella sólo se editan los textos.
+				d.Activa, d.VariosInstrumentistas = true, true
 			}
 		}
 		c, err := convocatoriaPorID(ctx, tx, d.ConvocatoriaID)
@@ -1209,14 +1238,15 @@ func (r *Repositorio) GuardarDotacion(ctx context.Context, actor Actor, d Dotaci
 				return err
 			}
 		} else if _, err := tx.ExecContext(ctx, `
-			UPDATE dotacion SET nombre_es = ?, nombre_en = ?, descripcion_es = ?, descripcion_en = ?, orden = ?, activa = ?
+			UPDATE dotacion SET nombre_es = ?, nombre_en = ?, descripcion_es = ?, descripcion_en = ?, orden = ?, activa = ?,
+			       varios_instrumentistas = ?
 			WHERE id = ?`, d.NombreES, d.NombreEN, nuloSiVacio(d.DescripcionES), nuloSiVacio(d.DescripcionEN),
-			d.Orden, d.Activa, d.ID); err != nil {
+			d.Orden, d.Activa, d.VariosInstrumentistas, d.ID); err != nil {
 			return err
 		}
 		return r.auditar(ctx, tx, actor, accion, "dotacion", id, nil, map[string]any{
 			"convocatoria_id": d.ConvocatoriaID, "nombre_es": d.NombreES, "nombre_en": d.NombreEN,
-			"orden": d.Orden, "activa": d.Activa,
+			"orden": d.Orden, "activa": d.Activa, "varios_instrumentistas": d.VariosInstrumentistas,
 		})
 	})
 	return id, d.ConvocatoriaID, err
@@ -1228,6 +1258,7 @@ func datosRequisito(rq RequisitoDocumental) map[string]any {
 		"convocatoria_id": rq.ConvocatoriaID, "dotacion_id": rq.DotacionID, "clave": rq.Clave, "ambito": rq.Ambito,
 		"obligatorio": rq.Obligatorio, "mimes_permitidos": rq.MimesPermitidos,
 		"tamano_max_bytes": rq.TamanoMaxBytes, "max_archivos": rq.MaxArchivos,
+		"solo_varios_instrumentistas": rq.SoloVariosInstrumentistas, "activo": rq.Activo,
 	}
 }
 
@@ -1272,10 +1303,12 @@ func (r *Repositorio) GuardarRequisito(ctx context.Context, actor Actor, rq Requ
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE requisito_documental
 				SET dotacion_id = ?, clave = ?, etiqueta_es = ?, etiqueta_en = ?, ayuda_es = ?, ayuda_en = ?, ambito = ?,
-				    obligatorio = ?, mimes_permitidos = ?, tamano_max_bytes = ?, max_archivos = ?, orden = ?
+				    obligatorio = ?, mimes_permitidos = ?, tamano_max_bytes = ?, max_archivos = ?, orden = ?,
+				    solo_varios_instrumentistas = ?, activo = ?
 				WHERE id = ?`,
 				rq.DotacionID, rq.Clave, rq.EtiquetaES, rq.EtiquetaEN, nuloSiVacio(rq.AyudaES), nuloSiVacio(rq.AyudaEN),
-				string(rq.Ambito), rq.Obligatorio, string(mimes), rq.TamanoMaxBytes, rq.MaxArchivos, rq.Orden, rq.ID); err != nil {
+				string(rq.Ambito), rq.Obligatorio, string(mimes), rq.TamanoMaxBytes, rq.MaxArchivos, rq.Orden,
+				rq.SoloVariosInstrumentistas, rq.Activo, rq.ID); err != nil {
 				return err
 			}
 		}
@@ -2777,6 +2810,20 @@ func completarPostulacion(ctx context.Context, q consultor, p *Postulacion, tipo
 			delete(p.Campos, def.Ruta)
 		}
 	}
+	// Lo mismo con lo que sólo se pide al elegir «Otras dotaciones».
+	if tipo == TipoCompositores {
+		dotaciones, err := leerDotaciones(ctx, q, p.ConvocatoriaID)
+		if err != nil {
+			return err
+		}
+		for _, obra := range p.Obras {
+			for _, def := range formulario.CamposObra {
+				if !CampoDeObraAplica(def, obra.Campos, dotaciones) {
+					delete(obra.Campos, def.Ruta)
+				}
+			}
+		}
+	}
 	// Campos extendidos (§5.14.1): van en los mismos mapas, bajo su ruta
 	// «ext.<tabla>.<columna>». Quién puede verlos lo decide después
 	// ExtendidosVisibles, antes de mostrar la postulación.
@@ -3146,8 +3193,23 @@ func (r *Repositorio) GuardarCamposDeObra(ctx context.Context, usuarioID, obraID
 		formulario := FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria)
 		contexto := ContextoCampos{Ahora: r.ahora(), Dotaciones: cfg.Dotaciones}
 		_, deObra := ExtendidosDePostulacion(cfg.Extendidos, cfg.Convocatoria.Tipo, p.Subcategoria)
+		// Lo que precisa «otras dotaciones» depende de la dotación que quedará
+		// guardada: la de esta misma petición, si viene, o la actual.
+		resultantes := make(map[string]string)
+		if err := leerCampos(ctx, tx, "obra", "id", obraID, formulario.CamposObra, resultantes); err != nil {
+			return err
+		}
+		if valor, viene := cambios["obra.dotacion_id"]; viene && permiso.Campo("obra.dotacion_id", DeObra(obraID)) {
+			resultantes["obra.dotacion_id"] = strings.TrimSpace(valor)
+		}
+		bloqueo := soloDesbloqueados(permiso, DeObra(obraID))
 		if resultado, err = guardarCampos(ctx, tx, conExtendidosDelPostulante(formulario.CampoDeObra, deObra), "id", obraID, cambios, contexto,
-			soloDesbloqueados(permiso, DeObra(obraID))); err != nil {
+			func(def DefinicionCampo) string {
+				if def.Condicion != "" && !CampoDeObraAplica(def, resultantes, cfg.Dotaciones) {
+					return "error.otra_dotacion_no_aplica"
+				}
+				return bloqueo(def)
+			}); err != nil {
 			return err
 		}
 		if slices.Contains(resultado.Guardados, "obra.compositor") {
@@ -3957,13 +4019,24 @@ func (r *Repositorio) EnviarPostulacion(ctx context.Context, actor Actor, usuari
 		}
 		// Lo que ya no forma parte de la postulación y se guardaba por si la
 		// persona cambiaba de opinión se borra ahora: la sede de un concierto
-		// en la Ciudad de México y los compositores sin ninguna obra.
+		// en la Ciudad de México, la descripción de una dotación que ya es del
+		// catálogo y los compositores sin ninguna obra.
 		for _, def := range FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria).Campos {
 			if CampoAplica(def, p.Campos) {
 				continue
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE "+def.tabla+" SET "+def.columna+" = NULL WHERE postulacion_id = ?", p.ID); err != nil {
 				return err
+			}
+		}
+		for _, obra := range p.Obras {
+			for _, def := range FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria).CamposObra {
+				if CampoDeObraAplica(def, obra.Campos, cfg.Dotaciones) {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, "UPDATE obra SET "+def.columna+" = NULL WHERE id = ?", obra.ID); err != nil {
+					return err
+				}
 			}
 		}
 		if err := borrarCompositoresSinObra(ctx, tx, p.ID, true); err != nil {
@@ -7644,8 +7717,10 @@ func (r *Repositorio) importarDotacion(ctx context.Context, tx *sql.Tx, actor Ac
 	if err != nil {
 		return err
 	}
+	varios, _ := siONoDeCelda(fila.Valores["varios_instrumentistas"]) // ya comprobada al analizar
 	nueva := Dotacion{ConvocatoriaID: convocatoriaID, NombreES: fila.Valores["nombre_es"], NombreEN: fila.Valores["nombre_en"],
-		DescripcionES: fila.Valores["descripcion_es"], DescripcionEN: fila.Valores["descripcion_en"], Activa: true}
+		DescripcionES: fila.Valores["descripcion_es"], DescripcionEN: fila.Valores["descripcion_en"], Activa: true,
+		VariosInstrumentistas: varios}
 	if err := validacion(append(ValidarEdicionDeConfiguracion(c.Estado), ValidarDotacion(nueva, c.Tipo)...)); err != nil {
 		return err
 	}
@@ -7663,7 +7738,8 @@ func (r *Repositorio) importarDotacion(ctx context.Context, tx *sql.Tx, actor Ac
 			return err
 		}
 		return r.auditar(ctx, tx, actor, "dotacion.crear", "dotacion", id, nil, map[string]any{
-			"convocatoria_id": convocatoriaID, "nombre_es": nueva.NombreES, "nombre_en": nueva.NombreEN, "orden": nueva.Orden, "activa": true, "origen": "importacion"})
+			"convocatoria_id": convocatoriaID, "nombre_es": nueva.NombreES, "nombre_en": nueva.NombreEN, "orden": nueva.Orden, "activa": true,
+			"varios_instrumentistas": nueva.VariosInstrumentistas, "origen": "importacion"})
 	}
 	// Vincular: la dotación elegida, o la de nombre idéntico.
 	consulta, args := "SELECT id FROM dotacion WHERE convocatoria_id = ? AND nombre_es = ?", []any{convocatoriaID, nueva.NombreES}

@@ -112,6 +112,7 @@ func (a *App) Manejador() http.Handler {
 	mux.HandleFunc("GET /convocatorias/{edicion}/{tipo}/bases.pdf", a.basesPDF)
 	mux.HandleFunc("GET /convocatorias/{edicion}/{tipo}/imagen", a.imagenDeConvocatoria)
 	mux.HandleFunc("GET /aviso-de-privacidad", a.avisoPrivacidad)
+	mux.HandleFunc("GET /terminos-y-condiciones", a.terminosYCondiciones)
 
 	// Cuenta sin sesión: registro, ingreso y enlaces de un solo uso.
 	mux.HandleFunc("GET /cuenta/registro", a.registroFormulario)

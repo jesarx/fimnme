@@ -95,6 +95,7 @@ type vistaDotacionAdmin struct {
 	NombreES, NombreEN, DescripcionES, DescripcionEN string
 	Orden                                            int
 	Activa                                           bool
+	VariosInstrumentistas, Otras                     bool
 }
 
 // vistaRequisitoAdmin es un requisito documental, para su formulario.
@@ -107,6 +108,7 @@ type vistaRequisitoAdmin struct {
 	Obligatorio                                     bool
 	Mimes                                           []vistaOpcion // los admitidos, marcados los que pide
 	TamanoMB, MaxArchivos, Orden                    int
+	SoloVarios, Activo                              bool
 }
 
 // vistaCriterioAdmin es un criterio de evaluación, para su formulario.
@@ -463,12 +465,13 @@ func dotacionDelFormulario(r *http.Request, nueva bool) models.Dotacion {
 		NombreES: textoDeFormulario(r.PostFormValue("nombre_es")), NombreEN: textoDeFormulario(r.PostFormValue("nombre_en")),
 		DescripcionES: textoDeFormulario(r.PostFormValue("descripcion_es")), DescripcionEN: textoDeFormulario(r.PostFormValue("descripcion_en")),
 		Orden: enteroDeFormulario(r.PostFormValue("orden")), Activa: nueva || r.PostFormValue("activa") != "",
+		VariosInstrumentistas: r.PostFormValue("varios_instrumentistas") != "",
 	}
 }
 
 // requisitoDelFormulario lee un requisito documental. El tamaño se escribe
-// en MB.
-func requisitoDelFormulario(r *http.Request) models.RequisitoDocumental {
+// en MB. Uno nuevo nace activo; al editar, la casilla «se pide» decide.
+func requisitoDelFormulario(r *http.Request, nuevo bool) models.RequisitoDocumental {
 	rq := models.RequisitoDocumental{
 		Clave:      strings.TrimSpace(r.PostFormValue("clave")),
 		EtiquetaES: textoDeFormulario(r.PostFormValue("etiqueta_es")), EtiquetaEN: textoDeFormulario(r.PostFormValue("etiqueta_en")),
@@ -476,6 +479,7 @@ func requisitoDelFormulario(r *http.Request) models.RequisitoDocumental {
 		Ambito: models.AmbitoRequisito(r.PostFormValue("ambito")), Obligatorio: r.PostFormValue("obligatorio") != "",
 		MimesPermitidos: r.PostForm["mimes"], TamanoMaxBytes: int64(enteroDeFormulario(r.PostFormValue("tamano_mb"))) << 20,
 		MaxArchivos: enteroDeFormulario(r.PostFormValue("max_archivos")), Orden: enteroDeFormulario(r.PostFormValue("orden")),
+		SoloVariosInstrumentistas: r.PostFormValue("solo_varios_instrumentistas") != "", Activo: nuevo || r.PostFormValue("activo") != "",
 	}
 	rq.DotacionID, _ = strconv.ParseInt(r.PostFormValue("dotacion"), 10, 64)
 	return rq
@@ -495,7 +499,8 @@ func criterioDelFormulario(r *http.Request) models.CriterioEvaluacion {
 // dotacionDeVista convierte una dotación para su formulario.
 func dotacionDeVista(d models.Dotacion) vistaDotacionAdmin {
 	return vistaDotacionAdmin{ID: d.ID, NombreES: d.NombreES, NombreEN: d.NombreEN,
-		DescripcionES: d.DescripcionES, DescripcionEN: d.DescripcionEN, Orden: d.Orden, Activa: d.Activa}
+		DescripcionES: d.DescripcionES, DescripcionEN: d.DescripcionEN, Orden: d.Orden, Activa: d.Activa,
+		VariosInstrumentistas: d.VariosInstrumentistas, Otras: d.Otras}
 }
 
 // criterioDeVista convierte un criterio para su formulario.
@@ -512,7 +517,8 @@ func (a *App) requisitoDeConfiguracion(idioma string, cfg models.ConfiguracionCo
 	general := a.vistas.T(idioma, "admin.regla_general")
 	vr := vistaRequisitoAdmin{ID: rq.ID, Clave: rq.Clave, EtiquetaES: rq.EtiquetaES, EtiquetaEN: rq.EtiquetaEN, AyudaES: rq.AyudaES,
 		AyudaEN: rq.AyudaEN, Ambito: string(rq.Ambito), DotacionNombre: general, Obligatorio: rq.Obligatorio,
-		TamanoMB: int((rq.TamanoMaxBytes + 1<<20 - 1) >> 20), MaxArchivos: rq.MaxArchivos, Orden: rq.Orden}
+		TamanoMB: int((rq.TamanoMaxBytes + 1<<20 - 1) >> 20), MaxArchivos: rq.MaxArchivos, Orden: rq.Orden,
+		SoloVarios: rq.SoloVariosInstrumentistas, Activo: rq.Activo}
 	vr.Dotaciones = append(vr.Dotaciones, vistaOpcion{Valor: "0", Texto: general, Elegida: rq.DotacionID == 0})
 	for _, d := range cfg.Dotaciones {
 		vr.Dotaciones = append(vr.Dotaciones, vistaOpcion{Valor: strconv.FormatInt(d.ID, 10), Texto: d.NombreES, Elegida: d.ID == rq.DotacionID})
@@ -539,7 +545,7 @@ func (a *App) vistaDeConfiguracion(r *http.Request, cfg models.ConfiguracionConv
 		TituloES: c.TituloES, TituloEN: c.TituloEN, BasesES: c.BasesMDES, BasesEN: c.BasesMDEN,
 		MaxObras: c.MaxObras, DuracionMax: c.DuracionMaxProgramaMin, DuracionMin: c.DuracionMinProgramaMin, MaxVideos: c.MaxVideos,
 		Jurados: cfg.Activos(models.PerfilJurado), Revisores: cfg.Activos(models.PerfilRevisorDocumental), CuotaJurados: models.CuotaJurados,
-		NuevaDotacion: vistaDotacionAdmin{Activa: true, Orden: len(cfg.Dotaciones) + 1},
+		NuevaDotacion: vistaDotacionAdmin{Activa: true, VariosInstrumentistas: true, Orden: cfg.DotacionesActivas() + 1},
 		NuevoCriterio: criterioDeVista(models.CriterioEvaluacion{EscalaMin: 1, EscalaMax: 5, Obligatorio: true, Orden: len(cfg.Criterios) + 1}),
 		NuevaCuenta:   map[string]string{"idioma": models.IdiomaES, "perfil": string(models.PerfilJurado)},
 	}
@@ -638,7 +644,7 @@ func (a *App) superponerLoEnviado(r *http.Request, cfg models.ConfiguracionConvo
 		if r.PostFormValue("accion") == "borrar" {
 			return
 		}
-		rq := requisitoDelFormulario(r)
+		rq := requisitoDelFormulario(r, idDeRuta("requisito") == 0)
 		if rq.ID = idDeRuta("requisito"); rq.ID == 0 {
 			v.NuevoRequisito = a.requisitoDeConfiguracion(idioma, cfg, rq)
 		}
@@ -907,7 +913,7 @@ func (a *App) requisitoDesdeAdmin(nuevo bool) http.HandlerFunc {
 			aviso = "borrado"
 		}
 		a.accionDeConvocatoria(w, r, "requisitos", aviso, func(cfg models.ConfiguracionConvocatoria) error {
-			rq := requisitoDelFormulario(r)
+			rq := requisitoDelFormulario(r, nuevo)
 			rq.ConvocatoriaID = cfg.Convocatoria.ID
 			if !nuevo {
 				var ids []int64

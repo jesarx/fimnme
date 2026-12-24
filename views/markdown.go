@@ -34,7 +34,7 @@ import (
 //	párrafos separados por una línea en blanco
 //	- viñetas            1. listas numeradas
 //	**negritas**         *cursivas*
-//	[texto](https://…)   (sólo http, https y mailto)
+//	[texto](https://…)   (http, https, mailto y rutas de este sitio: /…)
 //
 // Todo lo demás —incluido cualquier HTML— se muestra como texto literal. Esa
 // es la garantía de seguridad: el texto se escapa PRIMERO y sólo después se
@@ -123,7 +123,8 @@ func mdEnLinea(texto string) string {
 	for _, m := range mdEnlace.FindAllStringSubmatchIndex(texto, -1) {
 		etiqueta, destinoEscapado := texto[m[2]:m[3]], texto[m[4]:m[5]]
 		destino, err := url.Parse(html.UnescapeString(destinoEscapado))
-		if err != nil || !mdEsquemas[strings.ToLower(destino.Scheme)] {
+		delSitio := err == nil && destino.Scheme == "" && destino.Host == "" && strings.HasPrefix(destino.Path, "/")
+		if err != nil || !(delSitio || mdEsquemas[strings.ToLower(destino.Scheme)]) {
 			continue // esquema no admitido (javascript:, data:…): queda como texto
 		}
 		salida.WriteString(mdEnfasis(texto[resto:m[0]]))

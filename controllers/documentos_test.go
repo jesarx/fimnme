@@ -415,7 +415,7 @@ func TestEnvioYAcuse(t *testing.T) {
 	e := nuevoEntorno(t)
 	admin, interpretes, _, _, _ := e.convocatoriasAbiertas()
 	ana := e.postulanteVerificado("ana@ejemplo.mx")
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 
 	// A una postulación incompleta le responde con lo que falta, sin enviar.
 	p := ana.exige(http.StatusCreated, "POST", fmt.Sprintf("/api/v1/convocatorias/%d/postulaciones", interpretes), obj{"subcategoria": "solista"})
@@ -438,10 +438,10 @@ func TestEnvioYAcuse(t *testing.T) {
 		t.Errorf("enviar una postulación ajena: %d", estado)
 	}
 	// Sin las dos confirmaciones no se envía (RF-POST-10).
-	if campos := luis.rechaza("POST", ruta+"/envio", obj{}); fmt.Sprint(campos) != "[confirmo acepto_bases]" {
+	if campos := luis.rechaza("POST", ruta+"/envio", obj{}); fmt.Sprint(campos) != "[confirmo acepto_bases acepto_terminos]" {
 		t.Errorf("envío sin confirmar: %v", campos)
 	}
-	if campos := luis.rechaza("POST", ruta+"/envio", obj{"confirmo": true}); fmt.Sprint(campos) != "[acepto_bases]" {
+	if campos := luis.rechaza("POST", ruta+"/envio", obj{"confirmo": true}); fmt.Sprint(campos) != "[acepto_bases acepto_terminos]" {
 		t.Errorf("envío sin aceptar las bases: %v", campos)
 	}
 
@@ -592,7 +592,7 @@ func TestEnvioExigeCorreoVerificado(t *testing.T) {
 	_, interpretes, _, _, _ := e.convocatoriasAbiertas()
 	ana := e.postulante("ana@ejemplo.mx")
 	ruta, _ := e.solistaCompleto(ana, interpretes, "ana")
-	estado, r := ana.api("POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	estado, r := ana.api("POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	if estado != http.StatusUnprocessableEntity || codigoDe(r) != "incompleta" || !strings.Contains(fmt.Sprint(r["error"]), "campo:cuenta.email") ||
 		len(r["error"].(obj)["bloqueadores"].([]any)) != 1 {
 		t.Errorf("envío sin correo verificado: %d %v", estado, r)
@@ -630,7 +630,7 @@ func TestDocumentosPorDotacion(t *testing.T) {
 	}
 	esperado := map[string]any{
 		"fotografia#0":                       true,
-		fmt.Sprintf("partitura#%d", primera): true, fmt.Sprintf("particellas#%d", primera): true, fmt.Sprintf("audio#%d", primera): false,
+		fmt.Sprintf("partitura#%d", primera): true, fmt.Sprintf("particellas#%d", primera): true,
 		fmt.Sprintf("partitura#%d", segunda): true, fmt.Sprintf("particellas#%d", segunda): false, fmt.Sprintf("audio#%d", segunda): true,
 	}
 	if fmt.Sprint(obligatorio) != fmt.Sprint(esperado) {
@@ -645,8 +645,6 @@ func TestDocumentosPorDotacion(t *testing.T) {
 	if problema := eva.rechazoDeSubida(ruta, [][2]string{{"clave", "audio"}, {"obra_id", fmt.Sprint(segunda)}}, "pista.mp3", []byte("ID3\x04\x00 audio")); !strings.Contains(problema, "no es de los admitidos") {
 		t.Errorf("MP3 donde sólo se admite WAV: %s", problema)
 	}
-	// Para el cuarteto, en cambio, el audio es opcional y admite MP3.
-	eva.documento(ruta, "audio", primera, "maqueta.mp3", []byte("ID3\x04\x00 audio"))
 	if p = eva.exige(http.StatusOK, "GET", ruta, nil); faltantes(t, p) != fmt.Sprintf("documentos/documento.audio#%d", segunda) {
 		t.Errorf("sólo debe faltar el audio de la electroacústica: %s", faltantes(t, p))
 	}
@@ -654,8 +652,8 @@ func TestDocumentosPorDotacion(t *testing.T) {
 	if p["lista_para_enviar"] != true {
 		t.Fatalf("la postulación debe estar lista: %s", faltantes(t, p))
 	}
-	p = eva.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
-	if p["folio"] != "FIM50-COM-0001" || len(lista(p, "documentos")) != 6 {
+	p = eva.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
+	if p["folio"] != "FIM50-COM-0001" || len(lista(p, "documentos")) != 5 {
 		t.Errorf("envío de Compositores: %v, %d documentos", p["folio"], len(lista(p, "documentos")))
 	}
 	// Un audio se sirve por rangos, para el reproductor.
@@ -787,7 +785,7 @@ func TestRecordatoriosDeBorrador(t *testing.T) {
 	// Luis ya envió: a él no se le recuerda nada.
 	luis := e.postulanteVerificado("luis@ejemplo.mx")
 	ruta, _ := e.solistaCompleto(luis, interpretes, "luis")
-	luis.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	luis.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 
 	vistas := e.vistas()
 	trabajador := &TrabajadorRecordatorios{Datos: e.repo, Vistas: vistas, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), URLBase: urlBasePrueba}
@@ -954,14 +952,14 @@ func TestSubidaDeArchivosGrandes(t *testing.T) {
 	p = ana.exige(http.StatusCreated, "POST", ruta+"/obras", nil)
 	obraID := id(lista(p, "obras")[0]["id"])
 
-	// Una partitura de 25 MB (el máximo es 30 MB) entra entera.
-	partitura := append(pdfDePrueba("partitura"), bytes.Repeat([]byte("0"), 25<<20)...)
+	// Una partitura de 9 MB (el máximo es 10 MB) entra entera.
+	partitura := append(pdfDePrueba("partitura"), bytes.Repeat([]byte("0"), 9<<20)...)
 	p = ana.documento(ruta, "partitura", obraID, "partitura.pdf", partitura)
 	if documentos := lista(p, "documentos"); len(documentos) != 1 || id(documentos[0]["tamano_bytes"]) != int64(len(partitura)) {
-		t.Errorf("partitura de 25 MB: %v", documentos)
+		t.Errorf("partitura de 9 MB: %v", documentos)
 	}
-	// Una de 31 MB, no.
-	demasiado := append(pdfDePrueba("partitura"), bytes.Repeat([]byte("0"), 31<<20)...)
+	// Una de 11 MB, no.
+	demasiado := append(pdfDePrueba("partitura"), bytes.Repeat([]byte("0"), 11<<20)...)
 	if problema := ana.rechazoDeSubida(ruta, [][2]string{{"clave", "partitura"}, {"obra_id", fmt.Sprint(obraID)}}, "p.pdf", demasiado); !strings.Contains(problema, "tamaño máximo") {
 		t.Errorf("partitura de 31 MB: %s", problema)
 	}

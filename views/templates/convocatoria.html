@@ -21,7 +21,34 @@
   <aside class="lateral">
     <section class="panel" aria-labelledby="t-participa">
       <h2 id="t-participa">{{$.T "convocatoria.participa"}}</h2>
-      {{- if .Abierta}}
+      {{- if .MiPostulacion}}
+      {{- /* Ya tiene una aquí: se le lleva a ella, esté como esté la convocatoria. */}}
+      <p>{{$.T .MiTexto}}</p>
+      {{- if and .Abierta .TieneFechas}}
+      <p class="plazo"><span>{{$.T "convocatoria.cierre"}}</span>
+        <time datetime="{{$.ISO .Cierre}}">{{$.FechaHora .Cierre}}</time></p>
+      {{- end}}
+      <p><a class="boton" href="{{.MiPostulacion}}">{{$.T .MiAccion}}</a></p>
+      {{- else if .PuedeIniciar}}
+      <p>{{$.T "convocatoria.iniciar_texto"}}</p>
+      {{- if .TieneFechas}}
+      <p class="plazo"><span>{{$.T "convocatoria.cierre"}}</span>
+        <time datetime="{{$.ISO .Cierre}}">{{$.FechaHora .Cierre}}</time></p>
+      {{- end}}
+      <form method="post" action="/postulaciones">
+        <input type="hidden" name="convocatoria" value="{{.ID}}">
+        {{- if .EsInterpretes}}
+        <fieldset class="opciones">
+          <legend>{{$.T "panel.postulo_como"}}</legend>
+          <label><input type="radio" name="subcategoria" value="solista" required> {{$.T "subcategoria.solista"}}</label>
+          <label><input type="radio" name="subcategoria" value="ensamble"> {{$.T "subcategoria.ensamble"}}</label>
+        </fieldset>
+        {{- end}}
+        <p class="acciones"><button class="boton" type="submit">{{$.T "panel.iniciar"}}</button></p>
+      </form>
+      {{- else if and .Abierta $.Sesion}}
+      <p>{{$.T "panel.no_postula"}}</p>
+      {{- else if .Abierta}}
       <p>{{$.T "convocatoria.participa_texto"}}</p>
       {{- if .TieneFechas}}
       <p class="plazo"><span>{{$.T "convocatoria.cierre"}}</span>
@@ -30,12 +57,16 @@
       <p><a class="boton" href="/cuenta/registro">{{$.T "convocatoria.postular"}}</a></p>
       <p><a href="/cuenta/ingresar">{{$.T "convocatoria.ya_tengo_cuenta"}}</a></p>
       {{- else if .Proxima}}
-      <p>{{$.T "convocatoria.proxima_texto"}}</p>
+      <p>{{if $.Sesion}}{{$.T "convocatoria.proxima_con_sesion"}}{{else}}{{$.T "convocatoria.proxima_texto"}}{{end}}</p>
       {{- if .TieneFechas}}
       <p class="plazo"><span>{{$.T "convocatoria.apertura"}}</span>
         <time datetime="{{$.ISO .Apertura}}">{{$.Fecha .Apertura}}</time></p>
       {{- end}}
+      {{- if not $.Sesion}}
       <p><a class="boton boton--secundario" href="/cuenta/registro">{{$.T "nav.registro"}}</a></p>
+      {{- end}}
+      {{- else if $.Sesion}}
+      <p>{{$.T "convocatoria.cerrada_con_sesion"}}</p>
       {{- else}}
       <p>{{$.T "convocatoria.cerrada_texto"}}</p>
       <p><a class="boton boton--secundario" href="/cuenta/ingresar">{{$.T "nav.ingresar"}}</a></p>

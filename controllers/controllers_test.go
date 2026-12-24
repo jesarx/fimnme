@@ -144,6 +144,8 @@ func TestRutasPublicas(t *testing.T) {
 		{"/cuenta/registro", http.StatusOK, "Crear cuenta"},
 		{"/cuenta/recuperar", http.StatusOK, "Recuperar contraseña"},
 		{"/aviso-de-privacidad", http.StatusOK, "Aviso de privacidad"},
+		{"/terminos-y-condiciones", http.StatusOK, `<a href="/aviso-de-privacidad" rel="noopener noreferrer">aviso de privacidad</a>`},
+		{"/terminos-y-condiciones", http.StatusOK, "Casos no previstos"},
 		{"/no-existe", http.StatusNotFound, "Página no encontrada"},
 		{"/healthz", http.StatusOK, "ok"},
 		{"/readyz", http.StatusOK, "ok"},
@@ -203,11 +205,11 @@ func TestCambioDeTema(t *testing.T) {
 		}
 		return pedir(t, app, r).Body.String()
 	}
-	if p := pagina(""); !strings.Contains(p, `<html lang="es">`) || !strings.Contains(p, `name="tema" value="claro"`) || !strings.Contains(p, "Tema: automático") {
-		t.Error("sin elección, la página sigue al sistema y el botón lleva a «claro»")
+	if p := pagina(""); !strings.Contains(p, `<html lang="es">`) || !strings.Contains(p, `name="tema" value="claro"`) || !strings.Contains(p, `name="tema" value="oscuro"`) || strings.Contains(p, `value="automatico"`) {
+		t.Error("sin elección, la página sigue al sistema y lleva los dos botones del interruptor")
 	}
 	if p := pagina("oscuro"); !strings.Contains(p, `<html lang="es" data-tema="oscuro">`) || !strings.Contains(p, `value="automatico"`) {
-		t.Error("con «oscuro», la página debe pintarse oscura y el botón llevar a «automático»")
+		t.Error("con «oscuro», la página debe pintarse oscura y poderse volver a «automático»")
 	}
 	if p := pagina("rosa"); strings.Contains(p, "data-tema") {
 		t.Error("un tema desconocido en la cookie no debe pintarse")

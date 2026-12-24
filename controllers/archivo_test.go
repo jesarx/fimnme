@@ -62,7 +62,7 @@ func nuevoArchivoDePrueba(t *testing.T) *archivoDePrueba {
 	e := nuevoEntorno(t)
 	admin, interpretes, compositores, cuarteto, _ := e.convocatoriasAbiertas()
 	x := &archivoDePrueba{e: e, admin: admin, interpretes: interpretes, compositores: compositores, cuarteto: cuarteto}
-	si := obj{"confirmo": true, "acepto_bases": true}
+	si := obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}
 
 	x.luis, x.ana, x.eva = e.postulanteVerificado("luis@ejemplo.mx"), e.postulanteVerificado("ana@ejemplo.mx"), e.postulanteVerificado("eva@ejemplo.mx")
 	x.rutaLuis, _ = e.solistaCompleto(x.luis, interpretes, "luis")

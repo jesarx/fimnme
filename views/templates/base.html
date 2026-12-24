@@ -69,26 +69,30 @@
       <a href="/cuenta/ingresar"{{if eq .Ruta "/cuenta/ingresar"}} aria-current="page"{{end}}>{{.T "nav.ingresar"}}</a>
       <a class="menu__destacado" href="/cuenta/registro"{{if eq .Ruta "/cuenta/registro"}} aria-current="page"{{end}}>{{.T "nav.registro"}}</a>
       {{- end}}
-      {{- /* Tema: automático (el del sistema operativo), claro u oscuro. Cada
-           clic pasa al siguiente; el texto dice el que está en vigor. */}}
-      <form class="menu__tema" method="post" action="/tema">
-        <input type="hidden" name="volver" value="{{.Ruta}}">
-        <button type="submit" name="tema" value="{{.SiguienteTema}}" title="{{.T "tema.cambiar"}}">
-          {{- if eq .TemaActual "claro"}}
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          {{- else if eq .TemaActual "oscuro"}}
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
-          {{- else}}
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg>
-          {{- end}}
-          <span>{{.T (print "tema." .TemaActual)}}</span>
-        </button>
-      </form>
-      {{- /* El cambio de idioma es un POST: una petición GET nunca altera estado. */}}
-      <form class="menu__idioma" method="post" action="/idioma">
-        <input type="hidden" name="volver" value="{{.Ruta}}">
-        <button type="submit" name="idioma" value="{{.OtroIdioma}}" lang="{{.OtroIdioma}}">{{.T "sitio.cambiar_idioma"}}</button>
-      </form>
+      <div class="menu__ajustes">
+        {{- /* Interruptor del tema. Van los dos botones y la hoja de estilo
+             muestra el que toca: si nadie ha elegido, el servidor no sabe en
+             qué tema está el sistema operativo del visitante, y el CSS sí. */}}
+        <form method="post" action="/tema">
+          <input type="hidden" name="volver" value="{{.Ruta}}">
+          <button class="interruptor interruptor--claro" type="submit" name="tema" value="oscuro" title="{{.T "tema.oscuro"}}">
+            <span class="oculto">{{.T "tema.oscuro"}}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <button class="interruptor interruptor--oscuro" type="submit" name="tema" value="claro" title="{{.T "tema.claro"}}">
+            <span class="oculto">{{.T "tema.claro"}}</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+          </button>
+        </form>
+        {{- /* El cambio de idioma es un POST: una petición GET nunca altera
+             estado. Muestra la bandera y las siglas del idioma al que lleva. */}}
+        <form method="post" action="/idioma">
+          <input type="hidden" name="volver" value="{{.Ruta}}">
+          <button class="menu__idioma" type="submit" name="idioma" value="{{.OtroIdioma}}" lang="{{.OtroIdioma}}" title="{{.T "sitio.cambiar_idioma"}}">
+            {{template "bandera" .OtroIdioma}}
+            <span aria-hidden="true">{{.OtroIdioma}}</span><span class="oculto">{{.T "sitio.cambiar_idioma"}}</span></button>
+        </form>
+      </div>
     </nav>
   </div>
 </header>
@@ -119,7 +123,15 @@
       <ul class="pie__enlaces" aria-label="{{.T "pie.enlaces"}}">
         <li><a href="/">{{.T "nav.convocatorias"}}</a></li>
         <li><a href="/aviso-de-privacidad">{{.T "pie.aviso"}}</a></li>
+        <li><a href="/terminos-y-condiciones">{{.T "pie.terminos"}}</a></li>
         <li><a href="https://forodemusicanueva.inba.gob.mx/" rel="noopener">{{.T "pie.sitio_foro"}}</a></li>
+        {{- if .Tema}}
+        {{- /* Quien eligió un tema con el interruptor puede volver al de su sistema. */}}
+        <li><form method="post" action="/tema">
+          <input type="hidden" name="volver" value="{{.Ruta}}">
+          <button class="pie__boton" type="submit" name="tema" value="automatico">{{.T "tema.automatico"}}</button>
+        </form></li>
+        {{- end}}
       </ul>
     </div>
     <div class="pie__logos">

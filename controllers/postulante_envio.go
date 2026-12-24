@@ -65,6 +65,8 @@ type vistaRequisito struct {
 	Formatos    string // «PDF», «JPG o PNG»
 	Accept      string // atributo accept del control de archivo
 	TamanoMax   string
+	MaximoBytes int64 // el mismo límite, para fimnme.js
+	AdmitePDF   bool  // se ofrece con qué reducirlo si pesa de más
 	MaxArchivos int
 	Documentos  []vistaDocumento
 	Editable    bool
@@ -145,6 +147,9 @@ type vistaEnvio struct {
 	TextoDeEstado string // clave de traducción
 	ErrorConfirmo string
 	ErrorBases    string
+	ErrorTerminos string
+	// Bases es la dirección pública de las bases que se declara aceptar.
+	Bases string
 
 	// Solicitud de desbloqueo durante una subsanación (RF-POST-14).
 	Elementos       []vistaOpcion
@@ -180,6 +185,7 @@ func (a *App) requisitoDeVista(idioma string, ab *postulacionAbierta, rq models.
 		Ancla: anclaDeDocumento(rq.Clave, parte), Clave: rq.Clave, Parte: parte,
 		Etiqueta: rq.EtiquetaES, Ayuda: rq.AyudaES, Obligatorio: rq.Obligatorio,
 		TamanoMax: tamanoLegible(rq.TamanoMaxBytes), MaxArchivos: max(rq.MaxArchivos, 1),
+		MaximoBytes: rq.TamanoMaxBytes, AdmitePDF: slices.Contains(rq.MimesPermitidos, "application/pdf"),
 		Editable: ab.permiso.Documento(rq.Clave, parte),
 	}
 	if idioma == models.IdiomaEN {
@@ -238,25 +244,16 @@ func (a *App) titularDeDocumentos(idioma string, ab *postulacionAbierta) string 
 // cada compositor de las obras, los suyos, una sola vez; y, por cada obra, los
 // que pide su dotación (RF-DOC-04).
 func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGrupoDocumentos {
-	porAmbito := func(dotacionID int64, ambito models.AmbitoRequisito) []models.RequisitoDocumental {
-		var lista []models.RequisitoDocumental
-		for _, rq := range models.RequisitosAplicables(ab.cfg.Requisitos, dotacionID) {
-			if rq.Ambito == ambito {
-				lista = append(lista, rq)
-			}
-		}
-		return lista
-	}
 	grupo := vistaGrupoDocumentos{ID: "docs-postulacion", Titulo: a.titularDeDocumentos(idioma, ab)}
-	for _, rq := range porAmbito(0, models.AmbitoPostulacion) {
+	for _, rq := range models.RequisitosDeParte(ab.p, ab.cfg, models.Parte{}) {
 		grupo.Requisitos = append(grupo.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.Parte{}))
 	}
 	grupos := []vistaGrupoDocumentos{grupo}
-	if deCompositor := porAmbito(0, models.AmbitoCompositor); len(deCompositor) > 0 {
+	if slices.ContainsFunc(ab.cfg.Requisitos, func(rq models.RequisitoDocumental) bool { return rq.Ambito == models.AmbitoCompositor }) {
 		for _, compositor := range ab.p.Compositores {
 			g := vistaGrupoDocumentos{ID: fmt.Sprintf("docs-compositor-%d", compositor.ID),
 				Titulo: a.vistas.T(idioma, "postulacion.compositor") + " · " + compositor.Nombre}
-			for _, rq := range deCompositor {
+			for _, rq := range models.RequisitosDeParte(ab.p, ab.cfg, models.DeCompositor(compositor.ID)) {
 				g.Requisitos = append(g.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.DeCompositor(compositor.ID)))
 			}
 			grupos = append(grupos, g)
@@ -273,13 +270,12 @@ func (a *App) documentosDeVista(idioma string, ab *postulacionAbierta) []vistaGr
 			titulo += " · " + nombre
 		}
 		g := vistaGrupoDocumentos{ID: fmt.Sprintf("docs-obra-%d", obra.ID), Titulo: titulo}
-		dotacionID, _ := strconv.ParseInt(obra.Campos["obra.dotacion_id"], 10, 64)
-		if ab.cfg.Convocatoria.Tipo == models.TipoCompositores && dotacionID == 0 {
+		if _, elegida := models.DotacionDeObra(obra.Campos, ab.cfg.Dotaciones); ab.cfg.Convocatoria.Tipo == models.TipoCompositores && !elegida {
 			// Lo que se pide depende de la dotación: sin ella se muestran las
 			// reglas generales, y se avisa.
 			g.Nota = a.vistas.T(idioma, "documentos.sin_dotacion")
 		}
-		for _, rq := range porAmbito(dotacionID, models.AmbitoObra) {
+		for _, rq := range models.RequisitosDeParte(ab.p, ab.cfg, models.DeObra(obra.ID)) {
 			g.Requisitos = append(g.Requisitos, a.requisitoDeVista(idioma, ab, rq, models.DeObra(obra.ID)))
 		}
 		grupos = append(grupos, g)
@@ -497,6 +493,9 @@ func (a *App) opcionesDeElementos(idioma string, ab *postulacionAbierta, incluir
 	agregar(models.ProblemaCampo, models.CampoObras, models.Parte{}, "")
 	for _, obra := range ab.p.Obras {
 		for _, def := range ab.formulario.CamposObra {
+			if !models.CampoDeObraAplica(def, obra.Campos, ab.cfg.Dotaciones) {
+				continue
+			}
 			agregar(models.ProblemaCampo, def.Ruta, models.DeObra(obra.ID), "")
 		}
 	}
@@ -575,6 +574,7 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 		PuedeEnviar: ab.motivo == "", Reenvio: ab.p.Estado == models.PostulacionEnSubsanacion,
 		Lista: len(ab.bloqueadores) == 0, EnviadaAt: ab.p.EnviadaAt,
 		TextoDeEstado: textosDeEstado[models.EstadoParaTitular(ab.p.Estado)],
+		Bases:         rutaConvocatoria(ab.cfg.Convocatoria),
 	}
 	if ab.p.Estado == models.PostulacionEnSubsanacion && ab.subsanacion == nil {
 		e.TextoDeEstado = "envio.estado.subsanacion_vencida"
@@ -640,8 +640,8 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 
 // POST /postulaciones/{id}/envio   — envía la postulación (irreversible)
 //
-// Campos: confirmo y acepto_bases, las dos declaraciones de RF-POST-10. Es el
-// mismo envío de la API: congela la postulación, asigna el folio y emite el
+// Campos: confirmo, acepto_bases y acepto_terminos, las tres declaraciones de
+// RF-POST-10. Es el mismo envío de la API: congela la postulación, asigna el folio y emite el
 // acuse.
 func (a *App) enviarDelPaso(w http.ResponseWriter, r *http.Request) {
 	ab, ok := a.abrirPostulacion(w, r)
@@ -651,6 +651,7 @@ func (a *App) enviarDelPaso(w http.ResponseWriter, r *http.Request) {
 	reenvio := ab.p.Estado == models.PostulacionEnSubsanacion
 	err := a.enviarPostulacion(r, ab.p.ID, models.ConfirmacionEnvio{
 		Confirmo: r.PostFormValue("confirmo") != "", AceptoBases: r.PostFormValue("acepto_bases") != "",
+		AceptoTerminos: r.PostFormValue("acepto_terminos") != "",
 	})
 	var incompleta *models.ErrorDeEnvio
 	var regla *models.ErrorValidacion
@@ -678,6 +679,8 @@ func (a *App) enviarDelPaso(w http.ResponseWriter, r *http.Request) {
 				v.Envio.ErrorConfirmo = a.vistas.T(idiomaDe(r), e.Clave)
 			case "acepto_bases":
 				v.Envio.ErrorBases = a.vistas.T(idiomaDe(r), e.Clave)
+			case "acepto_terminos":
+				v.Envio.ErrorTerminos = a.vistas.T(idiomaDe(r), e.Clave)
 			default:
 				aviso = &views.Aviso{Tipo: "error", Clave: e.Clave}
 			}

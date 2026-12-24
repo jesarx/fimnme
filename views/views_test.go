@@ -211,11 +211,11 @@ func TestMarkdownSubconjunto(t *testing.T) {
 // Las bases las escribe un administrador, pero aun así el intérprete no debe
 // dejar pasar HTML ni enlaces con esquemas peligrosos.
 func TestMarkdownNoDejaPasarHTMLNiEsquemasPeligrosos(t *testing.T) {
-	html := string(Markdown(`<script>alert(1)</script> [x](javascript:alert(1)) [y](https://a.mx/"onmouseover="z) <img src=x onerror=y>`))
+	html := string(Markdown(`<script>alert(1)</script> [x](javascript:alert(1)) [y](https://a.mx/"onmouseover="z) [z](//ajeno.example/x) <img src=x onerror=y>`))
 	// No debe sobrevivir ninguna etiqueta salvo las que el intérprete genera,
 	// ni un enlace con esquema javascript:, ni una comilla capaz de cerrar el
 	// atributo href e inyectar otro.
-	for _, prohibido := range []string{"<script", "<img", `href="javascript:`, `"onmouseover=`} {
+	for _, prohibido := range []string{"<script", "<img", `href="javascript:`, `href="//ajeno`, `"onmouseover=`} {
 		if strings.Contains(html, prohibido) {
 			t.Errorf("el resultado contiene %q:\n%s", prohibido, html)
 		}

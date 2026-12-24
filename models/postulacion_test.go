@@ -35,8 +35,8 @@ var ahoraDePrueba = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 
 // configuracionDeEnvio devuelve la configuración de una convocatoria con los
 // requisitos iniciales de su tipo y, en Compositores, dos dotaciones: la 1 es
-// un cuarteto (reglas generales) y la 2 una obra electroacústica, que no pide
-// particellas y sí exige el audio.
+// un cuarteto (reglas generales) y la 2 una obra electroacústica, que por regla
+// propia no exige particellas y sí el audio.
 func configuracionDeEnvio(tipo TipoConvocatoria) ConfiguracionConvocatoria {
 	c := convocatoriaDePrueba(1, tipo, EstadoPostulacion)
 	c.MaxVideos = 3
@@ -46,14 +46,13 @@ func configuracionDeEnvio(tipo TipoConvocatoria) ConfiguracionConvocatoria {
 		cfg.Requisitos = append(cfg.Requisitos, rq)
 	}
 	if tipo == TipoCompositores {
-		cfg.Dotaciones = []Dotacion{{ID: 1, NombreES: "Cuarteto", Activa: true}, {ID: 2, NombreES: "Electroacústica", Activa: true}}
+		cfg.Dotaciones = []Dotacion{{ID: 1, NombreES: "Cuarteto", Activa: true, VariosInstrumentistas: true},
+			{ID: 2, NombreES: "Electroacústica", Activa: true}, {ID: 3, NombreES: "Piano", Activa: true}, {ID: 4, NombreES: "Otras dotaciones", Activa: true, VariosInstrumentistas: true, Otras: true}}
 		for _, rq := range RequisitosIniciales(tipo) {
-			switch rq.Clave {
-			case "particellas":
-				rq.ID, rq.DotacionID, rq.Obligatorio = 101, 2, false
+			if rq.Clave == "particellas" {
+				rq.ID, rq.DotacionID, rq.Obligatorio, rq.SoloVariosInstrumentistas = 101, 2, false, false
 				cfg.Requisitos = append(cfg.Requisitos, rq)
-			case "audio":
-				rq.ID, rq.DotacionID, rq.Obligatorio = 102, 2, true
+				rq.ID, rq.Clave, rq.Obligatorio = 102, "audio", true
 				cfg.Requisitos = append(cfg.Requisitos, rq)
 			}
 		}
@@ -293,6 +292,39 @@ func TestReglasDelEnvio(t *testing.T) {
 				p.Obras[1].Campos["obra.dotacion_id"] = "1"
 			},
 			"documentos/documento.particellas#11:documento_faltante"},
+		// Las particellas, sólo si toca más de una persona.
+		{"una obra de solista no pide particellas", TipoCompositores, "",
+			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
+				p.Obras[1].Campos["obra.dotacion_id"] = "3"
+			}, ""},
+		{"«otras dotaciones» pide decir cuál y para cuántos, y supone varios", TipoCompositores, "",
+			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
+				p.Obras[1].Campos["obra.dotacion_id"] = "4"
+			},
+			"documentos/documento.particellas#11:documento_faltante obras/obra.dotacion_otra#11:campo_requerido obras/obra.dotacion_otra_instrumentistas#11:campo_requerido"},
+		{"«otras dotaciones» de un instrumentista", TipoCompositores, "",
+			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
+				p.Obras[1].Campos["obra.dotacion_id"] = "4"
+				p.Obras[1].Campos["obra.dotacion_otra"] = "Theremín"
+				p.Obras[1].Campos["obra.dotacion_otra_instrumentistas"] = OpcionUnInstrumentista
+			}, ""},
+		{"un requisito retirado ya no se pide", TipoCompositores, "",
+			func(p *Postulacion, cfg *ConfiguracionConvocatoria, _ *Usuario) {
+				for i := range cfg.Requisitos {
+					cfg.Requisitos[i].Activo = cfg.Requisitos[i].Clave == "partitura"
+				}
+				p.Documentos = slices.DeleteFunc(p.Documentos, func(d Documento) bool { return d.Clave != "partitura" })
+			}, ""},
+		{"lo que puede no existir es opcional", TipoCompositores, "",
+			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
+				delete(p.Obras[0].Campos, "obra.liga_media")
+				delete(p.Obras[0].Campos, "obra.requerimientos_tecnicos")
+			}, ""},
+		{"el correo del ensamble es opcional", TipoInterpretes, SubcategoriaEnsamble,
+			func(p *Postulacion, _ *ConfiguracionConvocatoria, _ *Usuario) {
+				delete(p.Campos, "datos.email_contacto")
+			}, ""},
+
 		{"un documento opcional puede faltar", TipoCompositores, "",
 			func(p *Postulacion, cfg *ConfiguracionConvocatoria, _ *Usuario) {
 				for i := range cfg.Requisitos {
@@ -351,8 +383,8 @@ func TestValidarValorDeCampo(t *testing.T) {
 		{persona, "datos.fecha_nacimiento", "17/05/1990", mexico, "error.fecha_invalida"},
 		{persona, "datos.fecha_nacimiento", "2027-01-01", mexico, "error.fecha_invalida"}, // futura
 		{persona, "datos.fecha_nacimiento", "1850-01-01", mexico, "error.fecha_invalida"},
-		{persona, "datos.email_contacto", "ana@ejemplo.mx", mexico, ""},
-		{persona, "datos.email_contacto", "ana@", mexico, "error.email_invalido"},
+		{ensamble, "datos.email_contacto", "ana@ejemplo.mx", mexico, ""},
+		{ensamble, "datos.email_contacto", "ana@", mexico, "error.email_invalido"},
 		{persona, "datos.nacionalidad", "MX", mexico, ""},
 		{persona, "datos.nacionalidad", "México", mexico, "error.opcion_invalida"},
 		{persona, "datos.nacionalidad", "mx", mexico, "error.opcion_invalida"},

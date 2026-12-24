@@ -1,5 +1,53 @@
 # Notas de versión
 
+## 1.0.0-beta.3 · 24 de diciembre de 2026
+
+Segunda lista de cambios de las pruebas. Decisiones en el
+[ADR 0034](adr/0034-dotaciones-ligas-limites-y-terminos.md).
+
+### En todo el sitio
+
+- **Ver la contraseña** mientras se escribe, con el botón del ojo.
+- **Tema e idioma ocupan menos**: un interruptor de sol y luna, y la bandera del otro
+  idioma. Quien elige un tema puede volver al de su sistema desde el pie de página.
+- **Calendario** en todos los campos de fecha. También se puede escribir, en dd/mm/aaaa.
+- **Términos y condiciones de participación**, en `/terminos-y-condiciones`. Son una
+  **propuesta pendiente de revisión jurídica**, y la página lo dice.
+
+### Para quien postula
+
+| Página | Cambio |
+|---|---|
+| **Convocatoria** | Con la sesión iniciada ya no ofrece crear una cuenta: se inicia la postulación ahí mismo, se continúa o se consulta la que ya existe. |
+| **Datos** | Solistas y compositores usan sólo el correo de su cuenta. El ensamble puede dar uno propio, opcional. |
+| **Datos** | Las ligas a videos explican qué deben mostrar. |
+| **Obras** | La liga a la grabación es opcional. En Compositores, también los requerimientos técnicos. |
+| **Obras (Compositores)** | Siempre se puede elegir **«Otras dotaciones»**: se escribe cuál es y si la toca una persona o varias. |
+| **Documentos** | Partitura hasta 10 MB, autorización hasta 2 MB y particellas hasta 20 MB en un solo PDF. Si uno no cabe se avisa al elegirlo, y se recomienda cómo reducirlo. |
+| **Documentos (Compositores)** | Las particellas se piden sólo si la obra es para más de un instrumentista. Ya no se sube audio: se da su liga en la obra. |
+| **Envío** | Enlace a las bases, y aceptación de los términos y condiciones. El acuse anota la versión aceptada. |
+
+### Para quien administra
+
+- Cada dotación dice si es **para más de un instrumentista**.
+- Un requisito puede **dejar de pedirse** sin borrar lo ya entregado.
+- La hoja para importar dotaciones admite la columna `varios_instrumentistas`.
+
+### Al actualizar
+
+`make deploy` aplica sola la **migración 0012**. En las convocatorias que aún reciben
+postulaciones cambia los límites, retira el audio y añade «Otras dotaciones». Los
+borradores y los archivos ya subidos se conservan.
+
+**Hay que hacer algo a mano:** las dotaciones que ya existían quedan como de varios
+instrumentistas. En la administración, desmarca la casilla en las de solista («Piano»,
+por ejemplo); si no, se les pedirán particellas.
+
+Quien use la API: el envío exige `acepto_terminos`; `datos.email_contacto` sólo existe en
+los ensambles.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.3`.
+
 ## 1.0.0-beta.2 · 24 de diciembre de 2026
 
 Primera lista de cambios de las pruebas. Decisiones en el

@@ -49,7 +49,11 @@
 <div class="admin__fila">
   <div class="campo campo--corto"><label for="{{$id}}-orden">{{.P.T "admin.orden"}}</label>
     <input id="{{$id}}-orden" name="orden" type="number" min="0" inputmode="numeric" value="{{$d.Orden}}"></div>
-  {{- if $d.ID}}
+  {{- if not $d.Otras}}
+  <div class="campo campo--casilla"><input id="{{$id}}-varios" name="varios_instrumentistas" type="checkbox" value="1"{{if $d.VariosInstrumentistas}} checked{{end}}>
+    <label for="{{$id}}-varios">{{.P.T "admin.varios_instrumentistas"}}</label></div>
+  {{- end}}
+  {{- if and $d.ID (not $d.Otras)}}
   <div class="campo campo--casilla"><input id="{{$id}}-activa" name="activa" type="checkbox" value="1"{{if $d.Activa}} checked{{end}}>
     <label for="{{$id}}-activa">{{.P.T "admin.dotacion_activa"}}</label></div>
   {{- end}}
@@ -105,6 +109,16 @@
     <input id="{{$id}}-orden" name="orden" type="number" min="0" inputmode="numeric" value="{{$r.Orden}}"></div>
   <div class="campo campo--casilla"><input id="{{$id}}-obligatorio" name="obligatorio" type="checkbox" value="1"{{if $r.Obligatorio}} checked{{end}}>
     <label for="{{$id}}-obligatorio">{{$p.T "admin.obligatorio"}}</label></div>
+</div>
+<div class="admin__fila">
+  {{- if .Compositores}}
+  <div class="campo campo--casilla"><input id="{{$id}}-solo_varios" name="solo_varios_instrumentistas" type="checkbox" value="1"{{if $r.SoloVarios}} checked{{end}}>
+    <label for="{{$id}}-solo_varios">{{$p.T "admin.solo_varios"}}</label></div>
+  {{- end}}
+  {{- if $r.ID}}
+  <div class="campo campo--casilla"><input id="{{$id}}-activo" name="activo" type="checkbox" value="1"{{if $r.Activo}} checked{{end}}>
+    <label for="{{$id}}-activo">{{$p.T "admin.requisito_activo"}}</label></div>
+  {{- end}}
 </div>
 {{end}}
 
@@ -290,9 +304,9 @@
             <legend>{{$.T .Nombre}}</legend>
             <div class="admin__fila">
               <div class="campo"><label for="k-inicia_{{.Clave}}">{{$.T "admin.inicia"}}</label>
-                <input id="k-inicia_{{.Clave}}" name="inicia_{{.Clave}}" type="text" maxlength="16" placeholder="{{$.T "form.marcador_fecha_hora"}}" aria-describedby="k-formato" value="{{.Inicia}}"></div>
+                <div class="con-boton"><input id="k-inicia_{{.Clave}}" name="inicia_{{.Clave}}" type="text" maxlength="16" placeholder="{{$.T "form.marcador_fecha_hora"}}" aria-describedby="k-formato" value="{{.Inicia}}">{{template "calendario" (dict "P" $ "Hora" "00:00")}}</div></div>
               <div class="campo"><label for="k-termina_{{.Clave}}">{{$.T "admin.termina"}}</label>
-                <input id="k-termina_{{.Clave}}" name="termina_{{.Clave}}" type="text" maxlength="16" placeholder="{{$.T "form.marcador_fecha_hora"}}" aria-describedby="k-formato" value="{{.Termina}}"></div>
+                <div class="con-boton"><input id="k-termina_{{.Clave}}" name="termina_{{.Clave}}" type="text" maxlength="16" placeholder="{{$.T "form.marcador_fecha_hora"}}" aria-describedby="k-formato" value="{{.Termina}}">{{template "calendario" (dict "P" $ "Hora" "23:59")}}</div></div>
             </div>
           </fieldset>
           {{- end}}
@@ -309,7 +323,7 @@
       {{template "error_admin" (dict "P" . "En" "dotaciones")}}
       {{- range $v.Dotaciones}}
       <details class="admin__elemento" id="dotacion-{{.ID}}">
-        <summary><span class="admin__elemento-nombre">{{.NombreES}}</span>{{if not .Activa}} <span class="estado estado--cerrada">{{$.T "admin.retirada"}}</span>{{end}}</summary>
+        <summary><span class="admin__elemento-nombre">{{.NombreES}}</span>{{if .Otras}} <span class="admin__elemento-detalle">{{$.T "admin.dotacion_otras"}}</span>{{else if not .VariosInstrumentistas}} <span class="admin__elemento-detalle">{{$.T "admin.dotacion_solista"}}</span>{{end}}{{if not .Activa}} <span class="estado estado--cerrada">{{$.T "admin.retirada"}}</span>{{end}}</summary>
         <form method="post" action="{{$v.Base}}/dotaciones/{{.ID}}" class="admin__form">
           <fieldset class="admin__campos"{{if not $.Administra}} disabled{{end}}>
             <legend class="oculto">{{.NombreES}}</legend>
@@ -341,7 +355,7 @@
       {{- range $v.Requisitos}}
       <details class="admin__elemento" id="requisito-{{.ID}}">
         <summary><span class="admin__elemento-nombre">{{.EtiquetaES}}</span>
-          <span class="admin__elemento-detalle">{{$.T (printf "admin.ambito_%s" .Ambito)}}{{if $v.EsCompositores}} · {{.DotacionNombre}}{{end}} · {{if .Obligatorio}}{{$.T "admin.obligatorio"}}{{else}}{{$.T "form.opcional"}}{{end}}</span></summary>
+          <span class="admin__elemento-detalle">{{$.T (printf "admin.ambito_%s" .Ambito)}}{{if $v.EsCompositores}} · {{.DotacionNombre}}{{end}} · {{if .Obligatorio}}{{$.T "admin.obligatorio"}}{{else}}{{$.T "form.opcional"}}{{end}}{{if .SoloVarios}} · {{$.T "admin.solo_varios_corto"}}{{end}}</span>{{if not .Activo}} <span class="estado estado--cerrada">{{$.T "admin.requisito_retirado"}}</span>{{end}}</summary>
         <form method="post" action="{{$v.Base}}/requisitos/{{.ID}}" class="admin__form">
           <fieldset class="admin__campos"{{if not $.Administra}} disabled{{end}}>
             <legend class="oculto">{{.EtiquetaES}}</legend>

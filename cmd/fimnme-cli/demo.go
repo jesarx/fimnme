@@ -126,6 +126,7 @@ func sembrarDemo(ctx context.Context, repositorio *models.Repositorio) error {
 			{NombreES: "Clavecín", NombreEN: "Harpsichord"},
 		} {
 			d.ConvocatoriaID, d.Orden, d.Activa = id, orden+1, true
+			d.VariosInstrumentistas = d.NombreES != "Piano" && d.NombreES != "Clavecín"
 			dotacionID, _, err := repositorio.GuardarDotacion(ctx, actor, d)
 			if err != nil {
 				return err
@@ -135,7 +136,7 @@ func sembrarDemo(ctx context.Context, repositorio *models.Repositorio) error {
 			}
 			for _, rq := range models.RequisitosIniciales(c.Tipo) {
 				if rq.Clave == "particellas" {
-					rq.ConvocatoriaID, rq.DotacionID, rq.Obligatorio = id, dotacionID, false
+					rq.ConvocatoriaID, rq.DotacionID, rq.Obligatorio, rq.SoloVariosInstrumentistas = id, dotacionID, false, false
 					if _, _, err := repositorio.GuardarRequisito(ctx, actor, rq); err != nil {
 						return err
 					}
@@ -215,12 +216,12 @@ A compositoras y compositores, nacionales y extranjeros, que presenten **obras d
 # Qué se presenta
 
 1. Datos generales y semblanza artística.
-2. Hasta **dos obras** por postulación. Cada obra se adscribe a una de las dotaciones instrumentales del catálogo de esta edición.
+2. Hasta **dos obras** por postulación. Cada obra se adscribe a una de las dotaciones instrumentales que ofrece esta edición o, si es para otra, a «Otras dotaciones».
 
 # Documentos
 
 - Fotografía (JPEG o PNG, hasta 5 MB).
-- Por cada obra: partitura, particellas y archivos de audio. Cuáles son obligatorios depende de la dotación elegida: una obra electroacústica, por ejemplo, no lleva particellas.
+- Por cada obra: partitura y, si es para más de un instrumentista, particellas en un solo PDF. Si hay una grabación, basta con su liga.
 
 # Cómo se evalúa
 
@@ -236,12 +237,12 @@ Composers, from Mexico and abroad, submitting **works of their own authorship**.
 # What to submit
 
 1. General information and artistic biography.
-2. Up to **two works** per application. Each work is assigned to one of the instrumentations in this edition's catalogue.
+2. Up to **two works** per application. Each work is assigned to one of the instrumentations offered this year or, if it is for another, to “Other instrumentations”.
 
 # Documents
 
 - Photograph (JPEG or PNG, up to 5 MB).
-- For each work: score, parts and audio files. Which of them are mandatory depends on the chosen instrumentation: an electroacoustic work, for instance, has no parts.
+- For each work: the score and, if it is for more than one player, the parts in a single PDF. If there is a recording, its link is enough.
 
 # How applications are assessed
 

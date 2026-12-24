@@ -99,3 +99,10 @@ var OpcionesGenero = []string{"mujer", "hombre", "no_binario", "otro", "prefiero
 
 // OpcionesEstreno son los valores del campo «¿es estreno?» de una obra.
 var OpcionesEstreno = []string{"estreno_mundial", "estreno_mexico", "no_es_estreno"}
+
+// OpcionUnInstrumentista: la obra la toca una sola persona.
+const OpcionUnInstrumentista = "un_instrumentista"
+
+// OpcionesInstrumentistas dicen, en una obra de «otras dotaciones», si la toca
+// una persona o varias: de eso depende que se pidan particellas.
+var OpcionesInstrumentistas = []string{OpcionUnInstrumentista, "varios_instrumentistas"}

@@ -115,7 +115,7 @@ func TestSubsanacionDeUnCompositor(t *testing.T) {
 	admin, interpretes, _, _, _ := e.convocatoriasAbiertas()
 	ana := e.postulanteVerificado("ana@ejemplo.mx")
 	ruta, obraID := e.solistaCompleto(ana, interpretes, "ana")
-	p := ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	p := ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	compositorID := id(lista(p, "compositores")[0]["id"])
 	base := fmt.Sprintf("/postulaciones/%d", id(p["id"]))
 	rita := e.revisor(admin, interpretes, "rita@ejemplo.mx")
@@ -132,7 +132,7 @@ func TestSubsanacionDeUnCompositor(t *testing.T) {
 		t.Errorf("el nombre no estaba señalado: %d", estado)
 	}
 	guardar(t, ana, fmt.Sprintf("/api/v1/compositores/%d", compositorID), obj{"compositor.semblanza": "Semblanza completa."})
-	p = ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	p = ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 	if cambios := fmt.Sprint(rita.exige(http.StatusOK, "GET", ruta, nil)["revision"].(obj)["cambios"]); !strings.Contains(cambios, "Semblanza completa.") {
 		t.Errorf("la revisión debe ver el cambio de la semblanza: %s", cambios)
 	}
@@ -145,5 +145,5 @@ func TestSubsanacionDeUnCompositor(t *testing.T) {
 	})
 	guardar(t, ana, fmt.Sprintf("/api/v1/obras/%d", obraID), obj{"obra.compositor": "Gabriela Ortiz"})
 	ana.compositores(ruta)
-	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true})
+	ana.exige(http.StatusOK, "POST", ruta+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
 }
