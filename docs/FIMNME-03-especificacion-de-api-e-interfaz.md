@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.1
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.2
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -194,6 +194,7 @@ plazo.
 | `PUT /api/v1/postulaciones/{id}/videos` | Sustituye las ligas: `urls` (sólo Intérpretes; `https`, sin repetir) |
 | `POST /api/v1/postulaciones/{id}/obras` | Añade una obra vacía |
 | `PUT /api/v1/postulaciones/{id}/obras/orden` | Fija el orden del programa: `ids` |
+| `PATCH /api/v1/compositores/{id}` | Autoguardado de un compositor de las obras (`{"campos": {"compositor.semblanza": "…"}}`). No se crean ni se borran: existen mientras alguna obra lleve su nombre |
 | `PATCH` · `DELETE /api/v1/obras/{id}` | Autoguardado de una obra (`{"campos": {"obra.titulo": "…"}}`), o la quita |
 
 Los nombres de los campos (`datos.*`, `concierto.*`, `obra.*`) no hay que memorizarlos:
@@ -231,7 +232,7 @@ de este módulo están en el [ADR 0007](adr/0007-captura-de-postulaciones.md).
 
 | Método y ruta | Qué hace |
 |---|---|
-| `POST /api/v1/postulaciones/{id}/documentos` | Sube un documento. Formulario `multipart/form-data` con `clave` (el requisito: `fotografia`, `partitura`, `autorizacion`, `particellas`, `audio`…), `obra_id` si es de una obra y, **al final**, `archivo`. Si ya había uno, lo reemplaza y conserva el anterior como versión |
+| `POST /api/v1/postulaciones/{id}/documentos` | Sube un documento. Formulario `multipart/form-data` con `clave` (el requisito: `fotografia`, `fotografia_compositor`, `partitura`, `autorizacion`, `particellas`, `audio`…), `obra_id` si es de una obra o `compositor_id` si es de un compositor y, **al final**, `archivo`. Si ya había uno, lo reemplaza y conserva el anterior como versión |
 | `DELETE /api/v1/documentos/{id}` | Retira un documento del borrador (no lo borra) |
 | `GET /api/v1/documentos/{id}/archivo` | Descarga un documento. Con `?descargar=1` se ofrece como descarga en vez de mostrarse. Queda registrada |
 | `POST /api/v1/postulaciones/{id}/envio` | **Envía la postulación; es irreversible.** Cuerpo: `{"confirmo": true, "acepto_bases": true}`. Si falta algo responde `422` con código `incompleta` y la lista |

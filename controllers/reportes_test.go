@@ -478,7 +478,7 @@ func TestTableroYEstadisticas(t *testing.T) {
 	if len(dias) != 1 || dias[0]["clave"] != "2026-11-25" || dias[0]["cantidad"] != float64(2) {
 		t.Errorf("envíos por día: %v", dias)
 	}
-	if pendientes := tablero["documentos_pendientes"].(obj); pendientes["documentos"] != float64(6) || pendientes["postulaciones"].(obj)["cantidad"] != float64(2) {
+	if pendientes := tablero["documentos_pendientes"].(obj); pendientes["documentos"] != float64(8) || pendientes["postulaciones"].(obj)["cantidad"] != float64(2) {
 		t.Errorf("documentos pendientes: %v", pendientes)
 	}
 	// Avance del jurado: cuántas lleva de cuántas, y ningún puntaje.

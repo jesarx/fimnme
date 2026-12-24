@@ -71,7 +71,9 @@
       {{- else}}<span class="estado estado--abierta">{{$.T "postulacion.paso_completo"}}</span>{{end}}
       <a href="{{.URL}}">{{if $.Datos.Editable}}{{$.T "envio.editar"}}{{else}}{{$.T "envio.ver"}}{{end}}<span class="oculto"> {{.Titulo}}</span></a>
     </div>
-    {{- range .Grupos}}{{range .Campos}}
+    {{- range .Grupos}}
+    {{- if and .Nota (not .Campos)}}<p class="nota">{{.Nota}}</p>{{end}}
+    {{- range .Campos}}
     {{template "pcampo" (dict "P" $ "C" .)}}
     {{- end}}{{end}}
     {{- if .Integrantes}}
@@ -90,6 +92,7 @@
       {{- end}}
     </div>
     {{- end}}
+    {{template "resumen_compositores" (dict "P" $ "S" .)}}
     {{- range .Documentos}}
     <p class="campo__rotulo">{{.Titulo}}</p>
     <ul class="lista-fija">

@@ -179,7 +179,7 @@ func (e *ExpedientePDF) Agregar(x models.Expediente, fotografia []byte) {
 	}
 	e.m.escribirPostulacion(d, snapshot, func(documento models.SnapshotDocumento) string {
 		for _, original := range p.Documentos {
-			if original.Clave != documento.Clave || original.ObraID != documento.ObraID || original.Version != documento.Version || original.Dictamen == "" {
+			if original.Clave != documento.Clave || original.Parte != documento.Parte || original.Version != documento.Version || original.Dictamen == "" {
 				continue
 			}
 			nota := e.t("expediente.dictamen." + original.Dictamen)
@@ -304,6 +304,11 @@ func (e *ExpedientePDF) nombreDeElemento(x models.Expediente, problema models.Pr
 	}
 	if titulo := e.tituloDeUnidad(x.Postulacion, problema.ObraID); titulo != "" {
 		nombre += "\n" + titulo
+	}
+	for _, compositor := range x.Postulacion.Compositores {
+		if compositor.ID == problema.CompositorID {
+			nombre += "\n" + compositor.Nombre
+		}
 	}
 	return nombre
 }

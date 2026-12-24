@@ -25,6 +25,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -66,7 +67,7 @@ func (c *cliente) subirDesdeLaPagina(base string, campos [][2]string, nombre str
 }
 
 // solistaSinDocumentos inicia desde el panel una postulación de solista y
-// captura por la API todo menos los documentos. Devuelve su id, su ruta de
+// captura por la API todo menos sus documentos y los de la obra. Devuelve su id, su ruta de
 // página y la id de su obra.
 func (e *entornoPrueba) solistaSinDocumentos(c *cliente, convocatoriaID int64) (id int64, base string, obraID int64) {
 	e.t.Helper()
@@ -78,8 +79,9 @@ func (e *entornoPrueba) solistaSinDocumentos(c *cliente, convocatoriaID int64) (
 	obraID = id64(lista(p, "obras")[0]["id"])
 	guardar(e.t, c, fmt.Sprintf("/api/v1/obras/%d", obraID), obj{
 		"obra.titulo": "Preludio a Colón", "obra.compositor": "Julián Carrillo", "obra.duracion_min": 12, "obra.estreno": "no_es_estreno",
-		"obra.semblanza_compositor": "Semblanza.", "obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
+		"obra.nota_obra": "Nota.", "obra.liga_media": "https://ejemplo.mx/obra",
 	})
+	c.compositores(api)
 	return id, base, obraID
 }
 
@@ -96,17 +98,20 @@ func TestDocumentosDesdeLaPagina(t *testing.T) {
 	// La página pide lo que dice el catálogo: la fotografía, y por la obra
 	// la partitura y la autorización, con su formato y su tamaño.
 	w := ana.get(base + "/documentos")
-	esperar(t, w, http.StatusOK, "Paso 4 de 5", "De la postulación", "Obra 1 · Preludio a Colón", `id="doc-fotografia"`,
+	esperar(t, w, http.StatusOK, "Paso 4 de 5", "Solista · Ana López Ruiz", "Compositor(a) · Julián Carrillo", "Obra 1 · Preludio a Colón", `id="doc-fotografia"`,
 		fmt.Sprintf(`id="doc-partitura-o%d"`, obraID), "Formato: JPG o PNG. Tamaño máximo: 5 MB.", `accept=".jpg,image/jpeg,.png,image/png"`,
 		`enctype="multipart/form-data"`, `hx-encoding="multipart/form-data"`, `class="subida__progreso"`, "Sin entregar",
-		`href="#doc-fotografia"`) // lo que falta enlaza a la ranura
+		`href="#doc-fotografia"`, "Falta el documento: Fotografía del solista o del ensamble") // lo que falta enlaza a la ranura y dice su nombre
+	noAparece(t, w, "campo.")
 
-	// Con htmx: vuelve la sección entera, con el documento y el foco en su ranura.
+	// Con htmx: vuelve SÓLO la ranura, con el documento y el foco. La sección
+	// entera borraría los archivos elegidos en las demás y aún sin subir.
 	w = ana.subirDesdeLaPagina(base, [][2]string{{"clave", "fotografia"}}, "Retrato.JPG", contenidoJPEG, true)
-	esperar(t, w, http.StatusOK, `<section id="documentos"`, fmt.Sprintf("borrador-%d_fotografia_v1.jpg", postulacionID),
+	noAparece(t, w, `<section id="documentos"`, fmt.Sprintf(`id="doc-partitura-o%d"`, obraID))
+	esperar(t, w, http.StatusOK, `id="doc-fotografia"`, fmt.Sprintf("borrador-%d_fotografia_v1.jpg", postulacionID),
 		`<h4 class="requisito__titulo" id="t-doc-fotografia" tabindex="-1" autofocus>`, "Guardado a las", `id="avance"`,
 		`name="reemplaza"`, "Reemplazar por otro archivo")
-	if p := e.postulacionDe(postulacionID); len(p.Documentos) != 1 || p.Documentos[0].Clave != "fotografia" {
+	if p := e.postulacionDe(postulacionID); len(p.Documentos) != 2 || !slices.ContainsFunc(p.Documentos, func(d models.Documento) bool { return d.Clave == "fotografia" }) {
 		t.Fatalf("documentos tras subir con htmx: %+v", p.Documentos)
 	}
 	// Un formato equivocado se dice en su ranura, y no deja nada.
@@ -142,8 +147,9 @@ func TestDocumentosDesdeLaPagina(t *testing.T) {
 		}
 	}
 	w = ana.htmx(fmt.Sprintf("%s/documentos/%d/quitar", base, fotografia), nil)
-	esperar(t, w, http.StatusOK, `<section id="documentos"`)
-	if len(e.postulacionDe(postulacionID).Documentos) != 1 {
+	esperar(t, w, http.StatusOK, `id="doc-fotografia"`, "Sin entregar")
+	noAparece(t, w, `<section id="documentos"`)
+	if len(e.postulacionDe(postulacionID).Documentos) != 2 {
 		t.Error("la fotografía debió quitarse")
 	}
 	// Y otra persona no sube nada a esta postulación.

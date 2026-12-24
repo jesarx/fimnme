@@ -391,8 +391,8 @@ func TestDescargaMasiva(t *testing.T) {
 		t.Error("la partitura del ZIP no es la que se subió")
 	}
 	manifiesto := string(archivos["manifiesto.csv"])
-	if !strings.Contains(manifiesto, "archivo,folio,postulante,obra_numero,obra,documento,version,bytes,sha256") ||
-		!strings.Contains(manifiesto, fmt.Sprintf("FIM50-INT-0001_Luis_Nunez_Carrillo/obra-01_Preludio_a_Colon/partitura.pdf,FIM50-INT-0001,Luis Núñez Carrillo,1,Preludio a Colón,partitura,1,%d,%s",
+	if !strings.Contains(manifiesto, "archivo,folio,postulante,obra_numero,obra,compositor,documento,version,bytes,sha256") ||
+		!strings.Contains(manifiesto, fmt.Sprintf("FIM50-INT-0001_Luis_Nunez_Carrillo/obra-01_Preludio_a_Colon/partitura.pdf,FIM50-INT-0001,Luis Núñez Carrillo,1,Preludio a Colón,,partitura,1,%d,%s",
 			len(partitura), sumaDe(partitura))) {
 		t.Errorf("manifiesto:\n%s", manifiesto)
 	}
@@ -412,7 +412,7 @@ func TestDescargaMasiva(t *testing.T) {
 	// La revisora baja lo de su convocatoria —sin borradores— y nada más,
 	// aunque no ponga ningún filtro o pida otra convocatoria.
 	tareaRita, estado := x.pedirZIP(x.revisora, "")
-	if estado["archivos"] != float64(6) {
+	if estado["archivos"] != float64(8) {
 		t.Errorf("descarga de la revisora: %v", estado)
 	}
 	for nombre := range zipDe(t, x.revisora, tareaRita) {
@@ -436,7 +436,7 @@ func TestDescargaMasiva(t *testing.T) {
 	x.luis.exige(http.StatusNotFound, "POST", "/api/v1/exportaciones?postulacion="+idAna, nil)
 	tareaLuis, estado := x.pedirZIP(x.luis, "postulacion="+idLuis)
 	propios := zipDe(t, x.luis, tareaLuis)
-	if estado["archivos"] != float64(3) || propios["FIM50-INT-0001_Luis_Nunez_Carrillo/fotografia.jpg"] == nil ||
+	if estado["archivos"] != float64(4) || propios["FIM50-INT-0001_Luis_Nunez_Carrillo/fotografia.jpg"] == nil ||
 		propios["FIM50-INT-0001_Luis_Nunez_Carrillo/obra-01_Preludio_a_Colon/autorizacion.pdf"] == nil {
 		t.Errorf("descarga del postulante: %v\n%s", estado, nombres(propios))
 	}

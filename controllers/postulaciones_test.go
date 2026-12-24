@@ -236,14 +236,23 @@ func TestPostulacionDeSolista(t *testing.T) {
 		t.Errorf("el teléfono debió vaciarse: %v", p["campos"])
 	}
 
-	// Regla de sede (RN-06): fuera de la Ciudad de México se piden cuatro datos más.
+	// Regla de sede (RN-06): fuera de la Ciudad de México se piden cinco datos más.
 	guardar(t, ana, ruta, datosDeSolista())
 	guardar(t, ana, ruta, obj{"concierto.entidad": "OAX"})
 	p = ana.exige(http.StatusOK, "GET", ruta, nil)
-	if f := faltantes(t, p); !strings.Contains(f, "concierto/concierto.sede_nombre concierto/concierto.sede_domicilio") && !strings.Contains(f, "concierto/concierto.fecha_concierto concierto/concierto.hora_concierto concierto/concierto.sede_domicilio concierto/concierto.sede_nombre") {
+	if f := faltantes(t, p); !strings.Contains(f, "concierto/concierto.fecha_concierto concierto/concierto.hora_concierto concierto/concierto.sede_contacto concierto/concierto.sede_domicilio concierto/concierto.sede_nombre") {
 		t.Errorf("fuera de CDMX deben pedirse los datos de la sede: %s", f)
 	}
+	// El contacto es un correo.
+	if campos := ana.rechaza("PATCH", ruta, obj{"campos": obj{"concierto.sede_contacto": "55 1234 5678"}}); fmt.Sprint(campos) != "[concierto.sede_contacto]" {
+		t.Errorf("contacto de la sede que no es un correo: %v", campos)
+	}
+	guardar(t, ana, ruta, obj{"concierto.sede_contacto": "teatro@ejemplo.mx"})
+	// En la Ciudad de México la sede la elige la CNMO: esos datos no se aceptan.
 	guardar(t, ana, ruta, obj{"concierto.entidad": "CDMX"})
+	if campos := ana.rechaza("PATCH", ruta, obj{"campos": obj{"concierto.sede_nombre": "Teatro"}}); fmt.Sprint(campos) != "[concierto.sede_nombre]" {
+		t.Errorf("sede en la Ciudad de México: %v", campos)
+	}
 
 	// Ligas de video (RN-08): de una a tres, https, sin repetir. La
 	// comprobación en red llega en el paso 6: por ahora quedan pendientes.
@@ -281,7 +290,7 @@ func TestPostulacionDeSolista(t *testing.T) {
 	for i, obraID := range obras {
 		guardados, rechazados := guardar(t, ana, rutaObra(obraID), obj{
 			"obra.titulo": fmt.Sprintf("Obra %d", i+1), "obra.compositor": "Julián Carrillo", "obra.duracion_min": 10 + i,
-			"obra.estreno": "no_es_estreno", "obra.semblanza_compositor": "Semblanza.", "obra.nota_obra": "Nota.",
+			"obra.estreno": "no_es_estreno", "obra.nota_obra": "Nota.",
 			"obra.liga_media": "https://ejemplo.mx/obra", "obra.dotacion_id": 1,
 		})
 		// La dotación es de Compositores: en Intérpretes no existe ese campo.
@@ -317,8 +326,15 @@ func TestPostulacionDeSolista(t *testing.T) {
 		t.Errorf("borrar una obra ya borrada: %d", estado)
 	}
 
+	// Las tres obras son del mismo compositor: una semblanza y una fotografía.
+	if compositores := lista(p, "compositores"); len(compositores) != 1 || compositores[0]["nombre"] != "Julián Carrillo" || len(compositores[0]["obras"].([]any)) != 3 {
+		t.Fatalf("compositores de las tres obras: %v", compositores)
+	}
+	guardar(t, ana, fmt.Sprintf("/api/v1/compositores/%d", id(lista(p, "compositores")[0]["id"])), obj{"compositor.semblanza": "Semblanza."})
+	p = ana.exige(http.StatusOK, "GET", ruta, nil)
+
 	// Con todo capturado sólo faltan los documentos (paso 6) y verificar el correo.
-	esperado := "documentos/documento.fotografia"
+	esperado := "documentos/documento.fotografia documentos/documento.fotografia_compositor"
 	for _, obraID := range []int64{obras[3], obras[2], obras[1]} {
 		esperado += fmt.Sprintf(" documentos/documento.autorizacion#%d documentos/documento.partitura#%d", obraID, obraID)
 	}
@@ -327,7 +343,7 @@ func TestPostulacionDeSolista(t *testing.T) {
 	if f := faltantes(t, p); f != strings.Join(partes, " ") {
 		t.Errorf("bloqueadores con la captura completa:\n  %s\nse esperaba:\n  %s", f, strings.Join(partes, " "))
 	}
-	if s := seccionesPendientes(p); s != "datos=0 concierto=0 obras=0 documentos=7 envio=1" {
+	if s := seccionesPendientes(p); s != "datos=0 concierto=0 obras=0 documentos=8 envio=1" {
 		t.Errorf("pendientes por sección: %s", s)
 	}
 	// Los mensajes nombran el documento con la etiqueta de la convocatoria, en

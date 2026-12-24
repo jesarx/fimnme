@@ -188,7 +188,8 @@ func (a *App) guardarSubida(r *http.Request, s *subida, tamanoMax int64, validar
 // POST /api/v1/postulaciones/{id}/documentos   — sube un documento
 //
 // Petición multipart/form-data con, en este orden: «clave» (el requisito:
-// fotografia, partitura…), «obra_id» si el documento es de una obra,
+// fotografia, partitura…), «obra_id» si el documento es de una obra
+// o «compositor_id» si es de un compositor,
 // «reemplaza» si sustituye a un documento concreto, y al final «archivo».
 func (a *App) apiSubirDocumento(w http.ResponseWriter, r *http.Request) {
 	postulacionID, ok := a.idDeRuta(w, r)
@@ -204,8 +205,8 @@ func (a *App) apiSubirDocumento(w http.ResponseWriter, r *http.Request) {
 // subidaDeDocumento identifica, de una subida, el requisito que se quiso
 // cumplir: lo necesita la página para mostrar el error junto a ese requisito.
 type subidaDeDocumento struct {
-	clave  string
-	obraID int64
+	clave string
+	parte models.Parte
 }
 
 // subirDocumento recibe un documento de una postulación de quien hace la
@@ -217,11 +218,12 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request, postulacion
 		return subidaDeDocumento{}, err
 	}
 	obraID, errObra := enteroOpcional(s.campos["obra_id"])
+	compositorID, errCompositor := enteroOpcional(s.campos["compositor_id"])
 	reemplaza, errReemplaza := enteroOpcional(s.campos["reemplaza"])
-	if errObra != nil || errReemplaza != nil {
+	if errObra != nil || errCompositor != nil || errReemplaza != nil {
 		return subidaDeDocumento{}, errSubidaInvalida
 	}
-	cual := subidaDeDocumento{clave: s.campos["clave"], obraID: obraID}
+	cual := subidaDeDocumento{clave: s.campos["clave"], parte: models.Parte{ObraID: obraID, CompositorID: compositorID}}
 
 	// Antes de recibir el archivo se comprueba todo lo que puede saberse sin
 	// él: que la postulación sea de la cuenta y siga editable, y qué requisito
@@ -238,11 +240,11 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request, postulacion
 	if err != nil {
 		return cual, err
 	}
-	requisito, errores := models.RequisitoParaDocumento(p, cfg, cual.clave, obraID)
+	requisito, errores := models.RequisitoParaDocumento(p, cfg, cual.clave, cual.parte)
 	if len(errores) == 0 {
 		var permiso models.PermisoDeEdicion
 		permiso, errores = models.PermisoDeEdicionDe(p, cfg.Convocatoria, a.ahora())
-		if len(errores) == 0 && !permiso.Documento(cual.clave, obraID) {
+		if len(errores) == 0 && !permiso.Documento(cual.clave, cual.parte) {
 			// En una subsanación sólo se suben los documentos señalados.
 			errores = []models.ErrorCampo{{Campo: "archivo", Clave: "error.elemento_bloqueado"}}
 		}
@@ -258,7 +260,7 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request, postulacion
 		return cual, err
 	}
 	_, err = a.datos.RegistrarDocumento(r.Context(), a.actorDe(r), sesion.Usuario.ID, postulacionID, models.NuevoDocumento{
-		Clave: cual.clave, ObraID: obraID, ReemplazaA: reemplaza, Blob: blob, MIME: s.mime, NombreOriginal: s.nombre,
+		Clave: cual.clave, Parte: cual.parte, ReemplazaA: reemplaza, Blob: blob, MIME: s.mime, NombreOriginal: s.nombre,
 	})
 	return cual, err
 }
@@ -338,15 +340,6 @@ func (a *App) postulacionVisible(w http.ResponseWriter, r *http.Request, id int6
 	return p, !a.falloDatos(w, r, err)
 }
 
-// identificadorDe es lo que encabeza el nombre de una descarga: el folio, o
-// «borrador-N» mientras la postulación no lo tiene.
-func identificadorDe(p models.Postulacion) string {
-	if p.Folio != "" {
-		return p.Folio
-	}
-	return "borrador-" + strconv.FormatInt(p.ID, 10)
-}
-
 // GET /api/v1/documentos/{id}/archivo   — descarga un documento
 //
 // Lo descargan el titular de la postulación, el administrador y el
@@ -369,13 +362,7 @@ func (a *App) apiDescargarDocumento(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	ordenDeObra := 0
-	for _, obra := range p.Obras {
-		if obra.ID == documento.ObraID {
-			ordenDeObra = obra.Orden
-		}
-	}
-	a.servirArchivo(w, r, documento.Archivo, models.NombreDeDescarga(identificadorDe(p), documento, ordenDeObra))
+	a.servirArchivo(w, r, documento.Archivo, models.NombreDeDescarga(p, documento))
 }
 
 // GET /api/v1/postulaciones/{id}/acuses/{version}   — descarga un acuse en PDF

@@ -25,6 +25,7 @@
   /* --- Superficies y texto --- */
   --fondo: #f4f1ea; /* fondo de la página */
   --superficie: #ffffff; /* tarjetas, paneles y controles */
+  --control-fondo: #ffffff; /* campos donde se escribe */
   --tinta: #172b20; /* texto */
   --tinta-suave: #546b5c; /* texto secundario */
   --borde: #b9cdbf;
@@ -83,8 +84,12 @@
   --sombra: 0 1px 2px rgba(23, 43, 32, 0.06), 0 4px 14px rgba(23, 43, 32, 0.06);
 }
 
-/* Modo oscuro: la misma paleta, invertida. La cabecera, el pie y la banda
-   ya son oscuros y apenas cambian.
+/* Modo oscuro. No es la paleta clara invertida: sobre fondo oscuro la
+   jerarquía se lee por niveles de luz, no por sombras. De más hondo a más
+   alto: página, campo donde se escribe, tarjeta y elemento en reposo. Los
+   grises son casi neutros, para que el verde quede reservado a lo que se
+   puede pulsar y a lo que ya está bien; el texto secundario y los bordes se
+   distinguen con la misma holgura que en el modo claro.
 
    Se aplica en dos casos (botón de tema de la cabecera, ADR 0032):
    - el sistema operativo lo pide y el visitante no eligió «claro»;
@@ -94,58 +99,60 @@
    TestPaletasOscurasIdenticas. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-tema="claro"]) {
-    --fondo: #101a14;
-    --superficie: #17241c;
-    --tinta: #e2e6df;
-    --tinta-suave: #a5b9a8;
-    --borde: #2c3f33;
-    --borde-fuerte: #6f8a78;
-    --neutro-fondo: #1f2e25;
-    --acento: #7cc9a0;
-    --acento-fuerte: #d2e8db;
-    --acento-fondo: #17301f;
-    --sobre-acento: #0c1a12;
-    --foco: #7cc9a0;
-    --exito: #8fd6aa;
-    --exito-fondo: #17301f;
-    --info: #9cc7ee;
-    --info-fondo: #16283a;
-    --espera: #e8c477;
-    --espera-fondo: #332709;
-    --error: #f5a199;
-    --error-fondo: #3a1613;
-    --cabecera-fondo: #080a08;
-    --pie-fondo: #1b1b1b;
-    --banda-fondo: #23301f;
-    --banda-luz: #34472d;
-    --sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+    --fondo: #121513;
+    --superficie: #1e2320;
+    --control-fondo: #141815;
+    --tinta: #f2f4f0;
+    --tinta-suave: #bcc5be;
+    --borde: #3e4841;
+    --borde-fuerte: #8d9a91;
+    --neutro-fondo: #2c332e;
+    --acento: #74d9a6;
+    --acento-fuerte: #b9f2d3;
+    --acento-fondo: #1d4230;
+    --sobre-acento: #08170f;
+    --foco: #9af0c4;
+    --exito: #8ce6b2;
+    --exito-fondo: #173a29;
+    --info: #a9d0f7;
+    --info-fondo: #1b334b;
+    --espera: #f5d080;
+    --espera-fondo: #352c15;
+    --error: #ffb0a7;
+    --error-fondo: #4c1e1a;
+    --cabecera-fondo: #080908;
+    --pie-fondo: #1a1c1b;
+    --banda-fondo: #34432e;
+    --banda-luz: #4b5f41;
+    --sombra: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.35);
   }
 }
 
 :root[data-tema="oscuro"] {
-  --fondo: #101a14;
-  --superficie: #17241c;
-  --tinta: #e2e6df;
-  --tinta-suave: #a5b9a8;
-  --borde: #2c3f33;
-  --borde-fuerte: #6f8a78;
-  --neutro-fondo: #1f2e25;
-  --acento: #7cc9a0;
-  --acento-fuerte: #d2e8db;
-  --acento-fondo: #17301f;
-  --sobre-acento: #0c1a12;
-  --foco: #7cc9a0;
-  --exito: #8fd6aa;
-  --exito-fondo: #17301f;
-  --info: #9cc7ee;
-  --info-fondo: #16283a;
-  --espera: #e8c477;
-  --espera-fondo: #332709;
-  --error: #f5a199;
-  --error-fondo: #3a1613;
-  --cabecera-fondo: #080a08;
-  --pie-fondo: #1b1b1b;
-  --banda-fondo: #23301f;
-  --banda-luz: #34472d;
-  --sombra: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 14px rgba(0, 0, 0, 0.25);
+  --fondo: #121513;
+  --superficie: #1e2320;
+  --control-fondo: #141815;
+  --tinta: #f2f4f0;
+  --tinta-suave: #bcc5be;
+  --borde: #3e4841;
+  --borde-fuerte: #8d9a91;
+  --neutro-fondo: #2c332e;
+  --acento: #74d9a6;
+  --acento-fuerte: #b9f2d3;
+  --acento-fondo: #1d4230;
+  --sobre-acento: #08170f;
+  --foco: #9af0c4;
+  --exito: #8ce6b2;
+  --exito-fondo: #173a29;
+  --info: #a9d0f7;
+  --info-fondo: #1b334b;
+  --espera: #f5d080;
+  --espera-fondo: #352c15;
+  --error: #ffb0a7;
+  --error-fondo: #4c1e1a;
+  --cabecera-fondo: #080908;
+  --pie-fondo: #1a1c1b;
+  --banda-fondo: #34432e;
+  --banda-luz: #4b5f41;
+  --sombra: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px rgba(0, 0, 0, 0.35);
 }

@@ -266,7 +266,7 @@ func TestConvocatoriaDesdeCeroHastaPublicarse(t *testing.T) {
 	}
 	// En Intérpretes no hay límite de obras y se pide la autorización del titular.
 	interpretes := admin.exige(http.StatusCreated, "POST", rutaEdicion+"/convocatorias", obj{"tipo": "interpretes", "titulo_es": "Intérpretes 2028"})
-	if interpretes["max_obras"] != nil || fmt.Sprint(claves(interpretes, "requisitos")) != "[fotografia partitura autorizacion]" {
+	if interpretes["max_obras"] != nil || fmt.Sprint(claves(interpretes, "requisitos")) != "[fotografia fotografia_compositor partitura autorizacion]" {
 		t.Errorf("convocatoria de intérpretes inesperada: %v", interpretes)
 	}
 	// Una edición tiene una sola convocatoria de cada tipo.

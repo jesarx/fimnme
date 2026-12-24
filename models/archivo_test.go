@@ -143,7 +143,7 @@ func TestNomenclaturaDelZIP(t *testing.T) {
 	}
 	documento := func(clave, mime string, obraID int64) DocumentoEnZIP {
 		return DocumentoEnZIP{Folio: "FIM49-COM-0007", Nombre: "María Núñez", OrdenDeObra: 2, Obra: "Rapsodia / II",
-			Documento: Documento{Clave: clave, ObraID: obraID, Archivo: Archivo{MIME: mime}}}
+			Documento: Documento{Clave: clave, Parte: DeObra(obraID), Archivo: Archivo{MIME: mime}}}
 	}
 	for esperado, obtenido := range map[string]string{
 		"FIM49-COM-0007_Maria_Nunez/fotografia.jpg":                    RutaEnZIP(documento("fotografia", "image/jpeg", 0), 1),

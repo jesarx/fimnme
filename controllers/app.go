@@ -155,6 +155,7 @@ func (a *App) Manejador() http.Handler {
 	mux.HandleFunc("POST /postulaciones/{id}/videos", a.conSesion(a.videosDelPaso))
 	mux.HandleFunc("POST /postulaciones/{id}/obras", a.conSesion(a.agregarObraDelPaso))
 	mux.HandleFunc("POST /postulaciones/{id}/obras/{obra}", a.conSesion(a.obraDelPaso))
+	mux.HandleFunc("POST /postulaciones/{id}/compositores/{compositor}", a.conSesion(a.compositorDelPaso))
 	mux.HandleFunc("POST /postulaciones/{id}/documentos", a.conSesion(a.subirDocumentoDelPaso))
 	mux.HandleFunc("POST /postulaciones/{id}/documentos/{documento}/quitar", a.conSesion(a.quitarDocumentoDelPaso))
 	mux.HandleFunc("POST /postulaciones/{id}/envio", a.conSesion(a.enviarDelPaso))
@@ -331,6 +332,7 @@ func (a *App) rutasAPI() []rutaAPI {
 		{"PUT", "/api/v1/postulaciones/{id}/obras/orden", a.conSesion(a.apiOrdenarObras)},
 		{"PATCH", "/api/v1/obras/{id}", a.conSesion(a.apiGuardarObra)},
 		{"DELETE", "/api/v1/obras/{id}", a.conSesion(a.apiBorrarObra)},
+		{"PATCH", "/api/v1/compositores/{id}", a.conSesion(a.apiGuardarCompositor)},
 
 		// Documentos, envío y acuse.
 		{"POST", "/api/v1/postulaciones/{id}/documentos", a.conSesion(a.apiSubirDocumento)},

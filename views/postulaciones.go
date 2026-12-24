@@ -38,6 +38,7 @@ func DefinicionJSON(f models.DefinicionFormulario, etiqueta func(ruta string) st
 				"ruta": def.Ruta, "etiqueta": etiqueta(def.Ruta), "tipo": string(def.Tipo), "obligatorio": def.Obligatorio,
 			}
 			if def.Condicion != "" {
+				// Sin la condición el campo no existe: ni se pide ni se admite.
 				campo["obligatorio_si"] = def.Condicion
 			}
 			if def.Longitud > 0 {
@@ -54,7 +55,7 @@ func DefinicionJSON(f models.DefinicionFormulario, etiqueta func(ruta string) st
 		return lista
 	}
 	return map[string]any{
-		"campos": campos(f.Campos), "campos_de_obra": campos(f.CamposObra),
+		"campos": campos(f.Campos), "campos_de_obra": campos(f.CamposObra), "campos_de_compositor": campos(f.CamposCompositor),
 		"tiene_integrantes": f.TieneIntegrantes, "tiene_videos": f.TieneVideos,
 	}
 }
@@ -77,10 +78,11 @@ func valores(definiciones []models.DefinicionCampo, capturados map[string]string
 // BloqueadorDeEnvio es un motivo, ya traducido, por el que una postulación
 // aún no puede enviarse.
 type BloqueadorDeEnvio struct {
-	Seccion string `json:"seccion"`
-	Campo   string `json:"campo"`
-	ObraID  *int64 `json:"obra_id"` // null si es de la postulación
-	Mensaje string `json:"mensaje"`
+	Seccion      string `json:"seccion"`
+	Campo        string `json:"campo"`
+	ObraID       *int64 `json:"obra_id"`       // null si no es de una obra
+	CompositorID *int64 `json:"compositor_id"` // null si no es de un compositor
+	Mensaje      string `json:"mensaje"`
 }
 
 // resumenDeConvocatoria identifica la convocatoria de una postulación: lo
@@ -129,11 +131,16 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 	}
 	obras := make([]map[string]any, 0, len(p.Obras))
 	for _, o := range p.Obras {
-		obra := map[string]any{"id": o.ID, "orden": o.Orden, "campos": valores(formulario.CamposObra, o.Campos)}
+		obra := map[string]any{"id": o.ID, "orden": o.Orden, "compositor_id": ceroANulo(o.CompositorID), "campos": valores(formulario.CamposObra, o.Campos)}
 		if extendidos := valoresExtendidos(deObra, o.Campos); len(extendidos) > 0 {
 			obra["extendidos"] = extendidos
 		}
 		obras = append(obras, obra)
+	}
+	compositores := make([]map[string]any, 0, len(p.Compositores))
+	for _, c := range p.Compositores {
+		compositores = append(compositores, map[string]any{"id": c.ID, "nombre": c.Nombre, "obras": c.Obras,
+			"campos": valores(formulario.CamposCompositor, c.Campos)})
 	}
 	// Dotaciones que el postulante puede elegir para una obra.
 	dotaciones := make([]map[string]any, 0, len(cfg.Dotaciones))
@@ -144,29 +151,21 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 		}
 	}
 
-	// Documentos: qué se pide (para la postulación y para cada obra, según su
-	// dotación) y qué se ha entregado.
-	identificador := p.Folio
-	if identificador == "" {
-		identificador = "borrador-" + strconv.FormatInt(p.ID, 10)
+	// Documentos: qué se pide (para la postulación, para cada compositor y
+	// para cada obra, según su dotación) y qué se ha entregado.
+	requisitos := requisitosJSON(cfg.Requisitos, 0, models.AmbitoPostulacion, models.Parte{})
+	for _, c := range p.Compositores {
+		requisitos = append(requisitos, requisitosJSON(cfg.Requisitos, 0, models.AmbitoCompositor, models.DeCompositor(c.ID))...)
 	}
-	ordenDeObra := make(map[int64]int)
-	requisitos := requisitosJSON(cfg.Requisitos, 0, models.AmbitoPostulacion, nil)
 	for _, o := range p.Obras {
-		ordenDeObra[o.ID] = o.Orden
 		dotacionID, _ := strconv.ParseInt(o.Campos["obra.dotacion_id"], 10, 64)
-		obraID := o.ID
-		requisitos = append(requisitos, requisitosJSON(cfg.Requisitos, dotacionID, models.AmbitoObra, &obraID)...)
+		requisitos = append(requisitos, requisitosJSON(cfg.Requisitos, dotacionID, models.AmbitoObra, models.DeObra(o.ID))...)
 	}
 	documentos := make([]map[string]any, 0, len(p.Documentos))
 	for _, d := range p.Documentos {
-		var obraID any
-		if d.ObraID != 0 {
-			obraID = d.ObraID
-		}
 		documentos = append(documentos, map[string]any{
-			"id": d.ID, "clave": d.Clave, "obra_id": obraID, "version": d.Version, "dictamen": d.Dictamen,
-			"nombre": models.NombreDeDescarga(identificador, d, ordenDeObra[d.ObraID]),
+			"id": d.ID, "clave": d.Clave, "obra_id": ceroANulo(d.ObraID), "compositor_id": ceroANulo(d.CompositorID), "version": d.Version, "dictamen": d.Dictamen,
+			"nombre": models.NombreDeDescarga(p, d),
 			"mime":   d.Archivo.MIME, "tamano_bytes": d.Archivo.TamanoBytes, "sha256": d.Archivo.SHA256,
 			"subido_at": marcaJSON(d.SubidoAt),
 		})
@@ -206,7 +205,7 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 		"creado_at": marcaJSON(p.CreadoAt), "actualizado_at": marcaJSON(p.ActualizadoAt),
 		"convocatoria": convocatoriaDePostulacion(cfg.Convocatoria),
 		"campos":       valores(formulario.Campos, p.Campos),
-		"integrantes":  integrantes, "videos": videos, "obras": obras,
+		"integrantes":  integrantes, "videos": videos, "obras": obras, "compositores": compositores,
 		"requisitos": requisitos, "documentos": documentos, "acuses": acuses,
 		"dotaciones": dotaciones,
 		"extendidos": map[string]any{
@@ -219,9 +218,9 @@ func PostulacionJSON(p models.Postulacion, cfg models.ConfiguracionConvocatoria,
 }
 
 // requisitosJSON describe los documentos que se piden en un ámbito: a la
-// postulación (obraID nil) o a una obra, según la dotación de ésta. Trae los
+// postulación, a un compositor o a una obra, según la dotación de ésta. Trae los
 // dos idiomas de cada etiqueta, como el resto del contenido editorial.
-func requisitosJSON(todos []models.RequisitoDocumental, dotacionID int64, ambito models.AmbitoRequisito, obraID *int64) []map[string]any {
+func requisitosJSON(todos []models.RequisitoDocumental, dotacionID int64, ambito models.AmbitoRequisito, parte models.Parte) []map[string]any {
 	lista := []map[string]any{}
 	for _, rq := range models.RequisitosAplicables(todos, dotacionID) {
 		if rq.Ambito != ambito {
@@ -232,7 +231,7 @@ func requisitosJSON(todos []models.RequisitoDocumental, dotacionID int64, ambito
 			mimes = []string{}
 		}
 		lista = append(lista, map[string]any{
-			"clave": rq.Clave, "obra_id": obraID, "etiqueta_es": rq.EtiquetaES, "etiqueta_en": rq.EtiquetaEN,
+			"clave": rq.Clave, "obra_id": ceroANulo(parte.ObraID), "compositor_id": ceroANulo(parte.CompositorID), "etiqueta_es": rq.EtiquetaES, "etiqueta_en": rq.EtiquetaEN,
 			"ayuda_es": rq.AyudaES, "ayuda_en": rq.AyudaEN, "obligatorio": rq.Obligatorio,
 			"mimes_permitidos": mimes, "tamano_max_bytes": rq.TamanoMaxBytes, "max_archivos": rq.MaxArchivos,
 		})

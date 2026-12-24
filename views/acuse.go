@@ -163,12 +163,25 @@ func (m *Motor) escribirPostulacion(d *pdf.Documento, s models.SnapshotEnvio, no
 		}
 	}
 
+	// Compositores, cada uno con lo que se pidió de él una sola vez.
+	nombreDeCompositor := make(map[int64]string)
+	for _, compositor := range s.Compositores {
+		nombreDeCompositor[compositor.ID] = compositor.Nombre
+		d.Subtitulo(t("postulacion.compositor") + " · " + compositor.Nombre)
+		for _, def := range formulario.CamposCompositor {
+			d.Campo(t("campo."+def.Ruta), valor(def, compositor.Campos[def.Ruta]))
+		}
+	}
+
 	// 4. Documentos entregados, con el inicio de su SHA-256.
 	d.Seccion(t("seccion.documentos"))
 	for _, documento := range s.Documentos {
 		etiqueta := bilingue(documento.EtiquetaES, documento.EtiquetaEN)
 		if documento.ObraID != 0 {
 			etiqueta = t("acuse.documento_de_obra", etiqueta, ordenDeObra[documento.ObraID])
+		}
+		if documento.CompositorID != 0 {
+			etiqueta += " · " + nombreDeCompositor[documento.CompositorID]
 		}
 		suma := documento.SHA256
 		if len(suma) > longitudSuma {

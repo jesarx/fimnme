@@ -116,6 +116,7 @@ type Persistencia interface {
 	CrearPostulacion(ctx context.Context, actor Actor, convocatoriaID, usuarioID int64, sub Subcategoria) (int64, error)
 	GuardarCamposDePostulacion(ctx context.Context, usuarioID, postulacionID int64, cambios map[string]string) (ResultadoGuardado, error)
 	GuardarCamposDeObra(ctx context.Context, usuarioID, obraID int64, cambios map[string]string) (int64, ResultadoGuardado, error)
+	GuardarCamposDeCompositor(ctx context.Context, usuarioID, compositorID int64, cambios map[string]string) (int64, ResultadoGuardado, error)
 	AgregarObra(ctx context.Context, usuarioID, postulacionID int64) (int64, error)
 	BorrarObra(ctx context.Context, usuarioID, obraID int64) (int64, error)
 	OrdenarObras(ctx context.Context, usuarioID, postulacionID int64, ids []int64) error

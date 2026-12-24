@@ -38,11 +38,11 @@ func enSubsanacion(problemas ...ProblemaSubsanacion) Postulacion {
 }
 
 func campoSenalado(ruta string, obraID int64) ProblemaSubsanacion {
-	return ProblemaSubsanacion{Clase: ProblemaCampo, Campo: ruta, ObraID: obraID, Problema: "Corregir."}
+	return ProblemaSubsanacion{Clase: ProblemaCampo, Campo: ruta, Parte: DeObra(obraID), Problema: "Corregir."}
 }
 
 func documentoSenalado(clave string, obraID int64) ProblemaSubsanacion {
-	return ProblemaSubsanacion{Clase: ProblemaDocumento, Campo: clave, ObraID: obraID, Problema: "Ilegible."}
+	return ProblemaSubsanacion{Clase: ProblemaDocumento, Campo: clave, Parte: DeObra(obraID), Problema: "Ilegible."}
 }
 
 // El motor de desbloqueo: en una subsanación es editable EXACTAMENTE lo
@@ -58,7 +58,7 @@ func TestPermisoDeEdicion(t *testing.T) {
 	abierta := convocatoriaDePrueba(1, TipoCompositores, EstadoPostulacion)
 	enPlazo := time.Date(2027, 1, 15, 12, 0, 0, 0, time.UTC)
 	total, errores := PermisoDeEdicionDe(borrador, abierta, enPlazo)
-	if len(errores) != 0 || !total.Total || !total.Campo("datos.semblanza", 0) || !total.Campo(CampoObras, 0) || !total.Documento("partitura", 10) {
+	if len(errores) != 0 || !total.Total || !total.Campo("datos.semblanza", Parte{}) || !total.Campo(CampoObras, Parte{}) || !total.Documento("partitura", DeObra(10)) {
 		t.Errorf("un borrador en plazo es editable por completo: %+v %s", total, claves(errores))
 	}
 
@@ -66,7 +66,7 @@ func TestPermisoDeEdicion(t *testing.T) {
 	for _, estado := range []EstadoDePostulacion{PostulacionEnviada, PostulacionEnRevision, PostulacionValidada, PostulacionDescartada, PostulacionEnEvaluacion, PostulacionEvaluada} {
 		p := borrador
 		p.Estado = estado
-		if permiso, errores := PermisoDeEdicionDe(p, abierta, enPlazo); claves(errores) != "[error.postulacion_enviada]" || permiso.Campo("datos.semblanza", 0) {
+		if permiso, errores := PermisoDeEdicionDe(p, abierta, enPlazo); claves(errores) != "[error.postulacion_enviada]" || permiso.Campo("datos.semblanza", Parte{}) {
 			t.Errorf("una postulación %s no es editable: %s", estado, claves(errores))
 		}
 	}
@@ -79,22 +79,22 @@ func TestPermisoDeEdicion(t *testing.T) {
 		t.Fatalf("subsanación abierta: %+v %s", permiso, claves(errores))
 	}
 	editables := map[string]bool{
-		"campo datos.telefono 0":     permiso.Campo("datos.telefono", 0),
-		"campo obra.duracion_min 10": permiso.Campo("obra.duracion_min", 10),
-		"documento partitura 11":     permiso.Documento("partitura", 11),
+		"campo datos.telefono 0":     permiso.Campo("datos.telefono", Parte{}),
+		"campo obra.duracion_min 10": permiso.Campo("obra.duracion_min", DeObra(10)),
+		"documento partitura 11":     permiso.Documento("partitura", DeObra(11)),
 	}
 	bloqueados := map[string]bool{
-		"otro campo":                       permiso.Campo("datos.semblanza", 0),
-		"el mismo campo en otra obra":      permiso.Campo("obra.duracion_min", 11),
-		"otro campo de la misma obra":      permiso.Campo("obra.titulo", 10),
-		"el mismo documento en otra obra":  permiso.Documento("partitura", 10),
-		"otro documento de la misma obra":  permiso.Documento("audio", 11),
-		"la fotografía":                    permiso.Documento("fotografia", 0),
-		"un documento con nombre de campo": permiso.Documento("datos.telefono", 0),
-		"un campo con nombre de documento": permiso.Campo("partitura", 11),
-		"la lista de obras":                permiso.Campo(CampoObras, 0),
-		"la lista de integrantes":          permiso.Campo(CampoIntegrantes, 0),
-		"la lista de videos":               permiso.Campo(CampoVideos, 0),
+		"otro campo":                       permiso.Campo("datos.semblanza", Parte{}),
+		"el mismo campo en otra obra":      permiso.Campo("obra.duracion_min", DeObra(11)),
+		"otro campo de la misma obra":      permiso.Campo("obra.titulo", DeObra(10)),
+		"el mismo documento en otra obra":  permiso.Documento("partitura", DeObra(10)),
+		"otro documento de la misma obra":  permiso.Documento("audio", DeObra(11)),
+		"la fotografía":                    permiso.Documento("fotografia", Parte{}),
+		"un documento con nombre de campo": permiso.Documento("datos.telefono", Parte{}),
+		"un campo con nombre de documento": permiso.Campo("partitura", DeObra(11)),
+		"la lista de obras":                permiso.Campo(CampoObras, Parte{}),
+		"la lista de integrantes":          permiso.Campo(CampoIntegrantes, Parte{}),
+		"la lista de videos":               permiso.Campo(CampoVideos, Parte{}),
 	}
 	for nombre, editable := range editables {
 		if !editable {
@@ -110,8 +110,8 @@ func TestPermisoDeEdicion(t *testing.T) {
 	// Si el revisor autoriza cambiar el programa (RN-12c), las obras pueden
 	// añadirse, quitarse y describirse; los datos generales siguen cerrados.
 	programa, _ := PermisoDeEdicionDe(enSubsanacion(campoSenalado(CampoObras, 0)), c, ahoraDePrueba)
-	if !programa.Campo(CampoObras, 0) || !programa.Campo("obra.titulo", 10) || !programa.Documento("partitura", 99) ||
-		programa.Campo("datos.semblanza", 0) || programa.Documento("fotografia", 0) {
+	if !programa.Campo(CampoObras, Parte{}) || !programa.Campo("obra.titulo", DeObra(10)) || !programa.Documento("partitura", DeObra(99)) ||
+		programa.Campo("datos.semblanza", Parte{}) || programa.Documento("fotografia", Parte{}) {
 		t.Error("con el programa abierto son editables las obras y sus documentos, y nada más")
 	}
 
@@ -321,7 +321,7 @@ func TestSolicitudDeDesbloqueo(t *testing.T) {
 		{ID: 2, Clase: ProblemaCampo, Campo: "datos.genero", Justificacion: "x", Resuelta: true}, // ya negada: puede volver a pedirse
 	}
 	pedir := func(clase ClaseProblema, campo string, obraID int64, justificacion string) string {
-		return claves(ValidarSolicitudDeDesbloqueo(p, cfg, SolicitudDesbloqueo{Clase: clase, Campo: campo, ObraID: obraID, Justificacion: justificacion}, ahoraDePrueba))
+		return claves(ValidarSolicitudDeDesbloqueo(p, cfg, SolicitudDesbloqueo{Clase: clase, Campo: campo, Parte: DeObra(obraID), Justificacion: justificacion}, ahoraDePrueba))
 	}
 	for nombre, c := range map[string]struct{ obtenido, esperado string }{
 		"un campo no señalado":          {pedir(ProblemaCampo, "datos.email_contacto", 0, "Tiene una letra de más."), "[]"},
@@ -370,8 +370,9 @@ func TestDiferenciasDeEnvio(t *testing.T) {
 	p.Videos[0].URL = "https://vimeo.com/2"
 	p.Obras[0].Campos = map[string]string{"obra.titulo": "Obra", "obra.duracion_min": "15"}
 	p.Obras = append(p.Obras, Obra{ID: 12, Orden: 2, Campos: map[string]string{"obra.titulo": "Obra nueva"}})
-	p.Documentos[1].Archivo.SHA256 = strings.Repeat("f", 64) // partitura reemplazada
-	p.Documentos = append(p.Documentos, Documento{Clave: "partitura", ObraID: 12, Archivo: Archivo{SHA256: strings.Repeat("a", 64)}})
+	p.Documentos[2].Archivo.SHA256 = strings.Repeat("f", 64)                      // partitura reemplazada
+	p.Compositores[0].Campos = map[string]string{"compositor.semblanza": "Otra."} // la semblanza de un compositor
+	p.Documentos = append(p.Documentos, Documento{Clave: "partitura", Parte: DeObra(12), Archivo: Archivo{SHA256: strings.Repeat("a", 64)}})
 	nuevo := SnapshotDeEnvio(p, cfg, titular, "FIM49-INT-0001", 2, ahoraDePrueba)
 
 	var resumen []string
@@ -393,12 +394,12 @@ func TestDiferenciasDeEnvio(t *testing.T) {
 		}
 	}
 	unido := strings.Join(resumen, "\n")
-	if !strings.Contains(unido, "campo obras#12 [→Obra nueva]") || !strings.Contains(unido, "documento partitura#10 [111111111111→ffffffffffff]") ||
-		!strings.Contains(unido, "documento partitura#12 [→aaaaaaaaaaaa]") || strings.Contains(unido, "fotografia") || strings.Contains(unido, "datos.semblanza") {
+	if !strings.Contains(unido, "campo obras#12 [→Obra nueva]") || !strings.Contains(unido, "documento partitura#10 [222222222222→ffffffffffff]") ||
+		!strings.Contains(unido, "documento partitura#12 [→aaaaaaaaaaaa]") || !strings.Contains(unido, "campo compositor.semblanza#0 [Semblanza.→Otra.]") || strings.Contains(unido, "fotografia") || strings.Contains(unido, "datos.semblanza") {
 		t.Errorf("diferencias de obras y documentos:\n%s", unido)
 	}
 	// Al revés: una obra que desaparece.
-	if cambios := DiferenciasDeEnvio(nuevo, anterior); !strings.Contains(fmt.Sprint(cambios), "{campo obras 12 Obra nueva }") {
+	if cambios := DiferenciasDeEnvio(nuevo, anterior); !strings.Contains(fmt.Sprintf("%+v", cambios), "{Clase:campo Campo:obras Parte:{ObraID:12 CompositorID:0} Antes:Obra nueva Despues:}") {
 		t.Errorf("una obra retirada debe aparecer como cambio: %+v", cambios)
 	}
 }

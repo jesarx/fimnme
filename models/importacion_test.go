@@ -372,10 +372,10 @@ func TestCercaDeLaExtensionDinamica(t *testing.T) {
 		t.Error("el nombre físico lleva el prefijo una sola vez")
 	}
 	// Un campo extendido no se desbloquea en una subsanación (RF-CLI-26).
-	if (PermisoDeEdicion{desbloqueados: map[string]bool{claveDeElemento(ProblemaCampo, "ext.obra.x_nota", 7): true, claveDeElemento(ProblemaCampo, CampoObras, 0): true}}).Campo("ext.obra.x_nota", 7) {
+	if (PermisoDeEdicion{desbloqueados: map[string]bool{ClaveDeElemento(ProblemaCampo, "ext.obra.x_nota", DeObra(7)): true, ClaveDeElemento(ProblemaCampo, CampoObras, Parte{}): true}}).Campo("ext.obra.x_nota", DeObra(7)) {
 		t.Error("un campo extendido no debe quedar editable en una subsanación")
 	}
-	if !(PermisoDeEdicion{Total: true}).Campo("ext.obra.x_nota", 7) {
+	if !(PermisoDeEdicion{Total: true}).Campo("ext.obra.x_nota", DeObra(7)) {
 		t.Error("en un borrador, el campo extendido se captura")
 	}
 	// Quién ve un campo: la supervisión siempre; los demás, si el campo lo dice.

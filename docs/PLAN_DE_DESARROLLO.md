@@ -120,6 +120,20 @@ A partir de aquí el trabajo es de **pruebas y cambios acotados**. Cada lista de
 cambios se atiende en una beta siguiente, con sus notas de versión, y el plan ya no
 crece por pasos.
 
+## Beta 2 — primera lista de cambios
+
+**Decisiones:** [ADR 0033](adr/0033-compositores-de-las-obras.md). **Detalle:**
+[notas de versión](NOTAS_DE_VERSION.md).
+
+- Sede del concierto sólo fuera de la Ciudad de México, con su correo de contacto.
+- Requerimientos técnicos por concierto, ya no por obra, en Intérpretes.
+- Compositores de las obras: una semblanza y una fotografía por persona.
+- Subida de todos los archivos con un botón, sin perder los elegidos.
+- Tema oscuro nuevo.
+
+**Pendiente, para otra edición:** el acervo común de semblanzas, fotografías y notas de
+obra (ADR 0033, §1).
+
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
 **Decisiones:** [ADR 0032](adr/0032-segundo-factor-tema-fechas-y-ajustes.md).
@@ -1113,3 +1127,10 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     de plantillas es sólo del administrador.
 88. **La ayuda de las variables y la vista previa usan valores de muestra fijos**
     («FIM49-INT-0137»); el nombre es el de quien edita.
+89. **Uso de las fotografías de los compositores en otras ediciones**: hace falta decidir
+    con qué autorización (de quien la entrega, del fotógrafo) entran al acervo común.
+90. **En Compositores se siguen pidiendo los requerimientos técnicos por obra**, porque
+    esa convocatoria no tiene propuesta de concierto.
+91. **El perfil de dominio (§1.A)** todavía dice que fuera de la Ciudad de México se piden
+    cuatro datos de la sede y no menciona la fotografía del compositor. No se modificó por
+    ser un documento institucional; si la CNMO está de acuerdo, se actualiza.

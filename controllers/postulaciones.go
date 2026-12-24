@@ -51,29 +51,33 @@ func (a *App) etiquetas(r *http.Request) func(string) string {
 	}
 }
 
-// bloqueadoresDeEnvio traduce los bloqueadores al idioma de la petición. El
-// mensaje nombra el campo o el documento que falta.
+// mensajeDeBloqueador dice qué falta para enviar, con el nombre del campo o
+// del documento. El de un documento es contenido editorial: lo pone la
+// convocatoria, no los textos del sistema. Lo usan la API y las páginas.
+func (a *App) mensajeDeBloqueador(idioma string, b models.Bloqueador) string {
+	mensaje := a.vistas.T(idioma, b.Clave)
+	if !strings.Contains(mensaje, "%s") {
+		return mensaje
+	}
+	if b.Requisito == nil {
+		return fmt.Sprintf(mensaje, a.vistas.T(idioma, "campo."+b.Campo))
+	}
+	if idioma == models.IdiomaEN && b.Requisito.EtiquetaEN != "" {
+		return fmt.Sprintf(mensaje, b.Requisito.EtiquetaEN)
+	}
+	return fmt.Sprintf(mensaje, b.Requisito.EtiquetaES)
+}
+
+// bloqueadoresDeEnvio traduce los bloqueadores al idioma de la petición.
 func (a *App) bloqueadoresDeEnvio(r *http.Request, bloqueadores []models.Bloqueador) []views.BloqueadorDeEnvio {
-	idioma := idiomaDe(r)
-	etiqueta := a.etiquetas(r)
 	lista := make([]views.BloqueadorDeEnvio, 0, len(bloqueadores))
 	for _, b := range bloqueadores {
-		nombre := etiqueta(b.Campo)
-		if b.Requisito != nil {
-			// El nombre de un documento es contenido editorial de la convocatoria.
-			nombre = b.Requisito.EtiquetaES
-			if idioma == models.IdiomaEN && b.Requisito.EtiquetaEN != "" {
-				nombre = b.Requisito.EtiquetaEN
-			}
-		}
-		mensaje := a.vistas.T(idioma, b.Clave)
-		if strings.Contains(mensaje, "%s") {
-			mensaje = fmt.Sprintf(mensaje, nombre)
-		}
-		traducido := views.BloqueadorDeEnvio{Seccion: b.Seccion, Campo: b.Campo, Mensaje: mensaje}
+		traducido := views.BloqueadorDeEnvio{Seccion: b.Seccion, Campo: b.Campo, Mensaje: a.mensajeDeBloqueador(idiomaDe(r), b)}
 		if b.ObraID != 0 {
-			obraID := b.ObraID
-			traducido.ObraID = &obraID
+			traducido.ObraID = &b.ObraID
+		}
+		if b.CompositorID != 0 {
+			traducido.CompositorID = &b.CompositorID
 		}
 		lista = append(lista, traducido)
 	}
@@ -357,6 +361,26 @@ func (a *App) apiGuardarObra(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, resultado, err := a.datos.GuardarCamposDeObra(r.Context(), sesionDe(r).Usuario.ID, id, campos)
+	if a.falloDatos(w, r, err) {
+		return
+	}
+	a.responderGuardado(w, r, resultado)
+}
+
+// PATCH /api/v1/compositores/{id}   — autoguardado de los datos de un compositor
+//
+// Un compositor existe mientras alguna obra lleve su nombre: no se crea ni se
+// borra aquí, sino al guardar «obra.compositor» (ADR 0033).
+func (a *App) apiGuardarCompositor(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	campos, ok := a.camposDeEntrada(w, r)
+	if !ok {
+		return
+	}
+	_, resultado, err := a.datos.GuardarCamposDeCompositor(r.Context(), sesionDe(r).Usuario.ID, id, campos)
 	if a.falloDatos(w, r, err) {
 		return
 	}

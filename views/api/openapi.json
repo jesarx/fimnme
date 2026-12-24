@@ -2588,7 +2588,8 @@
                     "type": "string",
                     "enum": [
                       "postulacion",
-                      "obra"
+                      "obra",
+                      "compositor"
                     ]
                   },
                   "obligatorio": {
@@ -5972,6 +5973,112 @@
         ]
       }
     },
+    "/api/v1/compositores/{id}": {
+      "patch": {
+        "tags": [
+          "Postulaciones"
+        ],
+        "summary": "Autoguardado de los datos de un compositor de las obras",
+        "x-perfiles": [
+          "titular de la postulación"
+        ],
+        "responses": {
+          "200": {
+            "description": "Se guardó al menos un campo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Guardado"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "campos": {
+                    "type": "object",
+                    "description": "Ruta canónica → valor (texto, entero o null para vaciar)",
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "campos"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ],
+        "description": "Un compositor existe mientras alguna obra de Intérpretes lleve su nombre en «obra.compositor»: no se crea ni se borra por separado. Su semblanza («compositor.semblanza») y su fotografía se capturan una sola vez aunque haya varias obras suyas."
+      }
+    },
     "/api/v1/openapi.json": {
       "get": {
         "tags": [
@@ -7154,6 +7261,10 @@
                     "type": "integer",
                     "description": "Obra a la que pertenece el elemento; se omite si es de la postulación"
                   },
+                  "compositor_id": {
+                    "type": "integer",
+                    "description": "Compositor al que se refiere; nunca junto con obra_id"
+                  },
                   "justificacion": {
                     "type": "string"
                   }
@@ -7532,7 +7643,7 @@
         "tags": [
           "Documentos"
         ],
-        "summary": "Sube un documento de la postulación o de una obra",
+        "summary": "Sube un documento de la postulación, de un compositor o de una obra",
         "x-perfiles": [
           "titular de la postulación"
         ],
@@ -7620,6 +7731,10 @@
                   "obra_id": {
                     "type": "integer",
                     "description": "Obra a la que pertenece el documento; se omite si es de la postulación"
+                  },
+                  "compositor_id": {
+                    "type": "integer",
+                    "description": "Compositor al que se refiere; nunca junto con obra_id"
                   },
                   "reemplaza": {
                     "type": "integer",
@@ -8877,6 +8992,10 @@
                           "type": "integer",
                           "description": "Obra a la que pertenece el elemento; se omite si es de la postulación"
                         },
+                        "compositor_id": {
+                          "type": "integer",
+                          "description": "Compositor al que se refiere; nunca junto con obra_id"
+                        },
                         "problema": {
                           "type": "string",
                           "description": "Qué hay que corregir; obligatorio"
@@ -9534,7 +9653,8 @@
                     "type": "string",
                     "enum": [
                       "postulacion",
-                      "obra"
+                      "obra",
+                      "compositor"
                     ]
                   },
                   "obligatorio": {
@@ -10877,6 +10997,43 @@
                       "null"
                     ]
                   }
+                },
+                "compositor_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Compositor de la obra; null en Compositores"
+                }
+              }
+            }
+          },
+          "compositores": {
+            "type": "array",
+            "description": "Compositores de las obras (sólo Intérpretes), por orden de aparición",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "obras": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                },
+                "campos": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
                 }
               }
             }
@@ -11014,6 +11171,13 @@
                     "null"
                   ]
                 },
+                "compositor_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Compositor al que se refiere; nunca junto con obra_id"
+                },
                 "mensaje": {
                   "type": "string"
                 }
@@ -11025,7 +11189,7 @@
           },
           "requisitos": {
             "type": "array",
-            "description": "Documentos que se piden: a la postulación (obra_id null) y a cada obra, según su dotación",
+            "description": "Documentos que se piden: a la postulación (obra_id y compositor_id null), a cada compositor y a cada obra, según su dotación",
             "items": {
               "type": "object",
               "properties": {
@@ -11037,6 +11201,13 @@
                     "integer",
                     "null"
                   ]
+                },
+                "compositor_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Compositor al que se refiere; nunca junto con obra_id"
                 },
                 "etiqueta_es": {
                   "type": "string"
@@ -11085,6 +11256,13 @@
                     "integer",
                     "null"
                   ]
+                },
+                "compositor_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Compositor al que se refiere; nunca junto con obra_id"
                 },
                 "version": {
                   "type": "integer"
@@ -11204,6 +11382,13 @@
                             "null"
                           ]
                         },
+                        "compositor_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Compositor al que se refiere; nunca junto con obra_id"
+                        },
                         "etiqueta": {
                           "type": "string"
                         },
@@ -11238,6 +11423,13 @@
                             "integer",
                             "null"
                           ]
+                        },
+                        "compositor_id": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "description": "Compositor al que se refiere; nunca junto con obra_id"
                         },
                         "etiqueta": {
                           "type": "string"
@@ -11377,6 +11569,13 @@
                         "null"
                       ]
                     },
+                    "compositor_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Compositor al que se refiere; nunca junto con obra_id"
+                    },
                     "revisor_id": {
                       "type": "integer"
                     },
@@ -11450,6 +11649,13 @@
                               "null"
                             ]
                           },
+                          "compositor_id": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Compositor al que se refiere; nunca junto con obra_id"
+                          },
                           "etiqueta": {
                             "type": "string"
                           },
@@ -11484,6 +11690,13 @@
                               "integer",
                               "null"
                             ]
+                          },
+                          "compositor_id": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "description": "Compositor al que se refiere; nunca junto con obra_id"
                           },
                           "etiqueta": {
                             "type": "string"
@@ -11538,6 +11751,13 @@
                         "integer",
                         "null"
                       ]
+                    },
+                    "compositor_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Compositor al que se refiere; nunca junto con obra_id"
                     },
                     "etiqueta": {
                       "type": "string"
@@ -11725,6 +11945,13 @@
                         "integer",
                         "null"
                       ]
+                    },
+                    "compositor_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "description": "Compositor al que se refiere; nunca junto con obra_id"
                     },
                     "mensaje": {
                       "type": "string"

@@ -327,7 +327,7 @@ func (a *App) vistaDeFicha(r *http.Request, u *unidadDelJurado) *vistaFicha {
 			continue
 		}
 		paso := a.vistaDe(r, u.ab, seccion)
-		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), Grupos: paso.Grupos}
+		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), Grupos: paso.Grupos, Compositores: paso.Compositores}
 		for _, obra := range paso.Obras {
 			if !v.EsObra || obra.ID == v.ObraID {
 				resumen.Obras = append(resumen.Obras, obra)

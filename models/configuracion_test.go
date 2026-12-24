@@ -197,7 +197,7 @@ func TestRequisitosAplicablesPorDotacion(t *testing.T) {
 func TestValoresInicialesSonValidos(t *testing.T) {
 	for _, tipo := range []TipoConvocatoria{TipoInterpretes, TipoCompositores} {
 		for _, rq := range RequisitosIniciales(tipo) {
-			if errores := ValidarRequisito(rq, ConfiguracionConvocatoria{}); len(errores) != 0 {
+			if errores := ValidarRequisito(rq, ConfiguracionConvocatoria{Convocatoria: Convocatoria{Tipo: tipo}}); len(errores) != 0 {
 				t.Errorf("%s/%s: %s", tipo, rq.Clave, claves(errores))
 			}
 		}

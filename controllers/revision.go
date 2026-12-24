@@ -175,14 +175,14 @@ func (a *App) apiObservarPostulacion(w http.ResponseWriter, r *http.Request) {
 // entradaElemento identifica en una petición un elemento de la postulación:
 // un campo (por su ruta) o un documento (por la clave de su requisito).
 type entradaElemento struct {
-	Clase  string `json:"clase"` // "campo" o "documento"
-	Campo  string `json:"campo"`
-	ObraID int64  `json:"obra_id"`
+	Clase string `json:"clase"` // "campo" o "documento"
+	Campo string `json:"campo"`
+	models.Parte
 }
 
 // POST /api/v1/postulaciones/{id}/subsanaciones   — solicita una subsanación
 //
-// Cuerpo: {"problemas": [{"clase", "campo", "obra_id", "problema"}],
+// Cuerpo: {"problemas": [{"clase", "campo", "obra_id" o "compositor_id", "problema"}],
 // "fecha_limite": "…", "nota": "…"}. Los documentos dictaminados como
 // inválidos se añaden solos a la lista, con el motivo de su dictamen.
 func (a *App) apiSolicitarSubsanacion(w http.ResponseWriter, r *http.Request) {
@@ -205,7 +205,7 @@ func (a *App) apiSolicitarSubsanacion(w http.ResponseWriter, r *http.Request) {
 	nueva := models.NuevaSubsanacion{FechaLimite: entrada.FechaLimite, Nota: entrada.Nota}
 	for _, problema := range entrada.Problemas {
 		nueva.Problemas = append(nueva.Problemas, models.ProblemaSubsanacion{
-			Clase: models.ClaseProblema(problema.Clase), Campo: problema.Campo, ObraID: problema.ObraID, Problema: problema.Problema,
+			Clase: models.ClaseProblema(problema.Clase), Campo: problema.Campo, Parte: problema.Parte, Problema: problema.Problema,
 		})
 	}
 	if a.falloDatos(w, r, a.solicitarSubsanacion(r, p, nueva)) {
@@ -230,16 +230,12 @@ func (a *App) solicitarSubsanacion(r *http.Request, p models.Postulacion, nueva 
 	componer := func(p models.Postulacion, cfg models.ConfiguracionConvocatoria, titular models.Usuario, n models.NuevaSubsanacion) (models.CorreoSaliente, error) {
 		idioma := titular.Idioma
 		nombrar := a.nombreDeElemento(idioma, cfg)
-		ordenDeObra := make(map[int64]int)
-		for _, obra := range p.Obras {
-			ordenDeObra[obra.ID] = obra.Orden
-		}
-		// Un renglón por problema: «• Partitura (obra 2): está incompleta».
+		// Un renglón por problema: «• Partitura (Obra 2): está incompleta».
 		var lista strings.Builder
 		for _, problema := range n.Problemas {
 			elemento := nombrar(problema.Clase, problema.Campo)
-			if problema.ObraID != 0 {
-				elemento = a.vistas.T(idioma, "subsanacion.elemento_de_obra", elemento, ordenDeObra[problema.ObraID])
+			if parte := a.nombreDeParte(idioma, p, problema.Parte); parte != "" {
+				elemento += " (" + parte + ")"
 			}
 			fmt.Fprintf(&lista, "• %s: %s\n", elemento, strings.TrimSpace(problema.Problema))
 		}
@@ -257,7 +253,7 @@ func (a *App) solicitarSubsanacion(r *http.Request, p models.Postulacion, nueva 
 
 // POST /api/v1/postulaciones/{id}/desbloqueos   — el postulante pide corregir algo no señalado
 //
-// Cuerpo: {"clase", "campo", "obra_id", "justificacion"}.
+// Cuerpo: {"clase", "campo", "obra_id" o "compositor_id", "justificacion"}.
 func (a *App) apiSolicitarDesbloqueo(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	var entrada struct {
@@ -268,7 +264,7 @@ func (a *App) apiSolicitarDesbloqueo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	solicitud := models.SolicitudDesbloqueo{
-		Clase: models.ClaseProblema(entrada.Clase), Campo: entrada.Campo, ObraID: entrada.ObraID, Justificacion: entrada.Justificacion,
+		Clase: models.ClaseProblema(entrada.Clase), Campo: entrada.Campo, Parte: entrada.Parte, Justificacion: entrada.Justificacion,
 	}
 	if a.falloDatos(w, r, a.datos.SolicitarDesbloqueo(r.Context(), a.actorDe(r), sesionDe(r).Usuario.ID, id, solicitud)) {
 		return

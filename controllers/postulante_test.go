@@ -241,10 +241,10 @@ func TestFormularioPorPasos(t *testing.T) {
 
 	// --- Propuesta de concierto: fuera de la Ciudad de México, la sede es obligatoria.
 	w = ana.get(base + "/concierto")
-	esperar(t, w, http.StatusOK, "Paso 2 de 5", "Sede del concierto", "Si propones el concierto fuera de la Ciudad de México", "(si aplica)")
+	esperar(t, w, http.StatusOK, "Paso 2 de 5", "Sede del concierto", "Elige primero el estado")
+	noAparece(t, w, `name="concierto.sede_nombre"`) // sin saber el estado no se pide nada de la sede
 	w = ana.htmx(base+"/campos", url.Values{"seccion": {"concierto"}, "concierto.entidad": {"JAL"}, "concierto.sede_nombre": {"Teatro Degollado"}})
 	esperar(t, w, http.StatusOK, `id="g-sede" hx-swap-oob="true"`, "Propones el concierto fuera de la Ciudad de México", `value="Teatro Degollado"`)
-	noAparece(t, w, "(si aplica)")
 	// Fecha y hora con la convención mexicana: se escriben dd/mm/aaaa y hh:mm
 	// de 24 horas (también d/m/aaaa y h:mm), se guardan en ISO y vuelven
 	// dd/mm/aaaa. No son controles del navegador, que usarían SU formato.
@@ -262,7 +262,13 @@ func TestFormularioPorPasos(t *testing.T) {
 		t.Errorf("una fecha inválida no debe guardarse: %q", p.Campos["concierto.fecha_concierto"])
 	}
 	w = ana.htmx(base+"/campos", url.Values{"seccion": {"concierto"}, "concierto.entidad": {"CDMX"}})
-	esperar(t, w, http.StatusOK, "no hace falta que indiques la sede")
+	esperar(t, w, http.StatusOK, "la CNMO elegirá la sede, la fecha y el horario")
+	noAparece(t, w, `name="concierto.sede_nombre"`, `name="concierto.sede_contacto"`)
+	// Y lo que se intente capturar de la sede no entra.
+	ana.htmx(base+"/campos", url.Values{"seccion": {"concierto"}, "concierto.sede_nombre": {"Otro teatro"}})
+	if p = e.postulacionDe(id); p.Campos["concierto.sede_nombre"] == "Otro teatro" {
+		t.Error("en la Ciudad de México no se captura la sede")
+	}
 
 	// --- Cambio de subcategoría: sólo confirmando, y borra los datos generales.
 	esperar(t, ana.post(base+"/subcategoria", url.Values{"subcategoria": {"solista"}}), http.StatusUnprocessableEntity, "confirma el cambio")

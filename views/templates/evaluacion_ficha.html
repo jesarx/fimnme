@@ -38,7 +38,9 @@
     {{- range $v.Secciones}}
     <section class="grupo resumen__paso" id="r-{{.Seccion}}" aria-labelledby="t-r-{{.Seccion}}">
       <h2 class="titulo-seccion" id="t-r-{{.Seccion}}">{{.Titulo}}</h2>
-      {{- range .Grupos}}{{range .Campos}}
+      {{- range .Grupos}}
+      {{- if and .Nota (not .Campos)}}<p class="nota">{{.Nota}}</p>{{end}}
+      {{- range .Campos}}
       {{template "pcampo" (dict "P" $ "C" .)}}
       {{- end}}{{end}}
       {{- if .Integrantes}}
@@ -57,6 +59,7 @@
         {{- end}}
       </div>
       {{- end}}
+      {{template "resumen_compositores" (dict "P" $ "S" .)}}
     </section>
     {{- end}}
 
