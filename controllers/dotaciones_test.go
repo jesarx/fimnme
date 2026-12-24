@@ -96,6 +96,9 @@ func TestOtrasDotacionesYSolistas(t *testing.T) {
 	if campos := eva.rechaza("PATCH", fmt.Sprintf("/api/v1/obras/%d", obraID), obj{"campos": obj{"obra.dotacion_otra": "Arpa"}}); fmt.Sprint(campos) != "[obra.dotacion_otra]" {
 		t.Errorf("precisar una dotación del catálogo: %v", campos)
 	}
+	// Retirada del catálogo, la obra que ya la eligió sigue diciendo cuál es.
+	admin.exige(http.StatusOK, "PUT", fmt.Sprintf("/api/v1/dotaciones/%d", piano), obj{"nombre_es": "Piano", "activa": false, "varios_instrumentistas": false})
+	esperar(t, eva.get(base+"/obras"), http.StatusOK, fmt.Sprintf(`<option value="%d" selected>Piano</option>`, piano))
 }
 
 // Quien ya inició sesión no lee «crear cuenta»: ve lo que puede hacer.

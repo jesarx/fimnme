@@ -493,7 +493,8 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 	if cambios, err := a.datos.DiferenciasDelUltimoEnvio(r.Context(), p.ID); err == nil {
 		for _, cambio := range cambios {
 			v.Cambios = append(v.Cambios, vistaCambio{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, cambio.Clase, cambio.Campo, cambio.Parte),
-				Antes: cambio.Antes, Despues: cambio.Despues})
+				Antes:   a.valorDeCambio(idioma, pr.ab, cambio, cambio.Antes, "revision.cambio_archivo_antes"),
+				Despues: a.valorDeCambio(idioma, pr.ab, cambio, cambio.Despues, "revision.cambio_archivo_despues")})
 		}
 	} else {
 		a.log.Error("leer las diferencias del último envío", "postulacion", p.ID, "error", err)
@@ -546,6 +547,31 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 		}
 	}
 	return v
+}
+
+// valorDeCambio escribe un valor de la comparación entre dos envíos como lo
+// muestra el resto de la página: una opción por su texto y no por su clave,
+// una fecha en palabras. De un archivo la comparación sólo trae el inicio de
+// su suma, que no le dice nada a quien revisa: se pone claveArchivo.
+func (a *App) valorDeCambio(idioma string, ab *postulacionAbierta, cambio models.CambioDeEnvio, valor, claveArchivo string) string {
+	if valor == "" {
+		return ""
+	}
+	if cambio.Clase == models.ProblemaDocumento {
+		return a.vistas.T(idioma, claveArchivo)
+	}
+	buscar := ab.formulario.Campo
+	switch {
+	case cambio.Parte.ObraID != 0:
+		buscar = ab.formulario.CampoDeObra
+	case cambio.Parte.CompositorID != 0:
+		buscar = ab.formulario.CampoDeCompositor
+	}
+	def, existe := buscar(cambio.Campo)
+	if !existe {
+		return valor // una lista (integrantes, videos, obras), que ya es texto
+	}
+	return a.campoDeVista(idioma, ab, def, map[string]string{cambio.Campo: valor}, cambio.Parte).Texto
 }
 
 // anclaDeElementoEnRevision lleva, en la vista de revisión, al elemento

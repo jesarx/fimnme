@@ -1018,6 +1018,8 @@
   "revision.cambio_elemento": "Elemento",
   "revision.cambio_antes": "Antes",
   "revision.cambio_despues": "Después",
+  "revision.cambio_archivo_antes": "Archivo anterior",
+  "revision.cambio_archivo_despues": "Archivo nuevo",
   "revision.dictamen_valido": "Válido",
   "revision.dictamen_invalido": "Inválido",
   "revision.dictamen_pendiente": "Sin dictaminar",

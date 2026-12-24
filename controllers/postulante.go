@@ -472,7 +472,9 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 	case models.CampoDotacion:
 		c.Control = "seleccion"
 		for _, d := range ab.cfg.Dotaciones {
-			if !d.Activa {
+			// Una dotación retirada ya no se ofrece, pero la obra que la
+			// eligió debe seguir diciendo cuál es.
+			if !d.Activa && strconv.FormatInt(d.ID, 10) != c.Valor {
 				continue
 			}
 			nombre := d.NombreES

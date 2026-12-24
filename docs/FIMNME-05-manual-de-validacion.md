@@ -122,6 +122,7 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-REV-01 | §1.B.2 | A+M | `TestRevisionSubsanacionYDictamen`, `TestReglasDeLaSubsanacion`; a mano, señalar un documento y un campo y pedir subsanación | El postulante puede corregir **exactamente** lo señalado y nada más. |
 | V-REV-02 | §1.B.2 | A | `TestSolicitudDeDesbloqueo`, `TestSubsanacionDesdeLaPagina` | Pedir desbloqueo de algo no señalado exige justificación; el revisor concede o niega. |
 | V-REV-03 | §1.B.2 | A | `TestDiferenciasDeEnvio` | Tras el reenvío, el revisor ve qué cambió. |
+| V-REV-05 | §1.B.2 | A+M | `TestCambiosLegiblesTrasElReenvio`; a mano, el guion `deploy/pruebas/REVISION.md` con las postulaciones de `make postulaciones-de-prueba` | Las cinco postulaciones se dictaminan como dice el guion. |
 | V-REV-04 | §1.B.3 | M | Pasar la convocatoria a evaluación y revisar el buzón del postulante | Después de la revisión documental el sistema no le escribe. |
 
 ### 3.6 Evaluación, etapas y cuotas
@@ -219,7 +220,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **238 pruebas, 0 fallas** (versión 1.0.0-beta.3). |
+| V-ENT-01 | `make verificar` en verde: **239 pruebas, 0 fallas** (versión 1.0.0-beta.3). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |
