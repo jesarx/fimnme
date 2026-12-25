@@ -3429,42 +3429,111 @@ html:has(.barra-revision:focus-within) {
   flex: 1 1 28rem;
 }
 
-/* La matriz es ancha (tres jurados por dos criterios): se desplaza a lo
-   ancho dentro de su contenedor, y la primera columna con el folio queda a la
-   vista. */
+/* La matriz se proyecta en la reunión con el jurado: una columna angosta por
+   jurado y criterio, para que quepa a lo ancho. En pantallas chicas se
+   desplaza dentro de su contenedor. */
+.matriz__claves {
+  margin: 0 0 var(--e2);
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+}
+
+.matriz__claves b {
+  color: var(--tinta);
+}
+
 .matriz th,
 .matriz td {
+  padding: var(--e2);
   vertical-align: top;
 }
 
-.matriz__jurado {
-  text-align: center;
-  border-left: 1px solid var(--borde);
+.matriz abbr {
+  text-decoration: none;
+  cursor: help;
 }
 
-.matriz__criterio {
-  min-width: 6rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0;
+.matriz__jurado {
+  border-left: 1px solid var(--borde);
   text-align: center;
-  text-transform: none;
+  white-space: nowrap;
+}
+
+.matriz .matriz__criterio,
+.matriz .matriz__calificacion {
+  width: 2rem;
+  padding-inline: var(--e1);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.matriz__criterio--primero,
+.matriz__calificacion--primera,
+.matriz__tras,
+.matriz__excusa {
+  border-left: 1px solid var(--borde);
 }
 
 .matriz__numero {
   text-align: center;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
-.matriz__postulante {
-  min-width: 13rem;
+.matriz__puntaje {
+  font-size: 1.125rem;
+}
+
+.matriz .matriz__postulante {
+  min-width: 12rem;
+  font-weight: 400;
+}
+
+.matriz__nombre {
+  display: block;
+  font-weight: 600;
+}
+
+.matriz__detalle,
+.matriz__nota {
+  display: block;
+  color: var(--tinta-suave);
+  font-size: 0.8125rem;
+  font-weight: 400;
 }
 
 .matriz__excusa {
   color: var(--tinta-suave);
   font-style: italic;
   text-align: center;
+}
+
+.matriz__pago {
+  font-variant-numeric: tabular-nums;
+}
+
+.matriz__seleccion {
+  min-width: 7.5rem;
+}
+
+.matriz__seleccion form {
+  margin: 0;
+}
+
+.matriz__elegida > * {
+  background: var(--acento-fondo);
+}
+
+.matriz__elegida .matriz__detalle,
+.matriz__elegida .matriz__nota,
+.matriz__elegida .matriz__excusa,
+.matriz__elegida .campo__vacio {
+  color: var(--tinta);
+}
+
+.matriz .matriz__elegida a,
+.matriz .matriz__elegida summary,
+.matriz .matriz__elegida .boton-texto {
+  color: inherit;
 }
 
 .matriz__observaciones {
@@ -3487,25 +3556,232 @@ html:has(.barra-revision:focus-within) {
   white-space: pre-line;
 }
 
-.matriz__dictamen {
-  min-width: 12rem;
+/* El presupuesto: el medidor, la barra al pie de la matriz y la nómina. */
+.barra-cuenta__cifras {
+  display: flex;
+  flex: 1 1 24rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1) var(--e5);
 }
 
-.matriz__formulario {
+.barra-cuenta__cifras p {
+  margin: 0;
+}
+
+.barra-cuenta__cifras b,
+.cifras dd,
+.nomina__numero {
+  font-variant-numeric: tabular-nums;
+}
+
+.cuenta--excedida {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.cuenta__medidor {
+  flex: 0 1 10rem;
+  width: 10rem;
+  height: 0.875rem;
+}
+
+.cuenta__medidor--ancho {
+  display: block;
+  width: 100%;
+  height: 1.25rem;
+}
+
+.cuenta__medidor::-webkit-meter-optimum-value {
+  background: var(--acento);
+}
+
+.cuenta__medidor::-moz-meter-bar {
+  background: var(--acento);
+}
+
+.cifras {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--e3);
+  margin: 0 0 var(--e4);
+}
+
+.cifras > div {
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+}
+
+.cifras dt {
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+}
+
+.cifras dd {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.cifras > .cifras__principal {
+  border-color: var(--acento);
+  background: var(--acento-fondo);
+}
+
+.cifras__principal dt {
+  color: inherit;
+}
+
+.nomina .nomina__numero {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.nomina .tabla__detalle {
+  font-weight: 400;
+}
+
+.nomina tfoot th,
+.nomina tfoot td {
+  border-top: 2px solid var(--borde-fuerte);
+  font-weight: 700;
+}
+
+/* Las seleccionadas y su ficha. */
+.descargas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--e4);
+}
+
+.descargas__grupo {
+  display: flex;
+  flex-direction: column;
+}
+
+.descargas__titulo {
+  margin: 0 0 var(--e1);
+  font-size: 1rem;
+}
+
+.descargas__botones {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--e1) var(--e2);
-  align-items: center;
+  gap: var(--e2);
+  margin: auto 0 0;
 }
 
-.matriz__formulario select {
-  min-height: 2.25rem;
-  padding: var(--e1) var(--e2);
-  border: 1px solid var(--borde-fuerte);
+.seleccionadas {
+  display: grid;
+  gap: var(--e3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.seleccionada {
+  display: grid;
+  gap: var(--e2) var(--e5);
+  padding: var(--e4);
+  border: 1px solid var(--borde);
   border-radius: var(--radio);
-  background: var(--control-fondo);
-  color: var(--tinta);
-  font: inherit;
+  background: var(--superficie);
+}
+
+.seleccionada__cabeza p,
+.seleccionada__nombre {
+  margin: 0;
+}
+
+.seleccionada__nombre {
+  font-size: 1.125rem;
+}
+
+.seleccionada__obras {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.seleccionada__datos {
+  display: grid;
+  gap: var(--e2) var(--e4);
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.seleccionada__datos dt,
+.ficha-datos dt {
+  color: var(--tinta-suave);
+  font-size: 0.8438rem;
+}
+
+.seleccionada__datos dd,
+.ficha-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .seleccionada {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .seleccionada__cabeza {
+    grid-column: 1 / -1;
+  }
+}
+
+.ficha-paso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--e5);
+  margin-bottom: var(--e4);
+}
+
+.ficha-paso p {
+  margin: 0;
+}
+
+.ficha-paso__nav {
+  display: flex;
+  gap: var(--e4);
+}
+
+.ficha-datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--e3) var(--e5);
+  margin: 0 0 var(--e4);
+}
+
+.ficha__apartado {
+  margin: var(--e4) 0 var(--e2);
+  font-size: 1.0625rem;
+}
+
+.ficha__integrantes {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.ficha__obra {
+  margin-bottom: var(--e4);
+}
+
+.ficha__obra h4,
+.ficha__obra .nota {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.ficha__texto {
+  max-width: 65ch;
+  margin: var(--e1) 0 var(--e3);
+  white-space: pre-line;
 }
 
 .reporte__campos {
@@ -3515,34 +3791,6 @@ html:has(.barra-revision:focus-within) {
 .reporte__guardar {
   display: grid;
   gap: var(--e2);
-}
-
-.nomina {
-  display: grid;
-  gap: var(--e3);
-  margin: 0;
-  padding-left: 1.5rem;
-}
-
-.nomina__nombre {
-  margin: 0;
-  font-weight: 600;
-}
-
-.nomina__obras {
-  margin: var(--e1) 0 0;
-  padding-left: 1.25rem;
-}
-
-.nomina__semblanza {
-  margin: var(--e1) 0 0;
-  color: var(--tinta-suave);
-  font-size: 0.9375rem;
-}
-
-.nomina__suma {
-  font-size: 0.75rem;
-  overflow-wrap: anywhere;
 }
 
 /* --- Archivo (paso 13c) -------------------------------------------------- */

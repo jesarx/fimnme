@@ -7665,12 +7665,12 @@
         ]
       }
     },
-    "/api/v1/postulaciones/{id}/dictamen-final": {
+    "/api/v1/postulaciones/{id}/seleccion": {
       "put": {
         "tags": [
           "Evaluación"
         ],
-        "summary": "Registra el resultado de una postulación",
+        "summary": "Selecciona una postulación, o deja de seleccionarla",
         "x-perfiles": [
           "admin_sistema"
         ],
@@ -7736,7 +7736,7 @@
             }
           }
         },
-        "description": "No se comunica al postulante: el resultado se da a conocer fuera del sistema.",
+        "description": "En Compositores se elige cada obra y obra_id es obligatorio; la postulación queda seleccionada si lo está al menos una de las suyas. En Intérpretes se rechaza si lo disponible del presupuesto no alcanza para pagarla. Se admite en evaluación y con la convocatoria cerrada. No se comunica al postulante: el resultado se da a conocer fuera del sistema.",
         "parameters": [
           {
             "name": "id",
@@ -7755,24 +7755,552 @@
               "schema": {
                 "type": "object",
                 "properties": {
-                  "dictamen": {
-                    "type": "string",
-                    "enum": [
-                      "seleccionada",
-                      "no_seleccionada",
-                      "lista_espera",
-                      ""
-                    ],
-                    "description": "Vacío lo retira"
+                  "seleccionada": {
+                    "type": "boolean"
+                  },
+                  "obra_id": {
+                    "type": "integer",
+                    "description": "Sólo en Compositores, y ahí es obligatorio"
                   }
                 },
                 "required": [
-                  "dictamen"
+                  "seleccionada"
                 ]
               }
             }
           }
         },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/convocatorias/{id}/presupuesto": {
+      "put": {
+        "tags": [
+          "Convocatorias"
+        ],
+        "summary": "Define el presupuesto y el tabulador de pagos",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuración de la convocatoria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Configuracion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Sólo Intérpretes, y también con la convocatoria cerrada; no archivada. El presupuesto limita cuántas postulaciones se seleccionan; 0 = sin definir, sin tope. Bajarlo no quita selecciones.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "presupuesto": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "En pesos sin centavos"
+                  },
+                  "tabulador": {
+                    "type": "object",
+                    "description": "Pago total por agrupación, en pesos sin centavos",
+                    "properties": {
+                      "solista": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "duo": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "trio": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "cuarteto": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "ensamble": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "solista",
+                      "duo",
+                      "trio",
+                      "cuarteto",
+                      "ensamble"
+                    ]
+                  }
+                },
+                "required": [
+                  "presupuesto",
+                  "tabulador"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/convocatorias/{id}/nomina": {
+      "get": {
+        "tags": [
+          "Evaluación"
+        ],
+        "summary": "Nómina: presupuesto y pagos",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "Lo asignado, lo comprometido, lo disponible y a quién se paga",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Nomina"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Sólo Intérpretes. En CSV, un renglón por agrupación seleccionada; queda registrada como un reporte.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "json (por omisión) o csv",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "separador",
+            "in": "query",
+            "required": false,
+            "description": "coma o punto_y_coma",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/postulaciones/{id}/ficha": {
+      "get": {
+        "tags": [
+          "Expediente"
+        ],
+        "summary": "Programa de mano o ficha completa de una seleccionada",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "El documento",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Un documento para editar. Sólo de postulaciones seleccionadas; en Compositores, con las obras elegidas. Queda registrado como descarga.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "contenido",
+            "in": "query",
+            "required": false,
+            "description": "«programa» (por omisión): el programa de mano —integrantes, obras, notas y semblanzas—, sin datos de contacto. «completo»: todo lo capturado, con el contacto y el pago",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "programa",
+                "completo"
+              ]
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "docx (por omisión) o txt",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "txt"
+              ]
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/convocatorias/{id}/fichas": {
+      "get": {
+        "tags": [
+          "Expediente"
+        ],
+        "summary": "Programas de mano o fichas completas de todas las seleccionadas",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "El documento",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Lo mismo que la ficha de una postulación, de todas las seleccionadas en un solo documento, una por página.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "contenido",
+            "in": "query",
+            "required": false,
+            "description": "«programa» (por omisión): el programa de mano —integrantes, obras, notas y semblanzas—, sin datos de contacto. «completo»: todo lo capturado, con el contacto y el pago",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "programa",
+                "completo"
+              ]
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "docx (por omisión) o txt",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "txt"
+              ]
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "security": [
           {
             "sesion": []
@@ -11020,6 +11548,39 @@
               "$ref": "#/components/schemas/Etapa"
             }
           },
+          "presupuesto": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Intérpretes: lo asignado para pagar a las agrupaciones, en pesos; null = sin definir"
+          },
+          "tabulador": {
+            "type": "object",
+            "description": "Pago total por agrupación, en pesos sin centavos",
+            "properties": {
+              "solista": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "duo": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "trio": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cuarteto": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "ensamble": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
           "dotaciones": {
             "type": "array",
             "items": {
@@ -12210,9 +12771,16 @@
             },
             "description": "Sólo para quien revisa o supervisa; el postulante no lo recibe"
           },
-          "dictamen_final": {
-            "type": "string",
-            "description": "Resultado del proceso; sólo lo recibe la supervisión"
+          "seleccionada": {
+            "type": "boolean",
+            "description": "Sólo la recibe la supervisión"
+          },
+          "obras_seleccionadas": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Compositores: las obras elegidas. Sólo la supervisión"
           },
           "anonimizada_at": {
             "type": "string",
@@ -12759,11 +13327,23 @@
                 "estado": {
                   "type": "string"
                 },
-                "dictamen_final": {
+                "seleccionada": {
+                  "type": "boolean"
+                },
+                "agrupacion": {
                   "type": [
                     "string",
                     "null"
-                  ]
+                  ],
+                  "enum": [
+                    "solista",
+                    "duo",
+                    "trio",
+                    "cuarteto",
+                    "ensamble",
+                    null
+                  ],
+                  "description": "Según el número de integrantes; de ella depende el pago. null en Compositores"
                 },
                 "evaluaciones": {
                   "type": "array",
@@ -12815,6 +13395,92 @@
                 "puntaje": {
                   "type": "number",
                   "description": "Suma llevada a tres jurados; por él se ordena, para que una excusa no perjudique"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Nomina": {
+        "type": "object",
+        "properties": {
+          "presupuesto": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "comprometido": {
+            "type": "integer"
+          },
+          "disponible": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Negativo si lo seleccionado rebasa el presupuesto; null si no está definido"
+          },
+          "desglose": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "agrupacion": {
+                  "type": "string"
+                },
+                "tarifa": {
+                  "type": "integer"
+                },
+                "seleccionadas": {
+                  "type": "integer"
+                },
+                "subtotal": {
+                  "type": "integer"
+                },
+                "caben": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "description": "Cuántas más de este tipo paga lo disponible"
+                }
+              }
+            }
+          },
+          "seleccionadas": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "postulacion_id": {
+                  "type": "integer"
+                },
+                "folio": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "agrupacion": {
+                  "type": "string"
+                },
+                "integrantes": {
+                  "type": "integer"
+                },
+                "monto": {
+                  "type": "integer"
+                },
+                "responsable": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "telefono": {
+                  "type": "string"
+                },
+                "residencia": {
+                  "type": "string"
                 }
               }
             }

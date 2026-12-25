@@ -140,7 +140,14 @@ func (a *App) responderPostulacion(w http.ResponseWriter, r *http.Request, estad
 	// El resultado final sólo lo ve la supervisión: ni el postulante ni el
 	// jurado ni el revisor (el resultado se comunica fuera del sistema).
 	if models.PuedeSupervisar(sesion) {
-		cuerpo["dictamen_final"] = p.DictamenFinal
+		cuerpo["seleccionada"] = p.Seleccionada
+		var obras []int64
+		for _, obra := range p.Obras {
+			if obra.Seleccionada {
+				obras = append(obras, obra.ID)
+			}
+		}
+		cuerpo["obras_seleccionadas"] = append([]int64{}, obras...)
 	}
 	if !p.AnonimizadaAt.IsZero() {
 		cuerpo["anonimizada_at"] = p.AnonimizadaAt.UTC().Format(time.RFC3339)

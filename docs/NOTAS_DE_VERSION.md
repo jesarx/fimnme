@@ -1,5 +1,50 @@
 # Notas de versión
 
+## 1.0.0-beta.6 · 25 de diciembre de 2026
+
+Seleccionar con el presupuesto a la vista, y salidas para quienes producen el Foro.
+Decisiones en el
+[ADR 0037](adr/0037-seleccion-con-presupuesto-y-salidas-para-produccion.md).
+
+### Para la reunión con el jurado
+
+- **La matriz de resultados cabe en la pantalla**: una columna de un dígito por jurado y
+  criterio, con su clave arriba.
+- **Seleccionar es un clic**, y la página no se mueve. Ya no hay «lista de espera» ni «no
+  seleccionada».
+- **El presupuesto está siempre a la vista** (Intérpretes): seleccionadas, comprometido y
+  disponible. Lo que ya no alcanza no se puede seleccionar.
+- En Compositores se selecciona **cada obra**.
+
+### Para la coordinación
+
+- **Nómina** son los números: presupuesto, pagos por agrupación, cuántas más caben y a
+  quién se paga, con CSV.
+- **Seleccionadas**, nueva: el programa, el concierto, el contacto, el pago y los
+  documentos de cada una.
+- **Programas de mano y fichas completas en Word o en texto**, por postulación o todas
+  juntas.
+
+### Para el administrador
+
+- **Presupuesto y pagos** se configuran en la página de la convocatoria, también cerrada.
+  Los pagos nacen con los del año anterior.
+- **Ninguna pantalla publica resultados.** Si algo quedó publicado en la exportación de
+  datos, se avisa en *Seleccionadas* y se retira ahí.
+
+### En la API
+
+- `PUT /postulaciones/{id}/seleccion` sustituye a `PUT /postulaciones/{id}/dictamen-final`,
+  y `seleccionada` a `dictamen_final`.
+
+### Al actualizar
+
+`make deploy` aplica la **migración 0014**. Conserva lo ya seleccionado (en Compositores,
+con todas sus obras) y deja sin resultado lo que estuviera en lista de espera o como no
+seleccionado. Después, define el presupuesto en *Administración › Intérpretes*.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.6`.
+
 ## 1.0.0-beta.5 · 25 de diciembre de 2026
 
 Calificar, más rápido. Decisiones en el

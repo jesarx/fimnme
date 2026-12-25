@@ -1,12 +1,14 @@
 {{- /*
-  Matriz de resultados (RF-EVA-08 y 09): por unidad de evaluación, lo que
-  calificó cada jurado por criterio, la suma, el puntaje comparable por el
-  que se ordena —una excusa no perjudica—, el promedio, las observaciones de
-  los jurados y el dictamen final. Recibe en .Datos una vistaMatriz.
+  Matriz de resultados (RF-EVA-08 y 09), pensada para proyectarse en la
+  reunión con el jurado: cabe a lo ancho, con una columna angosta por jurado y
+  criterio, y se selecciona con un clic. Ordena por el puntaje comparable —una
+  excusa no perjudica— y muestra las observaciones de los jurados. Recibe en
+  .Datos una vistaMatriz.
 
-  Sólo la ve la supervisión. El dictamen final se captura aquí si la sesión
-  es administrador y la convocatoria está en evaluación o cerrada; no se
-  comunica al postulante.
+  Sólo la ve la supervisión. Selecciona el administrador, con la convocatoria
+  en evaluación o cerrada; no se comunica al postulante. Con htmx, al
+  seleccionar sólo cambian la tabla y la barra del pie: la página no se mueve.
+  Los totales y promedios están en el CSV.
 */ -}}
 {{define "banda"}}{{template "banda_supervision" .}}{{end}}
 
@@ -22,64 +24,87 @@
 {{- if and $v.Error (not $v.ErrorDeID)}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
 
 {{- if $v.Filas}}
-<div class="tabla-contenedor">
+<p class="matriz__claves">{{range $i, $c := $v.Criterios}}{{if $i}} · {{end}}<b>{{$c.Corto}}</b> {{$c.Nombre}}{{end}}</p>
+<div class="tabla-contenedor" id="matriz">
 <table class="tabla tabla--compacta matriz">
   <caption class="oculto">{{.T "supervision.resultados"}}</caption>
   <thead>
     <tr>
-      <th scope="col" rowspan="2">{{.T "reporte.campo.eval.lugar"}}</th>
-      <th scope="col" rowspan="2">{{.T "reporte.postulante"}}</th>
-      {{- if $v.PorObra}}<th scope="col" rowspan="2">{{.T "reporte.obra"}}</th>{{end}}
+      <th scope="col" rowspan="2" class="matriz__numero"><span aria-hidden="true">#</span><span class="oculto">{{.T "reporte.campo.eval.lugar"}}</span></th>
+      <th scope="col" rowspan="2">{{if $v.PorObra}}{{.T "reporte.obra"}}{{else}}{{.T "reporte.postulante"}}{{end}}</th>
       <th scope="col" rowspan="2" class="matriz__numero">{{.T "reporte.campo.eval.puntaje"}}</th>
-      <th scope="col" rowspan="2" class="matriz__numero">{{.T "reporte.campo.eval.total"}}</th>
-      <th scope="col" rowspan="2" class="matriz__numero">{{.T "reporte.campo.eval.promedio"}}</th>
-      <th scope="col" rowspan="2">{{.T "reporte.campo.dictamen"}}</th>
-      {{- range $v.Jurados}}<th scope="colgroup" colspan="{{$criterios}}" class="matriz__jurado">{{.}}</th>{{end}}
+      {{- range $v.Jurados}}<th scope="colgroup" colspan="{{$criterios}}" class="matriz__jurado"><abbr title="{{.Nombre}}">{{.Corto}}</abbr></th>{{end}}
+      {{- if not $v.PorObra}}<th scope="col" rowspan="2" class="matriz__tras">{{.T "nomina.pago"}}</th>{{end}}
+      <th scope="col" rowspan="2"{{if $v.PorObra}} class="matriz__tras"{{end}}>{{.T "supervision.seleccion"}}</th>
     </tr>
     <tr>
-      {{- range $v.Jurados}}{{range $v.Criterios}}<th scope="col" class="matriz__criterio">{{.}}</th>{{end}}{{end}}
+      {{- range $v.Jurados}}{{range $i, $c := $v.Criterios}}<th scope="col" class="matriz__criterio{{if not $i}} matriz__criterio--primero{{end}}"><abbr title="{{$c.Nombre}}">{{$c.Corto}}</abbr></th>{{end}}{{end}}
     </tr>
   </thead>
   <tbody>
     {{- range $v.Filas}}
-    <tr id="{{.Ancla}}">
+    <tr id="{{.Ancla}}"{{if .Seleccionada}} class="matriz__elegida"{{end}}>
       <td class="matriz__numero">{{if .Lugar}}{{.Lugar}}{{else}}—{{end}}</td>
-      <td class="matriz__postulante">
-        <a href="{{.Revision}}">{{.Folio}}</a><br>{{.Nombre}}
-        <br><span class="nota">{{$.T .Estado}} · {{$.T "supervision.evaluaron" .Evaluaron}}</span>
+      <th scope="row" class="matriz__postulante">
+        <span class="matriz__nombre">{{if $v.PorObra}}{{.Obra}}{{else}}{{.Nombre}}{{end}}</span>
+        <span class="matriz__detalle">{{if $v.PorObra}}{{.Nombre}} · {{end}}<a href="{{.Revision}}">{{.Folio}}</a></span>
         {{- if .Observaciones}}
         <details class="matriz__observaciones">
           <summary>{{$.T "supervision.observaciones_n" (len .Observaciones)}}</summary>
           <dl>{{range .Observaciones}}<dt>{{.Jurado}}</dt><dd>{{.Texto}}</dd>{{end}}</dl>
         </details>
         {{- end}}
-      </td>
-      {{- if $v.PorObra}}<td>{{.Obra}}</td>{{end}}
-      <td class="matriz__numero"><b>{{.Comparable}}</b></td>
-      <td class="matriz__numero">{{if .Evaluaron}}{{.Total}}{{end}}</td>
-      <td class="matriz__numero">{{.Promedio}}</td>
-      <td class="matriz__dictamen">
-        {{- if and .ConFormulario $v.PuedeDictaminar}}
-        {{- if and $v.Error (eq $v.ErrorDeID .Ancla)}}<p class="campo__error" role="alert">{{$v.Error}}</p>{{end}}
-        <form method="post" action="/supervision/postulaciones/{{.PostulacionID}}/dictamen-final" class="matriz__formulario">
-          <label for="d-{{.PostulacionID}}" class="oculto">{{$.T "reporte.campo.dictamen"}} · {{.Folio}}</label>
-          <select id="d-{{.PostulacionID}}" name="dictamen">
-            {{- $elegido := .DictamenValor}}
-            {{- range $v.Dictamenes}}<option value="{{.Valor}}"{{if eq .Valor $elegido}} selected{{end}}>{{.Texto}}</option>{{end}}
-          </select>
-          <button class="boton boton--menor" type="submit">{{$.T "admin.guardar"}}</button>
-        </form>
-        {{- else if .Dictamen}}{{$.T .Dictamen}}
-        {{- else}}<span class="campo__vacio">{{$.T "supervision.sin_dictamen"}}</span>{{end}}
-      </td>
+      </th>
+      <td class="matriz__numero"><b class="matriz__puntaje">{{if .Lugar}}{{.Comparable}}{{else}}—{{end}}</b>
+        {{- if .Parcial}}<span class="matriz__nota">{{$.T "supervision.suma_de" .Total .Evaluaron}}</span>{{end}}</td>
       {{- range .Celdas}}
-      {{- if .Excusado}}<td colspan="{{$criterios}}" class="matriz__excusa">{{$.T "expediente.excusa"}}</td>
-      {{- else}}{{range .Puntajes}}<td class="matriz__numero">{{if .}}{{.}}{{else}}<span class="campo__vacio" title="{{$.T "supervision.sin_enviar"}}">·</span>{{end}}</td>{{end}}{{end}}
+      {{- if .Excusado}}<td colspan="{{$criterios}}" class="matriz__excusa" title="{{$.T "expediente.excusa"}}">{{$.T "supervision.excusa"}}</td>
+      {{- else}}{{range $i, $p := .Puntajes}}<td class="matriz__calificacion{{if not $i}} matriz__calificacion--primera{{end}}">{{if $p}}{{$p}}{{else}}<span class="campo__vacio" title="{{$.T "supervision.sin_enviar"}}">·</span>{{end}}</td>{{end}}{{end}}
       {{- end}}
+      {{- if not $v.PorObra}}<td class="matriz__pago matriz__tras">{{.Pago}}<span class="matriz__nota">{{$.T .Agrupacion}}</span></td>{{end}}
+      <td class="matriz__seleccion{{if $v.PorObra}} matriz__tras{{end}}">
+        {{- if and $v.Error (eq $v.ErrorDeID .Ancla)}}<p class="campo__error" role="alert">{{$v.Error}}</p>{{end}}
+        {{- if .Seleccionada}}<span class="estado estado--abierta">{{$.T "resultado.seleccionada"}}</span>
+        {{- else if .NoAlcanza}}<span class="matriz__nota">{{$.T "supervision.no_alcanza"}}</span>{{end}}
+        {{- if and $v.PuedeSeleccionar (or .Seleccionada (not .NoAlcanza))}}
+        <form method="post" action="/supervision/postulaciones/{{.PostulacionID}}/seleccion" hx-post="/supervision/postulaciones/{{.PostulacionID}}/seleccion"
+          hx-target="#matriz" hx-select="#matriz" hx-swap="outerHTML" hx-select-oob="#cuenta:innerHTML">
+          <input type="hidden" name="obra_id" value="{{.ObraID}}">
+          {{- if .Seleccionada}}
+          <button class="boton-texto" id="s-{{.Ancla}}" type="submit" name="seleccionada" value="0">{{$.T "supervision.quitar"}}<span class="oculto"> {{.Folio}} {{.Obra}}</span></button>
+          {{- else}}
+          <button class="boton boton--menor boton--secundario" id="s-{{.Ancla}}" type="submit" name="seleccionada" value="1">{{$.T "supervision.seleccionar"}}<span class="oculto"> {{.Folio}} {{.Obra}}</span></button>
+          {{- end}}
+        </form>
+        {{- else if not (or .Seleccionada .NoAlcanza)}}<span class="campo__vacio">—</span>{{end}}
+      </td>
     </tr>
     {{- end}}
   </tbody>
 </table>
+</div>
+
+<div class="barra-revision barra-cuenta">
+  <div class="barra-cuenta__cifras" id="cuenta" role="status">
+    {{- if $v.PorObra}}
+    <p>{{.T "supervision.obras_seleccionadas"}} <b>{{$v.Seleccionadas}}</b></p>
+    {{- else}}{{with $v.Presupuesto}}
+    <p>{{$.T "supervision.seleccionadas"}} <b>{{.Seleccionadas}}</b></p>
+    <p>{{$.T "nomina.comprometido"}} <b>{{.Comprometido}}</b></p>
+    {{- if .Definido}}
+    {{- if .Excedido}}<p class="cuenta--excedida">{{$.T "nomina.excedido"}} <b>{{.Excedido}}</b></p>
+    {{- else}}<p>{{$.T "nomina.disponible"}} <b>{{.Disponible}}</b> <span class="nota">{{$.T "nomina.de" .Monto}}</span></p>{{end}}
+    <meter class="cuenta__medidor" min="0" max="{{.MedidorMaximo}}" value="{{.MedidorValor}}" aria-hidden="true"></meter>
+    {{- else}}<p class="nota">{{$.T "nomina.sin_definir"}}</p>{{end}}
+    {{- end}}{{end}}
+  </div>
+  <div class="barra-revision__acciones">
+    {{- if $v.VeNomina}}
+    {{- if and (not $v.Presupuesto.Definido) $v.Presupuesto.Configurar}}<a class="boton boton--secundario" href="{{$v.Presupuesto.Configurar}}">{{.T "nomina.definir"}}</a>{{end}}
+    <a class="boton boton--secundario" href="{{$v.Base}}/nomina">{{.T "supervision.nomina"}}</a>
+    {{- end}}
+    <a class="boton boton--secundario" href="{{$v.Base}}/seleccionadas">{{.T "supervision.seleccionadas"}}</a>
+  </div>
 </div>
 {{- else}}
 <p class="vacio">{{.T "supervision.sin_resultados"}}</p>

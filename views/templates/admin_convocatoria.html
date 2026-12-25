@@ -186,6 +186,7 @@
     <ul>
       <li><a href="#estado">{{.T "admin.seccion_estado"}}</a></li>
       <li><a href="#datos">{{.T "admin.seccion_datos"}}</a></li>
+      {{- if not $v.EsCompositores}}<li><a href="#presupuesto">{{.T "nomina.presupuesto"}}</a></li>{{end}}
       <li><a href="#bases">{{.T "admin.seccion_bases"}}</a></li>
       <li><a href="#calendario">{{.T "admin.seccion_calendario"}}</a></li>
       {{- if $v.EsCompositores}}<li><a href="#dotaciones">{{.T "admin.seccion_dotaciones"}}</a></li>{{end}}
@@ -265,6 +266,33 @@
         {{template "boton_admin" (dict "P" . "Texto" "admin.guardar")}}
       </form>
     </section>
+
+    {{- /* Presupuesto y tabulador de pagos (sólo Intérpretes). Se puede cambiar
+           con la convocatoria cerrada, que es cuando se selecciona. */}}
+    {{- if not $v.EsCompositores}}
+    <section class="grupo" id="presupuesto" aria-labelledby="t-presupuesto">
+      <h2 class="titulo-seccion" id="t-presupuesto">{{.T "nomina.presupuesto"}}</h2>
+      <p class="campo__ayuda">{{.T "admin.presupuesto_ayuda"}}</p>
+      {{template "error_admin" (dict "P" . "En" "presupuesto")}}
+      <form method="post" action="{{$v.Base}}/presupuesto" class="admin__form">
+        <fieldset class="admin__campos"{{if not .Administra}} disabled{{end}}>
+          <legend class="oculto">{{.T "nomina.presupuesto"}}</legend>
+          <div class="admin__fila"><div class="campo"><label for="p-presupuesto">{{.T "nomina.asignado"}}</label>
+            <input id="p-presupuesto" name="presupuesto" type="text" inputmode="numeric" maxlength="16" value="{{$v.Presupuesto}}"></div></div>
+          <fieldset class="admin__etapa">
+            <legend>{{.T "admin.tabulador"}}</legend>
+            <div class="admin__fila">
+              {{- range $v.Tabulador}}
+              <div class="campo campo--corto"><label for="p-{{.Clave}}">{{$.T .Nombre}}</label>
+                <input id="p-{{.Clave}}" name="monto_{{.Clave}}" type="text" inputmode="numeric" maxlength="16" required value="{{.Monto}}"></div>
+              {{- end}}
+            </div>
+          </fieldset>
+        </fieldset>
+        {{template "boton_admin" (dict "P" . "Texto" "admin.guardar")}}
+      </form>
+    </section>
+    {{- end}}
 
     {{- /* Bases en Markdown, sus versiones en PDF y la imagen. */}}
     <section class="grupo" id="bases" aria-labelledby="t-bases">

@@ -71,7 +71,7 @@ func TestPortalPublico(t *testing.T) {
 	x := evaluada(t)
 	e := x.e
 	publicacion := fmt.Sprintf("/api/v1/convocatorias/%d/publicacion", x.interpretes)
-	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/dictamen-final", obj{"dictamen": "seleccionada"})
+	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": true})
 
 	// Lo que jamás debe aparecer en la exportación, pase lo que pase.
 	listaNegra := []string{
@@ -157,7 +157,7 @@ func TestPortalPublico(t *testing.T) {
 
 	// Lo publicado queda congelado: cambiar el dictamen no cambia el portal
 	// hasta que se vuelva a publicar.
-	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/dictamen-final", obj{"dictamen": "no_seleccionada"})
+	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": false})
 	if _, portal = comprobar("dictamen cambiado, sin republicar"); nominaDe(portal, "interpretes") == nil {
 		t.Error("lo publicado no debe cambiar sin una nueva publicación")
 	}
@@ -166,7 +166,7 @@ func TestPortalPublico(t *testing.T) {
 		t.Error("tras republicar sin seleccionados la nómina debe salir vacía")
 	}
 	// Publicar y retirar.
-	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/dictamen-final", obj{"dictamen": "seleccionada"})
+	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": true})
 	x.admin.exige(http.StatusOK, "POST", publicacion, obj{"confirmo": true})
 	if _, portal = comprobar("vuelta a publicar"); nominaDe(portal, "interpretes") == nil {
 		t.Error("la nómina debió volver a salir")

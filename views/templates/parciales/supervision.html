@@ -26,10 +26,11 @@
 <nav class="pestanas" aria-label="{{.T "supervision.secciones"}}">
   <a href="{{$v.Base}}"{{if eq $v.Actual "tablero"}} aria-current="page"{{end}}>{{.T "supervision.tablero"}}</a>
   <a href="{{$v.Base}}/resultados"{{if eq $v.Actual "resultados"}} aria-current="page"{{end}}>{{.T "supervision.resultados"}}</a>
-  <a href="{{$v.Base}}/reporte"{{if eq $v.Actual "reporte"}} aria-current="page"{{end}}>{{.T "supervision.reportes"}}</a>
   {{- if $v.VeNomina}}
   <a href="{{$v.Base}}/nomina"{{if eq $v.Actual "nomina"}} aria-current="page"{{end}}>{{.T "supervision.nomina"}}</a>
   {{- end}}
+  <a href="{{$v.Base}}/seleccionadas"{{if eq $v.Actual "seleccionadas"}} aria-current="page"{{end}}>{{.T "supervision.seleccionadas"}}</a>
+  <a href="{{$v.Base}}/reporte"{{if eq $v.Actual "reporte"}} aria-current="page"{{end}}>{{.T "supervision.reportes"}}</a>
 </nav>
 {{template "aviso" .}}
 {{end}}

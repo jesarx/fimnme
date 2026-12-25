@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.5
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.6
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -63,7 +63,7 @@ postulación no puede enviarse: cada uno dice qué falta y en qué paso.
 | Enlace permanente | `/postulaciones/{folio}` (p. ej. `FIM49-INT-0137`): no cambia entre versiones | Según visibilidad |
 | Revisión documental | `/revision`, `/revision/convocatorias/{id}`, `/revision/postulaciones/{id}` | Revisor, Admin, Observador |
 | Evaluación | `/evaluacion`, `/evaluacion/convocatorias/{id}`, `/evaluacion/postulaciones/{id}` | Jurado |
-| Supervisión | `/supervision`, `/supervision/convocatorias/{id}` (tablero), `…/resultados`, `…/reporte`, `…/nomina`, `/supervision/ediciones/{id}/estadisticas` | Admin, Observador |
+| Supervisión | `/supervision`, `/supervision/convocatorias/{id}` (tablero), `…/resultados`, `…/nomina`, `…/seleccionadas`, `…/reporte`, `/supervision/postulaciones/{id}` (ficha), `/supervision/ediciones/{id}/estadisticas` | Admin, Observador |
 | Administración | `/administracion`, ediciones, `/administracion/convocatorias/{id}`, `/administracion/usuarios`, `…/correos`, `…/bitacora`, `…/importaciones`, `…/arco` | Admin (Observador en lectura, §II.7 del diccionario) |
 | Archivo | `/archivo`, `/archivo/descargas` | Personal, según su alcance |
 | Preferencias | `POST /idioma`, `POST /tema` | Todos |
@@ -317,7 +317,9 @@ Decisiones de este módulo: [ADR 0010](adr/0010-revision-documental-y-subsanacio
 | `PUT /api/v1/postulaciones/{id}/evaluacion` | Jurado | Guarda su evaluación: `puntajes` (por clave de criterio), `observaciones`, `obra_id` y `enviar` |
 | `PUT` · `DELETE /api/v1/postulaciones/{id}/excusa` | Jurado | Se excusa por conflicto de interés (`motivo` y, en Compositores, `obra_id`; sin él, toda la postulación), o retira la excusa |
 | `GET /api/v1/convocatorias/{id}/resultados` | `admin_sistema`, `coordinacion_nacional` | Matriz: puntaje por jurado y criterio, excusas, suma, promedio, **puntaje comparable** y lugar. Queda en la bitácora |
-| `PUT /api/v1/postulaciones/{id}/dictamen-final` | `admin_sistema` | `dictamen`: `seleccionada`, `no_seleccionada`, `lista_espera` o vacío |
+| `PUT /api/v1/postulaciones/{id}/seleccion` | `admin_sistema` | `seleccionada`: `true` o `false`. En Compositores, además `obra_id` |
+| `PUT /api/v1/convocatorias/{id}/presupuesto` | `admin_sistema` | Intérpretes: `presupuesto` y `tabulador` (pago por agrupación), en pesos |
+| `GET /api/v1/convocatorias/{id}/nomina` | `admin_sistema`, `coordinacion_nacional` | Intérpretes: presupuesto, comprometido, disponible y a quién se paga. `formato=csv` |
 
 En Intérpretes se califica la postulación completa; en Compositores, cada obra. El jurado
 ve la postulación entera con `GET /api/v1/postulaciones/{id}` y descarga sus documentos.
@@ -394,6 +396,8 @@ Decisiones de este módulo: [ADR 0012](adr/0012-archivo-busqueda-y-descargas-mas
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
 | `GET /api/v1/postulaciones/{id}/expediente` | Quien pueda ver la postulación | Expediente en PDF. `idioma=es|en`, `fotografia=no`, `hoja=si` |
+| `GET /api/v1/postulaciones/{id}/ficha` | `admin_sistema`, `coordinacion_nacional` | De una seleccionada: `contenido=programa` (de mano) o `completo`, en `formato=docx` o `txt` |
+| `GET /api/v1/convocatorias/{id}/fichas` | `admin_sistema`, `coordinacion_nacional` | Lo mismo, de todas las seleccionadas en un solo archivo |
 | `POST /api/v1/expedientes` | Supervisión, revisores y jurados (sólo lo suyo) | Expediente de una convocatoria en un solo PDF. `convocatoria` obligatorio; admite los filtros del archivo. Responde `202`; se consulta y se baja en `/api/v1/exportaciones/{id}` |
 | `GET /api/v1/convocatorias/{id}/reporte/campos` | `admin_sistema`, `coordinacion_nacional` | Catálogo de campos para armar un reporte |
 | `GET /api/v1/convocatorias/{id}/reporte` | `admin_sistema`, `coordinacion_nacional` | Reporte CSV |

@@ -8,7 +8,7 @@ Es un servicio **público y bilingüe** (español / inglés), escrito en **Go si
 y distribuido como **binario estático** con el frontal incrustado. Se rige por las
 políticas de desarrollo de la CNMO: léalas antes de tocar el código.
 
-**Versión 1.0.0-beta.5** (25 de diciembre de 2026): el desarrollo del plan está completo
+**Versión 1.0.0-beta.6** (25 de diciembre de 2026): el desarrollo del plan está completo
 y el sistema está en pruebas con usuarios. Qué trae y qué falta para la entrega:
 [notas de versión](docs/NOTAS_DE_VERSION.md).
 
@@ -26,7 +26,7 @@ y el sistema está en pruebas con usuarios. Qué trae y qué falta para la entre
 | [`FIMNME-06`](docs/FIMNME-06-formato-de-intercambio-y-portal-publico.md) | Formato del JSON sanitizado y procedimiento de publicación en el portal (Hugo). |
 | [`docs/NOTAS_DE_VERSION.md`](docs/NOTAS_DE_VERSION.md) | Qué contiene cada versión. |
 | [`docs/PLAN_DE_DESARROLLO.md`](docs/PLAN_DE_DESARROLLO.md) | Plan por pasos, qué se entregó en cada uno y puntos por confirmar con la CNMO. |
-| [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura (ADR 0001 a 0036). |
+| [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura (ADR 0001 a 0037). |
 | [`docs/man/`](docs/man/) | Páginas de manual: `fimnme-web(1)` y `fimnme-cli(1)`. |
 | `/api/v1/openapi.json` | Descripción de la API (OpenAPI 3.1), servida por el propio sistema. |
 
@@ -69,10 +69,11 @@ y el sistema está en pruebas con usuarios. Qué trae y qué falta para la entre
 
 **Supervisión** (`/supervision`)
 - Tablero de cada convocatoria (avance de los jurados sin puntajes).
-- **Matriz de resultados** con empates.
+- **Matriz de resultados** con empates, donde se selecciona con el presupuesto a la vista.
+- **Nómina**: presupuesto, pagos por agrupación y a quién se paga.
+- **Seleccionadas**: ficha de cada una y programas de mano en Word o texto.
 - Reportes CSV a la medida, con plantillas guardadas.
 - Estadísticas de la edición.
-- Publicación de la nómina al portal, sólo por acción explícita tras el cierre.
 
 **Archivo** (`/archivo`)
 - Todas las ediciones en un solo buscador, tolerante a acentos y erratas, con filtros
@@ -279,7 +280,8 @@ controllers/        CONTROLADOR
   revisor.go          páginas del revisor: bandeja y vista de revisión
   jurado.go           páginas del jurado: lista de trabajo y ficha de evaluación
   administracion.go   páginas de administración: ediciones, configuración, cuentas
-  supervision.go      páginas de supervisión: tablero, resultados, reportes, nómina
+  supervision.go      páginas de supervisión: tablero, resultados, reportes
+  seleccion.go        selección, presupuesto, nómina y fichas de lo seleccionado
   archivo_paginas.go  páginas del archivo: buscador, vistas, descargas, expedientes
   plantillas_correo.go API y páginas de las plantillas de correo
   operacion.go        páginas de bitácora, importación asistida y anonimización ARCO
@@ -309,6 +311,7 @@ views/              VISTA (todo incrustado con //go:embed)
   evaluacion.go       respuestas JSON del jurado y de la matriz
   archivo.go          listado del archivo, su CSV y el manifiesto de los ZIP
   expediente.go       composición del expediente en PDF
+  ficha.go            programa de mano y ficha completa en Word o texto; nómina
   fotografia.go       reducción de la fotografía para el PDF
   reportes.go         CSV de reportes y respuestas de tableros
   mensaje.go          mensaje de correo MIME (texto, HTML y adjuntos)
@@ -326,6 +329,7 @@ deploy/             systemd, proxy inverso y guiones de instalación y actualiza
   accesibilidad/      auditoría con axe-core (sus dependencias, fuera del repositorio)
 internal/
   pdf/                escritor mínimo de PDF, con la biblioteca estándar
+  docx/               escritor mínimo de Word (.docx) y texto, con la biblioteca estándar
   qr/                 codificador QR mínimo, con la biblioteca estándar
 docs/               perfil de dominio, documentos 01 a 06, diccionario, plan y ADR
 ```

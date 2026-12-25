@@ -139,8 +139,17 @@ type vistaCuentaAdmin struct {
 	Activa   bool
 }
 
+// vistaMontoAdmin es lo que se paga a un tipo de agrupación.
+type vistaMontoAdmin struct {
+	Clave, Nombre, Monto string
+}
+
 // vistaConvocatoriaConfig es la ficha de configuración de una convocatoria.
 type vistaConvocatoriaConfig struct {
+	// Presupuesto y Tabulador: sólo Intérpretes. Los montos van como texto,
+	// con comas, para que se lean bien.
+	Presupuesto      string
+	Tabulador        []vistaMontoAdmin
 	ID               int64
 	Base             string
 	Edicion          string
@@ -549,6 +558,9 @@ func (a *App) vistaDeConfiguracion(r *http.Request, cfg models.ConfiguracionConv
 		NuevoCriterio: criterioDeVista(models.CriterioEvaluacion{EscalaMin: 1, EscalaMax: 5, Obligatorio: true, Orden: len(cfg.Criterios) + 1}),
 		NuevaCuenta:   map[string]string{"idioma": models.IdiomaES, "perfil": string(models.PerfilJurado)},
 	}
+	if !v.EsCompositores {
+		v.presupuestoDeAdmin(cfg.Presupuesto)
+	}
 	archivos, err := a.datos.ArchivosDeConvocatoria(r.Context(), c.ID)
 	if err != nil {
 		return nil, err
@@ -607,6 +619,19 @@ func (a *App) vistaDeConfiguracion(r *http.Request, cfg models.ConfiguracionConv
 	return v, nil
 }
 
+// presupuestoDeAdmin pone el presupuesto y el tabulador en su formulario. Sin
+// definir, el presupuesto va vacío.
+func (v *vistaConvocatoriaConfig) presupuestoDeAdmin(p models.Presupuesto) {
+	v.Tabulador = nil
+	if p.Monto > 0 {
+		v.Presupuesto = strings.TrimPrefix(views.Pesos(p.Monto), "$")
+	}
+	for _, agrupacion := range models.Agrupaciones {
+		v.Tabulador = append(v.Tabulador, vistaMontoAdmin{Clave: string(agrupacion), Nombre: "agrupacion." + string(agrupacion),
+			Monto: strings.TrimPrefix(views.Pesos(p.Tabulador[agrupacion]), "$")})
+	}
+}
+
 // superponerLoEnviado pone en la ficha lo que el administrador escribió en el
 // formulario rechazado (en), para que lo corrija en vez de reescribirlo.
 func (a *App) superponerLoEnviado(r *http.Request, cfg models.ConfiguracionConvocatoria, v *vistaConvocatoriaConfig, en string) {
@@ -622,6 +647,12 @@ func (a *App) superponerLoEnviado(r *http.Request, cfg models.ConfiguracionConvo
 		v.MaxObras, v.DuracionMax = enteroDeFormulario(r.PostFormValue("max_obras")), enteroDeFormulario(r.PostFormValue("duracion_max"))
 		v.DuracionMin = enteroDeFormulario(r.PostFormValue("duracion_min"))
 		v.MaxVideos = enteroDeFormulario(r.PostFormValue("max_videos"))
+	case "presupuesto":
+		// Tal como se escribió, no como se entendió.
+		v.Presupuesto = r.PostFormValue("presupuesto")
+		for i, monto := range v.Tabulador {
+			v.Tabulador[i].Monto = r.PostFormValue("monto_" + monto.Clave)
+		}
 	case "bases":
 		if r.PostForm.Has("bases_es") {
 			v.BasesES, v.BasesEN = r.PostFormValue("bases_es"), r.PostFormValue("bases_en")

@@ -232,7 +232,7 @@ func TestArchivoBusquedaYFiltros(t *testing.T) {
 // Lo que cada perfil ve en el archivo, que no caduca con la etapa.
 func TestArchivoAlcancePorPerfil(t *testing.T) {
 	x := nuevoArchivoDePrueba(t)
-	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/dictamen-final", obj{"dictamen": "seleccionada"})
+	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": true})
 
 	for nombre, caso := range map[string]struct {
 		c          *cliente

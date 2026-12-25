@@ -184,7 +184,8 @@ func ConfiguracionJSON(cfg models.ConfiguracionConvocatoria, archivos map[models
 		"duracion_min_programa_min": c.DuracionMinProgramaMin,
 		"max_videos":                c.MaxVideos,
 		"etapas":                    etapasJSON(c.Etapas),
-		"dotaciones":                dotaciones, "requisitos": requisitos, "criterios": criterios, "asignaciones": asignaciones,
+		"presupuesto":               nuloSiCero(cfg.Presupuesto.Monto), "tabulador": tabuladorJSON(cfg.Presupuesto),
+		"dotaciones": dotaciones, "requisitos": requisitos, "criterios": criterios, "asignaciones": asignaciones,
 		"cuotas": map[string]any{
 			"jurados": cfg.Activos(models.PerfilJurado), "jurados_requeridos": models.CuotaJurados,
 			"revisores": cfg.Activos(models.PerfilRevisorDocumental),

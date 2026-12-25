@@ -253,11 +253,8 @@ func (a *App) pintarArchivo(w http.ResponseWriter, r *http.Request, consulta url
 	}
 	v.Estados = opcionesConTodos(todos, consulta.Get("estado"), estados)
 	if models.PuedeSupervisar(sesion) {
-		var dictamenes []vistaOpcion
-		for _, d := range dictamenesFinales {
-			dictamenes = append(dictamenes, vistaOpcion{Valor: d, Texto: t("resultado." + d)})
-		}
-		v.Dictamenes = opcionesConTodos(todos, consulta.Get("dictamen"), dictamenes)
+		v.Dictamenes = opcionesConTodos(todos, consulta.Get("dictamen"),
+			[]vistaOpcion{{Valor: models.DictamenSeleccionada, Texto: t("resultado." + models.DictamenSeleccionada)}})
 	}
 	v.Entidades = opcionesConTodas(todas, consulta.Get("entidad_residencia"), entidades())
 	v.Paises = opcionesConTodos(todos, consulta.Get("pais"), a.paises(idioma))

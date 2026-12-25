@@ -218,7 +218,7 @@ func TestRecorteDelExpediente(t *testing.T) {
 	// hubiera equivocado.
 	completo := func(recorte RecorteDeExpediente) Expediente {
 		return Expediente{
-			Postulacion: Postulacion{Estado: PostulacionDescartada, MotivoDescarte: "No cumple.", DictamenFinal: DictamenSeleccionada,
+			Postulacion: Postulacion{Estado: PostulacionDescartada, MotivoDescarte: "No cumple.", Seleccionada: true,
 				Subsanaciones: []Subsanacion{{ID: 1}}, Documentos: []Documento{{ID: 9, Dictamen: "invalido"}},
 				Campos: map[string]string{"datos.telefono": "55 1234 5678", "datos.semblanza": "Pianista."}, Acuses: []Acuse{{ID: 1}}},
 			Titular:    Usuario{Email: "ana@ejemplo.mx"},
@@ -231,17 +231,17 @@ func TestRecorteDelExpediente(t *testing.T) {
 	}
 	resumen := func(x Expediente) string {
 		p := x.Postulacion
-		return fmt.Sprint(p.Estado, "|", p.MotivoDescarte, "|", p.DictamenFinal, "|", len(p.Subsanaciones), p.Documentos[0].Dictamen, "|",
+		return fmt.Sprint(p.Estado, "|", p.MotivoDescarte, "|", p.Seleccionada, "|", len(p.Subsanaciones), p.Documentos[0].Dictamen, "|",
 			len(x.Revision.Observaciones), len(x.Revision.Dictamenes), len(x.Propias), len(x.Jurados), len(x.Resultados))
 	}
 	for nombre, caso := range map[string]struct {
 		recorte  RecorteDeExpediente
 		esperado string
 	}{
-		"titular":     {RecorteDeExpediente{Reservados: true}, "en_revision|||0|0 0 0 0 0"},
-		"jurado":      {RecorteDeExpediente{EvaluacionPropia: true}, "en_revision|||0|0 0 1 0 0"},
-		"revisor":     {RecorteDeExpediente{Reservados: true, Revision: true}, "descartada|No cumple.||1invalido|1 1 0 0 0"},
-		"supervisión": {RecorteDeExpediente{Reservados: true, Revision: true, Supervision: true}, "descartada|No cumple.|seleccionada|1invalido|1 1 0 1 1"},
+		"titular":     {RecorteDeExpediente{Reservados: true}, "en_revision||false|0|0 0 0 0 0"},
+		"jurado":      {RecorteDeExpediente{EvaluacionPropia: true}, "en_revision||false|0|0 0 1 0 0"},
+		"revisor":     {RecorteDeExpediente{Reservados: true, Revision: true}, "descartada|No cumple.|false|1invalido|1 1 0 0 0"},
+		"supervisión": {RecorteDeExpediente{Reservados: true, Revision: true, Supervision: true}, "descartada|No cumple.|true|1invalido|1 1 0 1 1"},
 	} {
 		x := completo(caso.recorte)
 		original, campos := x.Postulacion.Documentos, x.Postulacion.Campos
@@ -335,7 +335,7 @@ func TestValidarReporte(t *testing.T) {
 func TestValorDeReporte(t *testing.T) {
 	cfg := configuracionDeReporte(TipoCompositores)
 	jurados := JuradosDe(cfg)
-	obra := Obra{ID: 31, Orden: 2, Campos: map[string]string{"obra.titulo": "Rapsodia", "obra.duracion_min": "9", "obra.dotacion_id": "3"}}
+	obra := Obra{ID: 31, Orden: 2, Seleccionada: true, Campos: map[string]string{"obra.titulo": "Rapsodia", "obra.duracion_min": "9", "obra.dotacion_id": "3"}}
 	cierre := time.Date(2026, 12, 20, 5, 59, 0, 0, time.UTC)
 	fila := FilaDeReporte{
 		Postulacion: Postulacion{Folio: "FIM49-COM-0007", Estado: PostulacionEvaluada, Envios: 2, EnviadaAt: cierre.AddDate(0, 0, -3),
@@ -344,7 +344,7 @@ func TestValorDeReporte(t *testing.T) {
 			Integrantes:   []Integrante{{Nombre: "Abel Cruz", Instrumento: "flauta"}, {Nombre: "Eva Luna", Instrumento: "arpa"}},
 			Videos:        []EnlaceVideo{{URL: "https://vimeo.com/1"}, {URL: "https://vimeo.com/2"}},
 			Obras:         []Obra{{Orden: 1, Campos: map[string]string{"obra.titulo": "Preludio", "obra.duracion_min": "12"}}, obra},
-			Subsanaciones: []Subsanacion{{ID: 1}}, DictamenFinal: DictamenListaDeEspera},
+			Subsanaciones: []Subsanacion{{ID: 1}}, Seleccionada: true},
 		Titular:       Usuario{Nombre: "María", Apellidos: "Núñez", Email: "maria@ejemplo.mx", Idioma: "es"},
 		Obra:          &obra,
 		Observaciones: []ObservacionRevision{{Texto: "Uno."}, {Texto: "Dos."}},
@@ -369,7 +369,7 @@ func TestValorDeReporte(t *testing.T) {
 		"eval.j1.realizacion": "4", "eval.j1.observaciones": "Sólida.",
 		"eval.j2.realizacion": "", // aún no envía
 		"eval.j3.realizacion": "excusa", "eval.j3.observaciones": "",
-		"eval.jurados": "2", "eval.total": "17", "eval.promedio": "4.25", "eval.puntaje": "25.5", "eval.lugar": "3", "dictamen": "lista_espera",
+		"eval.jurados": "2", "eval.total": "17", "eval.promedio": "4.25", "eval.puntaje": "25.5", "eval.lugar": "3", "dictamen": "seleccionada",
 	} {
 		campo, existe := catalogo[clave]
 		if !existe {

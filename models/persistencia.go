@@ -95,6 +95,7 @@ type Persistencia interface {
 	CrearConvocatoriaConfigurada(ctx context.Context, actor Actor, c Convocatoria,
 		requisitos []RequisitoDocumental, criterios []CriterioEvaluacion) (int64, error)
 	ActualizarConvocatoria(ctx context.Context, actor Actor, c Convocatoria) error
+	DefinirPresupuesto(ctx context.Context, actor Actor, convocatoriaID int64, p Presupuesto) error
 	DefinirEtapas(ctx context.Context, actor Actor, convocatoriaID int64, etapas []Etapa) error
 	CambiarEstadoConvocatoria(ctx context.Context, actor Actor, convocatoriaID int64,
 		destino EstadoConvocatoria, motivo string, automatico bool) (EstadoConvocatoria, error)
@@ -156,7 +157,8 @@ type Persistencia interface {
 	// cruza jurados vive en Supervision, para administrador y observador.
 	ParaJurado(juradoID int64) JuradoRepo
 	Supervision() SupervisionRepo
-	RegistrarDictamenFinal(ctx context.Context, actor Actor, postulacionID int64, dictamen string) error
+	RegistrarSeleccion(ctx context.Context, actor Actor, postulacionID, obraID int64, seleccionar bool) error
+	Seleccionadas(ctx context.Context, convocatoriaID int64) ([]Postulacion, error)
 
 	// Archivo histórico, búsqueda y descargas masivas.
 	ListarPostulaciones(ctx context.Context, alcance AlcanceDeConsulta, f FiltroDeListado) ([]RenglonDeListado, int, error)
@@ -175,6 +177,7 @@ type Persistencia interface {
 
 	// Expediente, reportes y tableros.
 	RegistrarExpediente(ctx context.Context, actor Actor, postulacionID int64) error
+	RegistrarFichas(ctx context.Context, actor Actor, convocatoriaID int64, postulaciones []int64, contenido string) error
 	RegistrarReporte(ctx context.Context, actor Actor, convocatoriaID int64, campos []string, renglones int) error
 	PlantillasDeReporte(ctx context.Context) ([]PlantillaDeReporte, error)
 	PlantillaDeReportePorID(ctx context.Context, id int64) (PlantillaDeReporte, error)
@@ -189,6 +192,7 @@ type Persistencia interface {
 	SeleccionadosDe(ctx context.Context, convocatoriaID int64) ([]InteropSeleccionado, error)
 	PublicarNomina(ctx context.Context, actor Actor, convocatoriaID int64, blob Blob, seleccionados int, confirmo bool) error
 	PublicacionesDe(ctx context.Context, convocatoriaID int64) ([]PublicacionInterop, []Archivo, error)
+	NominaPublicada(ctx context.Context, almacen BlobStore, c Convocatoria) (*InteropNomina, error)
 	PortalPublico(ctx context.Context, almacen BlobStore, numeroDeEdicion int) (InteropPortal, error)
 	AnonimizarPostulacion(ctx context.Context, actor Actor, postulacionID int64, solicitud SolicitudDeAnonimizacion) (ResultadoDeAnonimizacion, error)
 

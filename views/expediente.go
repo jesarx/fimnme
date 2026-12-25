@@ -165,8 +165,17 @@ func (e *ExpedientePDF) Agregar(x models.Expediente, fotografia []byte) {
 		d.Campo(e.t("expediente.envios"), strconv.Itoa(p.Envios))
 	}
 	d.Campo(e.t("acuse.cuenta"), strings.TrimSuffix(strings.TrimSpace(x.Titular.Nombre+" "+x.Titular.Apellidos)+" · "+x.Titular.Email, " · "))
-	if p.DictamenFinal != "" {
-		d.Campo(e.t("expediente.resultado"), e.t("resultado."+p.DictamenFinal))
+	if p.Seleccionada {
+		resultado := e.t("resultado." + models.DictamenSeleccionada)
+		if cfg.Convocatoria.Tipo == models.TipoCompositores {
+			// Se elige cada obra: hay que decir cuáles.
+			var obras []string
+			for _, obra := range models.SoloElegidas(cfg.Convocatoria.Tipo, p).Obras {
+				obras = append(obras, obra.Campos["obra.titulo"])
+			}
+			resultado += ": " + strings.Join(obras, "; ")
+		}
+		d.Campo(e.t("expediente.resultado"), resultado)
 	}
 
 	// 2. El contenido, igual que en el acuse pero con los datos de hoy. Si

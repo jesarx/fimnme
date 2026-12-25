@@ -1,6 +1,6 @@
 # FIMNME-06 · Formato de intercambio y portal público
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.5
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.6
 
 El portal público del Foro es un sitio estático (Hugo) que **no se conecta** a la
 plataforma de postulaciones. Se alimenta de un JSON **sanitizado** que la plataforma
@@ -118,15 +118,20 @@ propia plataforma, en `/convocatorias/{edición}/{tipo}/bases.pdf` y `…/imagen
 
 ## 4. Publicación de la nómina
 
+> Desde la beta.6 ninguna pantalla publica: los resultados los difunde otra área
+> ([ADR 0037](adr/0037-seleccion-con-presupuesto-y-salidas-para-produccion.md)). Esto
+> sirve sólo si se construye el sitio externo.
+
 1. **Cerrar** la convocatoria. La evaluación termina sola en su fecha, o el
    administrador la cierra.
-2. Registrar el **dictamen final** de cada postulación en *Supervisión › Resultados*.
-3. En *Supervisión › Nómina*:
-   - revisar la **vista previa**: lo que saldría, exactamente;
-   - **publicar**.
+2. **Seleccionar** en *Supervisión › Resultados*.
+3. Por la API, en `/api/v1/convocatorias/{id}/publicacion`:
+   - `GET`: revisar la **vista previa**, lo que saldría, exactamente;
+   - `POST {"confirmo": true}`: **publicar**.
 
    La publicación queda registrada en `exportacion_interop` con su SHA-256 y quién la
-   autorizó. También se puede **retirar**: el JSON vuelve a `null` en esa convocatoria.
+   autorizó. También se puede **retirar**, por la API o en
+   *Supervisión › Seleccionadas*: el JSON vuelve a `null` en esa convocatoria.
 4. Reconstruir el portal (§5).
 
 La nómina **nunca** sale sola al cambiar de etapa: la publicación es un acto explícito

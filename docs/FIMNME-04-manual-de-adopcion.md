@@ -43,7 +43,7 @@ Validación**.
 | Perfil | Quién | Qué hace en el sistema | Alcance |
 |---|---|---|---|
 | Responsable técnico | Personal de sistemas | No es una cuenta: tiene el servidor, sus respaldos, el DNS y las claves. | El servidor. |
-| `admin_sistema` | Coordinación del Foro | Configura ediciones, convocatorias, catálogos, requisitos, criterios y correos. Asigna jurados y revisores. Publica la nómina. Atiende solicitudes ARCO. **No** califica en nombre de un jurado. | Global. |
+| `admin_sistema` | Coordinación del Foro | Configura ediciones, convocatorias, catálogos, requisitos, criterios y correos. Asigna jurados y revisores. Selecciona y define el presupuesto. Atiende solicitudes ARCO. **No** califica en nombre de un jurado. | Global. |
 | `coordinacion_nacional` | Supervisión de la CNMO | Ve todo, incluidas las calificaciones de cada jurado, sin poder cambiar nada. | Global, de sólo lectura. |
 | `revisor_documental` | Personal del Foro | Dictamina documentos y campos, pide subsanaciones, resuelve desbloqueos y dictamina la postulación como validada o descartada. | Las convocatorias a las que se le asigna. |
 | `jurado` | Tres especialistas por convocatoria | Califica, y sólo ve lo suyo. | Las convocatorias a las que se le asigna, también en el archivo histórico. |
@@ -311,14 +311,18 @@ comunican fuera del sistema.
 1. La evaluación se cierra sola en la fecha de término y las calificaciones quedan
    congeladas.
 2. **Matriz de resultados** (*Supervisión › Resultados*): la suma de los tres jurados,
-   con los empates a la vista. Desde ahí se registra el **dictamen final** de cada
-   postulación.
-3. **Reportes CSV** a la medida, desde el generador de reportes. Las plantillas se
+   con los empates a la vista. En la reunión con el jurado se **selecciona** ahí mismo,
+   con un clic: la postulación en Intérpretes, cada obra en Compositores.
+3. **Presupuesto** (Intérpretes): se define antes, en *Administración ›* la convocatoria
+   *› Presupuesto y pagos*. No se puede seleccionar lo que ya no alcanza.
+   *Supervisión › Nómina* dice cuánto queda y a quién se paga.
+4. **Producción** (*Supervisión › Seleccionadas*): programa, concierto, contacto, pago y
+   documentos de cada una, con sus programas de mano y fichas en Word o texto. La ven
+   también las cuentas `coordinacion_nacional`.
+5. **Reportes CSV** a la medida, desde el generador de reportes. Las plantillas se
    guardan para los años siguientes. Programables con `fimnme-cli export-csv`.
-4. **Nómina de seleccionados al portal:** sólo por **acción explícita** del
-   administrador, después del cierre, con vista previa (*Supervisión › Nómina*). Nunca
-   sale sola.
-5. **Comunicar los resultados fuera del sistema.**
+6. **Comunicar los resultados fuera del sistema.** Ninguna pantalla los publica. La
+   exportación de datos para un sitio externo se maneja por la API (FIMNME-06 §4).
 
 ### 5.7 Archivo
 

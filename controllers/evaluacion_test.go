@@ -178,7 +178,7 @@ func TestEvaluacionPorJurado(t *testing.T) {
 	if _, hay := vista["revision"]; hay {
 		t.Error("el jurado no recibe el bloque de revisión")
 	}
-	if _, hay := vista["dictamen_final"]; hay {
+	if _, hay := vista["seleccionada"]; hay {
 		t.Error("el jurado no recibe el dictamen final")
 	}
 	if d := j1.bajar(fmt.Sprintf("/api/v1/documentos/%d/archivo", id(documentoDe(t, vista, "partitura")["id"]))); d.Code != http.StatusOK {
@@ -298,28 +298,25 @@ func TestEvaluacionPorJurado(t *testing.T) {
 		t.Errorf("envíos de evaluación en la bitácora: %d", n)
 	}
 
-	// Dictamen final: sólo el administrador; nadie más lo ve.
-	rutaFinal := x.rutaLuis + "/dictamen-final"
+	// Selección: sólo el administrador; nadie más que la supervisión la ve.
+	rutaFinal := x.rutaLuis + "/seleccion"
 	for nombre, c := range map[string]*cliente{"observador": x.observador, "jurado": j1, "revisora": x.revisora, "titular": x.luis} {
-		if estado, _ := c.api("PUT", rutaFinal, obj{"dictamen": "seleccionada"}); estado != http.StatusForbidden {
-			t.Errorf("dictamen final por %s: %d", nombre, estado)
+		if estado, _ := c.api("PUT", rutaFinal, obj{"seleccionada": true}); estado != http.StatusForbidden {
+			t.Errorf("selección por %s: %d", nombre, estado)
 		}
 	}
-	if campos := admin.rechaza("PUT", rutaFinal, obj{"dictamen": "ganadora"}); fmt.Sprint(campos) != "[dictamen]" {
-		t.Errorf("dictamen final inventado: %v", campos)
+	if campos := admin.rechaza("PUT", x.rutaAna+"/seleccion", obj{"seleccionada": true}); fmt.Sprint(campos) != "[estado]" {
+		t.Errorf("seleccionar una postulación descartada: %v", campos)
 	}
-	if campos := admin.rechaza("PUT", x.rutaAna+"/dictamen-final", obj{"dictamen": "seleccionada"}); fmt.Sprint(campos) != "[estado]" {
-		t.Errorf("dictamen final de una postulación descartada: %v", campos)
+	if p := admin.exige(http.StatusOK, "PUT", rutaFinal, obj{"seleccionada": true}); p["seleccionada"] != true {
+		t.Errorf("selección: %v", p["seleccionada"])
 	}
-	if p := admin.exige(http.StatusOK, "PUT", rutaFinal, obj{"dictamen": "seleccionada"}); p["dictamen_final"] != "seleccionada" {
-		t.Errorf("dictamen final: %v", p["dictamen_final"])
-	}
-	if lista(x.observador.exige(http.StatusOK, "GET", resultados, nil), "filas")[0]["dictamen_final"] != "seleccionada" {
-		t.Error("la matriz debe traer el dictamen final")
+	if fila := lista(x.observador.exige(http.StatusOK, "GET", resultados, nil), "filas")[0]; fila["seleccionada"] != true || fila["agrupacion"] != "solista" {
+		t.Errorf("la matriz debe traer la selección: %v", fila)
 	}
 	for nombre, c := range map[string]*cliente{"titular": x.luis, "jurado": j1, "revisora": x.revisora} {
 		if p := c.exige(http.StatusOK, "GET", x.rutaLuis, nil); strings.Contains(fmt.Sprint(p), "seleccionada") {
-			t.Errorf("el dictamen final no debe llegar a %s", nombre)
+			t.Errorf("la selección no debe llegar a %s", nombre)
 		}
 	}
 	if propia := x.luis.exige(http.StatusOK, "GET", x.rutaLuis, nil); propia["estado"] != "evaluada" {
@@ -341,8 +338,8 @@ func TestEvaluacionPorJurado(t *testing.T) {
 	if cerrada["abierta"] != false || fmt.Sprint(propia["puntajes"]) != "map[artistico:5 realizacion:3]" || propia["observaciones"] != "OBS-J1" {
 		t.Errorf("tras el cierre el jurado conserva su evaluación, congelada: %v", propia)
 	}
-	if p := admin.exige(http.StatusOK, "PUT", rutaFinal, obj{"dictamen": "lista_espera"}); p["dictamen_final"] != "lista_espera" {
-		t.Errorf("el dictamen final puede registrarse con la convocatoria cerrada: %v", p["dictamen_final"])
+	if p := admin.exige(http.StatusOK, "PUT", rutaFinal, obj{"seleccionada": false}); p["seleccionada"] != false {
+		t.Errorf("con la convocatoria cerrada todavía se cambia la selección: %v", p["seleccionada"])
 	}
 }
 

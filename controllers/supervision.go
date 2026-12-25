@@ -26,20 +26,20 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jesarx/fimnme/models"
 	"github.com/jesarx/fimnme/views"
 )
 
 // Pantallas de supervisión (paso 13b): tablero de cada convocatoria, matriz
-// de resultados con el dictamen final, generador de reportes con sus
-// plantillas, estadísticas de la edición y publicación de la nómina.
+// de resultados donde se selecciona, generador de reportes con sus plantillas
+// y estadísticas de la edición. Lo que sale de la selección —la nómina y las
+// fichas de producción— está en seleccion.go.
 //
 // Las ven el administrador y el observador (§2.2). Lo que cruza a los
 // jurados pasa SÓLO por matrizDeSupervision y avanceDeJurados, que vuelven
-// a comprobar el perfil. Lo que cambia algo —el dictamen final, la nómina—
-// es sólo del administrador; las plantillas de reporte las guardan los dos.
+// a comprobar el perfil. Seleccionar es
+// sólo del administrador; las plantillas de reporte las guardan los dos.
 
 // --- Modelos de vista ------------------------------------------------------------
 
@@ -47,8 +47,8 @@ import (
 // convocatoria en supervisión.
 type vistaPestanasSupervision struct {
 	Base        string // /supervision/convocatorias/{id}
-	Actual      string // tablero, resultados, reporte, nomina
-	VeNomina    bool   // la publicación es sólo del administrador
+	Actual      string // tablero, resultados, nomina, seleccionadas, reporte
+	VeNomina    bool   // sólo Intérpretes: en Compositores no se paga por agrupación
 	Titulo      string
 	Edicion     string
 	Tipo        string
@@ -110,36 +110,43 @@ type vistaObservacionJurado struct {
 type vistaFilaMatriz struct {
 	Ancla         string
 	PostulacionID int64
+	ObraID        int64
 	Lugar         int
 	Folio         string
 	Nombre        string
 	Obra          string
 	Revision      string // enlace a la vista de revisión
-	Estado        string // clave de traducción
 	Celdas        []vistaCeldaJurado
 	Evaluaron     int
 	Total         int
 	Comparable    string
-	Promedio      string
+	// Parcial: no calificaron todos los jurados, y el puntaje es la suma
+	// llevada a tres. Se dice de dónde sale.
+	Parcial       bool
 	Observaciones []vistaObservacionJurado
-	Dictamen      string // clave de traducción del dictamen final, o vacío
-	DictamenValor string
-	// ConFormulario: la primera fila de cada postulación lleva el
-	// formulario del dictamen final (en Compositores hay una fila por obra y
-	// el dictamen es de la postulación).
-	ConFormulario bool
+	Seleccionada  bool
+	Agrupacion    string // clave de traducción; vacía en Compositores
+	Pago          string
+	// NoAlcanza: lo disponible del presupuesto no paga esta agrupación.
+	NoAlcanza bool
+}
+
+// vistaColumna es una columna angosta con su nombre completo.
+type vistaColumna struct {
+	Corto, Nombre string
 }
 
 // vistaMatriz es la página de resultados.
 type vistaMatriz struct {
 	vistaPestanasSupervision
-	Jurados          []string
-	Criterios        []string
+	Jurados          []vistaColumna
+	Criterios        []vistaColumna
 	Filas            []vistaFilaMatriz
 	PorObra          bool
-	PuedeDictaminar  bool // administrador, con la convocatoria en evaluación o cerrada
+	PuedeSeleccionar bool // administrador, con la convocatoria en evaluación o cerrada
+	Seleccionadas    int
+	Presupuesto      *vistaPresupuesto // nil en Compositores
 	DescargarCSV     string
-	Dictamenes       []vistaOpcion
 	Error, ErrorDeID string
 }
 
@@ -196,24 +203,6 @@ type vistaSerie struct {
 	Barras []vistaBarra
 }
 
-// vistaNomina es la publicación de la nómina.
-type vistaNomina struct {
-	vistaPestanasSupervision
-	PuedePublicar bool
-	Seleccionados []models.InteropSeleccionado
-	Publicaciones []vistaPublicacion
-	Error         string
-}
-
-// vistaPublicacion es una publicación registrada.
-type vistaPublicacion struct {
-	Momento       time.Time
-	Autor         string
-	Seleccionados int
-	Retirada      bool
-	SHA256        string
-}
-
 // --- Portada --------------------------------------------------------------------
 
 // GET /supervision   — las ediciones con sus convocatorias
@@ -260,7 +249,7 @@ func (a *App) convocatoriaEnSupervision(w http.ResponseWriter, r *http.Request, 
 	}
 	c, idioma := cfg.Convocatoria, idiomaDe(r)
 	return cfg, vistaPestanasSupervision{
-		Base: fmt.Sprintf("/supervision/convocatorias/%d", id), Actual: actual, VeNomina: models.PuedeAdministrar(sesionDe(r)),
+		Base: fmt.Sprintf("/supervision/convocatorias/%d", id), Actual: actual, VeNomina: c.Tipo == models.TipoInterpretes,
 		Titulo: c.Titulo(idioma), Edicion: c.Edicion.Nombre(idioma), Tipo: "tipo." + string(c.Tipo),
 		Estado: claveDeEstadoAdmin(c.Estado), Clase: claseEstado(c.Estado),
 		Estadistica: fmt.Sprintf("/supervision/ediciones/%d/estadisticas?convocatoria=%d", c.Edicion.ID, id),
@@ -280,10 +269,8 @@ func (a *App) pintarSupervision(w http.ResponseWriter, r *http.Request, estado i
 
 // avisosDeSupervision son los mensajes que una redirección pide mostrar.
 var avisosDeSupervision = map[string]views.Aviso{
-	"dictamen":  {Tipo: "exito", Clave: "supervision.aviso_dictamen"},
 	"plantilla": {Tipo: "exito", Clave: "supervision.aviso_plantilla"},
 	"borrada":   {Tipo: "exito", Clave: "supervision.aviso_plantilla_borrada"},
-	"publicada": {Tipo: "exito", Clave: "supervision.aviso_publicada"},
 	"retirada":  {Tipo: "exito", Clave: "supervision.aviso_retirada"},
 }
 
@@ -339,29 +326,26 @@ func (a *App) tableroDeSupervision(w http.ResponseWriter, r *http.Request) {
 	a.pintarSupervision(w, r, http.StatusOK, "supervision_tablero.html", "supervision.tablero", pestanas, v)
 }
 
-// --- Matriz de resultados y dictamen final ------------------------------------------
+// --- Matriz de resultados ------------------------------------------
 
 // decimal escribe un número con a lo más dos decimales.
 func decimal(n float64) string {
 	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
-// dictamenesFinales son las opciones del dictamen final, en su orden.
-var dictamenesFinales = []string{models.DictamenSeleccionada, models.DictamenListaDeEspera, models.DictamenNoSeleccionada}
-
 // GET /supervision/convocatorias/{id}/resultados   — matriz de resultados
 //
-// La calificación de cada jurado por criterio, la suma, el puntaje
-// comparable por el que se ordena, el promedio, las observaciones y el
-// dictamen final (RF-EVA-08 y 09). Sólo supervisión: es lo único que reúne
+// La calificación de cada jurado por criterio, el puntaje comparable por el
+// que se ordena, las observaciones y, en Intérpretes, lo que se paga; y el
+// botón para seleccionar (RF-EVA-08 y 09). Sólo supervisión: es lo único que reúne
 // a los tres jurados.
 func (a *App) resultadosDeSupervision(w http.ResponseWriter, r *http.Request) {
-	a.pintarResultados(w, r, http.StatusOK, "", 0)
+	a.pintarResultados(w, r, http.StatusOK, "", "")
 }
 
-// pintarResultados muestra la matriz, con el rechazo de un dictamen junto a
-// su fila si lo hay.
-func (a *App) pintarResultados(w http.ResponseWriter, r *http.Request, estado int, mensaje string, postulacionConError int64) {
+// pintarResultados muestra la matriz, con el rechazo de una selección junto a
+// su fila (ancla) si lo hay.
+func (a *App) pintarResultados(w http.ResponseWriter, r *http.Request, estado int, mensaje, ancla string) {
 	cfg, pestanas, ok := a.convocatoriaEnSupervision(w, r, "resultados")
 	if !ok {
 		return
@@ -373,38 +357,42 @@ func (a *App) pintarResultados(w http.ResponseWriter, r *http.Request, estado in
 	}
 	idioma := idiomaDe(r)
 	c := cfg.Convocatoria
-	v := vistaMatriz{vistaPestanasSupervision: pestanas, PorObra: c.Tipo == models.TipoCompositores,
-		PuedeDictaminar: models.PuedeAdministrar(sesionDe(r)) && (c.Estado == models.EstadoEvaluacion || c.Estado == models.EstadoCerrada),
-		DescargarCSV:    fmt.Sprintf("/api/v1/convocatorias/%d/resultados?formato=csv&idioma=%s", c.ID, idioma), Error: mensaje}
-	if postulacionConError != 0 {
-		v.ErrorDeID = fmt.Sprintf("u-%d", postulacionConError)
-	}
-	v.Dictamenes = append(v.Dictamenes, vistaOpcion{Valor: "", Texto: a.vistas.T(idioma, "supervision.sin_dictamen")})
-	for _, d := range dictamenesFinales {
-		v.Dictamenes = append(v.Dictamenes, vistaOpcion{Valor: d, Texto: a.vistas.T(idioma, "resultado."+d)})
-	}
+	v := vistaMatriz{vistaPestanasSupervision: pestanas, PorObra: c.Tipo == models.TipoCompositores, Error: mensaje, ErrorDeID: ancla,
+		PuedeSeleccionar: models.PuedeAdministrar(sesionDe(r)) && (c.Estado == models.EstadoEvaluacion || c.Estado == models.EstadoCerrada),
+		DescargarCSV:     fmt.Sprintf("/api/v1/convocatorias/%d/resultados?formato=csv&idioma=%s", c.ID, idioma)}
 	for _, j := range matriz.Jurados {
-		v.Jurados = append(v.Jurados, j.Nombre)
+		v.Jurados = append(v.Jurados, vistaColumna{Corto: j.Corto, Nombre: j.Nombre})
 	}
+	var etiquetas []string
 	for _, cr := range matriz.Criterios {
-		v.Criterios = append(v.Criterios, enIdioma(idioma, cr.EtiquetaES, cr.EtiquetaEN))
+		etiquetas = append(etiquetas, enIdioma(idioma, cr.EtiquetaES, cr.EtiquetaEN))
+	}
+	for i, corta := range views.Abreviaturas(etiquetas) {
+		v.Criterios = append(v.Criterios, vistaColumna{Corto: corta, Nombre: etiquetas[i]})
+	}
+	var agrupaciones []models.Agrupacion
+	for _, f := range matriz.Filas {
+		if f.Seleccionada {
+			v.Seleccionadas++
+			agrupaciones = append(agrupaciones, f.Agrupacion)
+		}
+	}
+	cuenta := models.CuentaDelPresupuesto(cfg.Presupuesto, agrupaciones)
+	if !v.PorObra {
+		v.Presupuesto = presupuestoDeVista(sesionDe(r), c.ID, cuenta)
 	}
 	lugares := models.LugaresDeLaMatriz(matriz.Filas)
-	vistas := make(map[int64]bool)
 	for i, f := range matriz.Filas {
-		fila := vistaFilaMatriz{Ancla: fmt.Sprintf("u-%d-%d", f.Unidad.PostulacionID, f.Unidad.ObraID), PostulacionID: f.Unidad.PostulacionID,
+		fila := vistaFilaMatriz{Ancla: anclaDeUnidad(f.Unidad.PostulacionID, f.Unidad.ObraID), PostulacionID: f.Unidad.PostulacionID, ObraID: f.Unidad.ObraID,
 			Lugar: lugares[i], Folio: f.Unidad.Folio, Nombre: f.Unidad.Nombre, Obra: f.Unidad.Obra,
-			Revision: fmt.Sprintf("/revision/postulaciones/%d", f.Unidad.PostulacionID), Estado: "estado.postulacion." + string(f.Estado),
-			Evaluaron: f.JuradosQueEvaluaron, DictamenValor: f.DictamenFinal, ConFormulario: !vistas[f.Unidad.PostulacionID]}
-		vistas[f.Unidad.PostulacionID] = true
-		if fila.ConFormulario {
-			fila.Ancla = fmt.Sprintf("u-%d", f.Unidad.PostulacionID)
-		}
-		if f.DictamenFinal != "" {
-			fila.Dictamen = "resultado." + f.DictamenFinal
+			Revision: fmt.Sprintf("/revision/postulaciones/%d", f.Unidad.PostulacionID), Evaluaron: f.JuradosQueEvaluaron, Seleccionada: f.Seleccionada}
+		if !v.PorObra {
+			fila.Agrupacion, fila.Pago = "agrupacion."+string(f.Agrupacion), views.Pesos(cfg.Presupuesto.Tabulador[f.Agrupacion])
+			fila.NoAlcanza = !f.Seleccionada && !cuenta.Alcanza(f.Agrupacion)
 		}
 		if f.JuradosQueEvaluaron > 0 {
-			fila.Total, fila.Comparable, fila.Promedio = f.Total, decimal(f.Comparable), decimal(f.Promedio)
+			fila.Total, fila.Comparable = f.Total, decimal(f.Comparable)
+			fila.Parcial = f.JuradosQueEvaluaron < models.CuotaJurados
 		}
 		for _, j := range matriz.Jurados {
 			evaluacion, enviada := f.PorJurado[j.ID]
@@ -425,42 +413,6 @@ func (a *App) pintarResultados(w http.ResponseWriter, r *http.Request, estado in
 		v.Filas = append(v.Filas, fila)
 	}
 	a.pintarSupervision(w, r, estado, "supervision_resultados.html", "supervision.resultados", pestanas, v)
-}
-
-// POST /supervision/postulaciones/{id}/dictamen-final   — resultado del proceso (dictamen)
-//
-// Sólo el administrador. No se comunica al postulante: el resultado se da a
-// conocer fuera del sistema.
-func (a *App) dictamenFinalDesdeSupervision(w http.ResponseWriter, r *http.Request) {
-	if !models.PuedeAdministrar(sesionDe(r)) {
-		a.errorPagina(w, r, http.StatusForbidden)
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		a.errorPagina(w, r, http.StatusNotFound)
-		return
-	}
-	p, err := a.datos.PostulacionPorID(r.Context(), id)
-	if errors.Is(err, models.ErrNoEncontrado) {
-		a.errorPagina(w, r, http.StatusNotFound)
-		return
-	}
-	if err == nil {
-		err = a.datos.RegistrarDictamenFinal(r.Context(), a.actorDe(r), id, r.PostFormValue("dictamen"))
-	}
-	if err == nil {
-		http.Redirect(w, r, fmt.Sprintf("/supervision/convocatorias/%d/resultados?aviso=dictamen#u-%d", p.ConvocatoriaID, id), http.StatusSeeOther)
-		return
-	}
-	mensaje, rechazo := a.mensajeDeRechazo(r, err)
-	if !rechazo {
-		a.errorInterno(w, r, "dictamen final", err)
-		return
-	}
-	// La matriz se vuelve a pintar como la de su convocatoria.
-	r.SetPathValue("id", strconv.FormatInt(p.ConvocatoriaID, 10))
-	a.pintarResultados(w, r, http.StatusUnprocessableEntity, mensaje, id)
 }
 
 // --- Generador de reportes ---------------------------------------------------------
@@ -556,10 +508,8 @@ func (a *App) vistaDelGenerador(r *http.Request, cfg models.ConfiguracionConvoca
 		}
 	}
 	if v.ConPuntaje {
-		v.Dictamenes = []vistaOpcion{{Valor: "", Texto: t("revision.todos")}}
-		for _, d := range dictamenesFinales {
-			v.Dictamenes = append(v.Dictamenes, vistaOpcion{Valor: d, Texto: t("resultado." + d), Elegida: consulta.Get("dictamen") == d})
-		}
+		v.Dictamenes = opcionesCon(consulta.Get("dictamen"), vistaOpcion{Valor: "", Texto: t("revision.todos")},
+			vistaOpcion{Valor: models.DictamenSeleccionada, Texto: t("resultado." + models.DictamenSeleccionada)})
 	}
 	plantillas, err := a.datos.PlantillasDeReporte(r.Context())
 	if err != nil {
@@ -877,72 +827,4 @@ func (a *App) estadisticasDeSupervision(w http.ResponseWriter, r *http.Request) 
 	p.Titulo = v.Edicion + " · " + a.vistas.T(idioma, "supervision.estadisticas")
 	p.Datos = v
 	a.pintar(w, r, http.StatusOK, "supervision_estadisticas.html", p)
-}
-
-// --- Publicación de la nómina -------------------------------------------------------
-
-// GET /supervision/convocatorias/{id}/nomina   — la nómina de seleccionados y su publicación
-//
-// Sólo el administrador: muestra exactamente lo que saldría al portal y las
-// publicaciones anteriores (RF-PUB-04 y 05).
-func (a *App) nominaDeSupervision(w http.ResponseWriter, r *http.Request) {
-	a.pintarNomina(w, r, http.StatusOK, "")
-}
-
-// pintarNomina muestra la página de la nómina, con un rechazo si lo hay.
-func (a *App) pintarNomina(w http.ResponseWriter, r *http.Request, estado int, mensaje string) {
-	if !models.PuedeAdministrar(sesionDe(r)) {
-		a.errorPagina(w, r, http.StatusForbidden)
-		return
-	}
-	cfg, pestanas, ok := a.convocatoriaEnSupervision(w, r, "nomina")
-	if !ok {
-		return
-	}
-	seleccionados, err := a.datos.SeleccionadosDe(r.Context(), cfg.Convocatoria.ID)
-	if err != nil {
-		a.errorInterno(w, r, "seleccionados", err)
-		return
-	}
-	publicaciones, _, err := a.datos.PublicacionesDe(r.Context(), cfg.Convocatoria.ID)
-	if err != nil {
-		a.errorInterno(w, r, "publicaciones", err)
-		return
-	}
-	v := vistaNomina{vistaPestanasSupervision: pestanas, PuedePublicar: models.PuedePublicarNomina(cfg.Convocatoria),
-		Seleccionados: seleccionados, Error: mensaje}
-	for _, pub := range publicaciones {
-		v.Publicaciones = append(v.Publicaciones, vistaPublicacion{Momento: pub.CreadoAt, Autor: pub.AutorizadoPor,
-			Seleccionados: pub.Seleccionados, Retirada: pub.Seleccionados == 0, SHA256: pub.SHA256})
-	}
-	a.pintarSupervision(w, r, estado, "supervision_nomina.html", "supervision.nomina", pestanas, v)
-}
-
-// POST /supervision/convocatorias/{id}/nomina   — publica (o retira, accion=retirar) la nómina (confirmo)
-func (a *App) publicarNominaDesdeSupervision(w http.ResponseWriter, r *http.Request) {
-	if !models.PuedeAdministrar(sesionDe(r)) {
-		a.errorPagina(w, r, http.StatusForbidden)
-		return
-	}
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		a.errorPagina(w, r, http.StatusNotFound)
-		return
-	}
-	retirar := r.PostFormValue("accion") == "retirar"
-	err = a.publicarNomina(r, id, r.PostFormValue("confirmo") != "", retirar)
-	switch mensaje, rechazo := a.mensajeDeRechazo(r, err); {
-	case err == nil:
-		aviso := "publicada"
-		if retirar {
-			aviso = "retirada"
-		}
-		http.Redirect(w, r, fmt.Sprintf("/supervision/convocatorias/%d/nomina?aviso=%s", id, aviso), http.StatusSeeOther)
-	case errors.Is(err, models.ErrNoEncontrado):
-		a.errorPagina(w, r, http.StatusNotFound)
-	case rechazo:
-		a.pintarNomina(w, r, http.StatusUnprocessableEntity, mensaje)
-	default:
-		a.errorInterno(w, r, "publicar la nómina", err)
-	}
 }

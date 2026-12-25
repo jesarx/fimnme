@@ -1,0 +1,68 @@
+{{- /*
+  Las postulaciones seleccionadas, para quienes producen el foro: qué se toca,
+  dónde, cuánto dura y con quién tratarlo, con sus programas para editar. En
+  Compositores, sólo las obras elegidas. Recibe en .Datos una
+  vistaSeleccionadas.
+*/ -}}
+{{define "banda"}}{{template "banda_supervision" .}}{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}
+{{template "pestanas_supervision" .}}
+{{- if $v.Error}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
+
+{{- if not $v.Publicada.IsZero}}
+<div class="aviso aviso--espera">
+  <p>{{.T "supervision.publicada_aviso" $v.Publicados (.FechaHora $v.Publicada)}}</p>
+  <form method="post" action="{{$v.Base}}/publicacion/retirar"><button class="boton boton--menor boton--secundario" type="submit">{{.T "supervision.retirar_boton"}}</button></form>
+</div>
+{{- end}}
+
+{{- if $v.Seleccionadas}}
+<section class="grupo" aria-labelledby="t-todas">
+  <h2 class="titulo-seccion" id="t-todas">{{.T "seleccionadas.todas" (len $v.Seleccionadas)}}</h2>
+  <p>{{.T "seleccionadas.resumen" $v.Obras $v.Duracion}}</p>
+  <div class="descargas">
+    <div class="descargas__grupo">
+      <h3 class="descargas__titulo">{{.T "ficha.programas"}}</h3>
+      <p class="campo__ayuda">{{.T "ficha.programas_ayuda"}}</p>
+      <p class="descargas__botones"><a class="boton boton--menor" href="{{$v.Descargas.ProgramaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.ProgramaTxt}}">{{.T "ficha.texto"}}</a></p>
+    </div>
+    <div class="descargas__grupo">
+      <h3 class="descargas__titulo">{{.T "ficha.completas"}}</h3>
+      <p class="campo__ayuda">{{.T "ficha.completas_ayuda"}}</p>
+      <p class="descargas__botones"><a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaTxt}}">{{.T "ficha.texto"}}</a></p>
+    </div>
+    <div class="descargas__grupo">
+      <h3 class="descargas__titulo">{{.T "seccion.documentos"}}</h3>
+      <p class="campo__ayuda">{{.T "ficha.zip_ayuda"}}</p>
+      <form method="post" action="/archivo/descargas" class="descargas__botones"><input type="hidden" name="consulta" value="{{$v.Consulta}}">
+        <button class="boton boton--menor boton--secundario" type="submit">{{.T "ficha.zip"}}</button></form>
+    </div>
+  </div>
+</section>
+
+<ol class="seleccionadas">
+  {{- range $v.Seleccionadas}}
+  <li class="seleccionada">
+    <div class="seleccionada__cabeza">
+      <h3 class="seleccionada__nombre"><a href="{{.URL}}">{{.Nombre}}</a></h3>
+      <p class="nota">{{.Folio}}{{if .Agrupacion}} · {{$.T .Agrupacion}}{{end}} · {{$.T "supervision.minutos" (printf "%d" .Duracion)}}</p>
+    </div>
+    <ul class="seleccionada__obras">
+      {{- range .Obras}}
+      <li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}<span class="tabla__detalle">{{.Detalle}}</span></li>
+      {{- end}}
+    </ul>
+    <dl class="seleccionada__datos">
+      {{- if .Lugar}}<div><dt>{{$.T "ficha.concierto"}}</dt><dd>{{.Lugar}}{{if .Fecha}}<br>{{.Fecha}}{{end}}</dd></div>{{end}}
+      <div><dt>{{$.T "ficha.contacto"}}</dt><dd>{{.Responsable}}{{if .Email}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .Telefono}}<br>{{.Telefono}}{{end}}</dd></div>
+      <div><dt>{{$.T "ficha.programa"}}</dt><dd><a href="{{.Descargas.ProgramaDocx}}">Word<span class="oculto"> · {{.Nombre}}</span></a> · <a href="{{.Descargas.ProgramaTxt}}">{{$.T "ficha.texto"}}<span class="oculto"> · {{.Nombre}}</span></a></dd></div>
+    </dl>
+  </li>
+  {{- end}}
+</ol>
+{{- else}}
+<p class="vacio">{{.T "supervision.sin_seleccionados"}} <a href="{{$v.Base}}/resultados">{{.T "supervision.resultados"}}</a></p>
+{{- end}}
+{{end}}
