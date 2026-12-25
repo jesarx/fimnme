@@ -118,7 +118,7 @@ func TestExpedientePorPerfil(t *testing.T) {
 
 	comun := []string{"Expediente", folio, "Ana López Ruiz", "Preludio a Colón", "Julián Carrillo", "Jalisco", "Semblanza de Ana.",
 		"CONFIDENCIAL", "Página 1 de", "La fotografía no pudo incluirse"}
-	revision := []string{"Revisión documental", "Nota interna de Rita.", "Revisión: sin dictaminar"}
+	revision := []string{"Revisión documental", "Nota interna de Rita.", "Revisión: válido"}
 	todasLasOpiniones := []string{"Opinión del jurado 1.", "Opinión del jurado 2.", "Opinión del jurado 3."}
 	agregados := []string{"Evaluación del jurado", "Suma", "Puntaje comparable", "Resultado del proceso", "Seleccionada"}
 
@@ -478,7 +478,8 @@ func TestTableroYEstadisticas(t *testing.T) {
 	if len(dias) != 1 || dias[0]["clave"] != "2026-11-25" || dias[0]["cantidad"] != float64(2) {
 		t.Errorf("envíos por día: %v", dias)
 	}
-	if pendientes := tablero["documentos_pendientes"].(obj); pendientes["documentos"] != float64(8) || pendientes["postulaciones"].(obj)["cantidad"] != float64(2) {
+	// Los de Luis quedaron válidos al validarlo; los de Ana, descartada, no.
+	if pendientes := tablero["documentos_pendientes"].(obj); pendientes["documentos"] != float64(4) || pendientes["postulaciones"].(obj)["cantidad"] != float64(1) {
 		t.Errorf("documentos pendientes: %v", pendientes)
 	}
 	// Avance del jurado: cuántas lleva de cuántas, y ningún puntaje.

@@ -306,7 +306,7 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | RF-POST-10 | El envío exige confirmación explícita ("entiendo que ya no podré editar mi postulación") y aceptación de las bases y de los términos y condiciones de participación, con un enlace a cada texto. El acuse anota la versión aceptada. | M |
 | RF-POST-11 | Al enviar se genera el **acuse en PDF** y se envía por correo con el folio. También queda descargable desde la plataforma. | M |
 | RF-POST-12 | El postulante consulta el estado de su postulación y su histórico de años anteriores en todo momento. | M |
-| RF-POST-13 | Ante una subsanación, el postulante recibe un correo con los errores señalados. La postulación se reabre **sólo en los elementos señalados** (documentos y/o campos). El resto se muestra en sólo lectura, visiblemente atenuado, con los elementos editables resaltados. | M |
+| RF-POST-13 | Ante una subsanación, el postulante recibe un correo con los errores señalados. La postulación se reabre **sólo en los elementos señalados** (documentos y/o campos). Todo se corrige y se reenvía desde una sola página, que dice qué falta por corregir. El resto queda en sólo lectura. | M |
 | RF-POST-14 | Si el postulante detecta un error no señalado por el revisor, puede **solicitar el desbloqueo** de ese elemento con una justificación. El revisor concede o niega, y la decisión queda registrada. | S |
 | RF-POST-15 | Toda la interfaz del postulante está disponible en **español e inglés**, conmutable en cualquier momento. | M |
 
@@ -420,10 +420,11 @@ Máximo **2 obras** por postulación (configurable).
 | ID | Requerimiento | Pri |
 |---|---|:--:|
 | RF-REV-01 | Bandeja del revisor: **todas** las postulaciones de la convocatoria, con filtros (estado, subcategoría, fecha de envío, con/sin observaciones, tomada/libre) y buscador por folio o nombre. | M |
-| RF-REV-01b | *Toma* blanda: un revisor puede marcar una postulación como "en revisión por mí". Aparece señalada en la bandeja de los demás, pero **no queda bloqueada**: cualquier revisor puede intervenir. Evita trabajo duplicado sin crear un cerrojo que se quede trabado si alguien se ausenta. | S |
+| RF-REV-01b | *Toma* blanda: un revisor puede marcar una postulación como "en revisión por mí". Aparece señalada en la bandeja de los demás, pero **no queda bloqueada**: cualquier revisor puede intervenir. Desde la bandeja pueden tomarse varias, o todas, de una vez. Evita trabajo duplicado sin crear un cerrojo que se quede trabado si alguien se ausenta. | S |
 | RF-REV-02 | Vista de revisión: todos los datos, todas las obras, todos los documentos, todas las ligas, con un control válido/inválido por documento. | M |
+| RF-REV-02b | Revisión en serie: validar una postulación en orden es un clic, que da por válidos los documentos sin marcar; al resolver una se pasa a la siguiente, con opción de deshacer. | M |
 | RF-REV-03 | Al marcar un documento como inválido, el motivo es **obligatorio** (texto libre + catálogo de motivos frecuentes editable). | M |
-| RF-REV-04 | El revisor puede escribir observaciones a nivel **postulación** y a nivel **obra**. | M |
+| RF-REV-04 | El revisor puede escribir observaciones a nivel **postulación** y a nivel **obra**, y decide si son internas o también las lee el jurado. El postulante no ve ninguna. | M |
 | RF-REV-05 | El revisor puede señalar como erróneo **un campo concreto** de la postulación o de una obra, no sólo un documento, con motivo obligatorio. | M |
 | RF-REV-05b | Botón "Solicitar subsanación": agrupa todos los problemas señalados (documentos y campos) en un solo correo, con el detalle de cada uno y un plazo. Cambia el estado a `EN_SUBSANACION` y **desbloquea exactamente esos elementos**, y ninguno más (§4.2). | M |
 | RF-REV-05c | El revisor atiende las **solicitudes de desbloqueo** del postulante: concede o niega, con motivo. | S |
@@ -1443,7 +1444,21 @@ CREATE TABLE observacion_revision (
     obra_id        INTEGER REFERENCES obra(id) ON DELETE CASCADE,
     revisor_id     INTEGER NOT NULL REFERENCES usuario(id),
     texto          TEXT NOT NULL,
+    -- 1: tambien la ve el jurado, sin el nombre de quien la escribio.
+    para_jurado    INTEGER NOT NULL DEFAULT 0 CHECK (para_jurado IN (0,1)),
     creado_at      TEXT NOT NULL
+);
+
+-- Lo que el revisor marca por corregir mientras lee. Al pedir la subsanacion
+-- pasa a subsanacion_problema y se borra de aqui.
+CREATE TABLE senalamiento (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    postulacion_id INTEGER NOT NULL REFERENCES postulacion(id) ON DELETE CASCADE,
+    elemento       TEXT NOT NULL,           -- clase|campo|parte
+    problema       TEXT NOT NULL,
+    revisor_id     INTEGER NOT NULL REFERENCES usuario(id),
+    creado_at      TEXT NOT NULL,
+    UNIQUE (postulacion_id, elemento)
 );
 
 -- ============================================================
@@ -1935,10 +1950,12 @@ Todas deben implementarse en el dominio y **cubrirse con pruebas unitarias**.
 | RN-12 | Una subsanación reabre **únicamente** los elementos listados en `subsanacion_problema` (documentos y/o campos). Todo lo demás permanece de sólo lectura. Vence en `fecha_limite`. |
 | RN-12b | Un elemento es editable durante la subsanación **si y sólo si** figura en `subsanacion_problema` de una subsanación abierta y no vencida. No existe otra vía de autorización. |
 | RN-12c | El postulante no puede añadir ni eliminar obras durante una subsanación, salvo autorización explícita del revisor. |
+| RN-12e | Al reenviar sólo impide el envío lo que el postulante puede modificar. Si algo de lo señalado sigue igual se le avisa, y puede reenviar de todos modos. |
 | RN-12d | El postulante puede **solicitar el desbloqueo** de un elemento no señalado, con justificación. El revisor concede o niega; la decisión queda registrada. |
 | RN-13 | Cada envío o reenvío genera un `acuse` nuevo con `version` incremental, con snapshot y PDF propios. El folio no cambia. |
 | RN-14 | Una convocatoria no pasa a `revision_documental` sin **al menos 1 revisor** activo, ni a `evaluacion` sin **exactamente 3 jurados** activos. |
-| RN-14b | Todos los revisores de una convocatoria ven todas sus postulaciones. No hay reparto. La *toma* de una postulación es informativa y no bloquea a los demás. |
+| RN-14b | Todos los revisores de una convocatoria ven todas sus postulaciones. No hay reparto. La *toma* de una postulación es informativa: no bloquea a los demás ni cambia su estado. |
+| RN-14c | No se valida una postulación con un documento inválido ni con correcciones señaladas sin pedir. Al validarla, sus documentos sin dictaminar quedan como válidos. |
 | RN-15 | Un jurado no puede leer ni escribir la evaluación de otro jurado, ni ver agregados, por ningún camino de la aplicación, en ninguna etapa. |
 | RN-16 | Compositores: una evaluación por (jurado, obra). Intérpretes: una evaluación por (jurado, postulación). |
 | RN-17 | Los puntajes son enteros dentro de la escala definida por `criterio_evaluacion` (1–5 en v1). |

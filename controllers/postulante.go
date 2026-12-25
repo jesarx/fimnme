@@ -103,6 +103,7 @@ type vistaOpcion struct {
 // valor y si quien lo mira puede modificarlo.
 type vistaCampo struct {
 	Ruta          string // nombre del control: «datos.telefono»
+	Clave         string // models.ClaveDeElemento, para señalarlo; vacía si no puede señalarse
 	ID            string // identificador de HTML: «datos-telefono»
 	Etiqueta      string
 	Ayuda         string
@@ -240,6 +241,9 @@ type vistaPostulacion struct {
 
 	// Subsanación abierta, si la hay: se anuncia en todos los pasos.
 	Subsanacion *vistaSubsanacion
+	// Desde es lo que se añade a las rutas de guardado en la página de
+	// correcciones (desdeCorrecciones); vacío en los pasos.
+	Desde string
 
 	// Paso de documentos.
 	Documentos []vistaGrupoDocumentos
@@ -426,8 +430,11 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 		Control: "texto", Tipo: "text", Valor: valores[def.Ruta], Longitud: def.Longitud,
 		Editable: ab.permiso.Campo(def.Ruta, parte),
 	}
+	if !models.EsRutaExtendida(def.Ruta) {
+		c.Clave = models.ClaveDeElemento(models.ProblemaCampo, def.Ruta, parte)
+	}
 	if c.Editable && !ab.permiso.Total {
-		c.Resaltado, c.Senalado = true, ab.senalados[models.ClaveDeElemento(models.ProblemaCampo, def.Ruta, parte)]
+		c.Resaltado, c.Senalado = true, ab.senalados[c.Clave]
 	}
 	c.Obligatorio = def.Obligatorio || def.Condicion != ""
 	c.DeOtraDotacion = def.Condicion == models.CondicionOtraDotacion
@@ -664,6 +671,10 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 	}
 	if ab.subsanacion != nil {
 		v.Subsanacion = a.subsanacionDeVista(idioma, ab)
+		if seccion == models.SeccionEnvio || r.URL.Query().Get("desde") == models.SeccionEnvio {
+			v.Desde = desdeCorrecciones
+			a.correccionesDeVista(r, ab, v.Subsanacion)
+		}
 	}
 	// Cambiar de subcategoría sólo tiene sentido en un borrador de Intérpretes.
 	if v.Total && v.EsInterpretes {
@@ -717,18 +728,10 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 	switch seccion {
 	case models.SeccionDatos:
 		v.Grupos = a.gruposDe(idioma, ab, seccion)
-		if v.TieneIntegrantes = ab.formulario.TieneIntegrantes; v.TieneIntegrantes {
-			v.IntegrantesEditable = ab.permiso.Campo(models.CampoIntegrantes, models.Parte{})
-			for _, integrante := range ab.p.Integrantes {
-				v.Integrantes = append(v.Integrantes, vistaIntegrante{Nombre: integrante.Nombre, Instrumento: integrante.Instrumento})
-			}
-			if len(v.Integrantes) == 0 && v.IntegrantesEditable {
-				v.Integrantes = []vistaIntegrante{{}} // un renglón en blanco para empezar
-			}
-		}
-		if v.TieneVideos = ab.formulario.TieneVideos; v.TieneVideos {
-			v.VideosEditable = ab.permiso.Campo(models.CampoVideos, models.Parte{})
-			v.Videos = a.videosDeVista(idioma, ab, nil)
+		a.ponerListas(idioma, ab, v)
+	case models.SeccionEnvio:
+		if ab.subsanacion != nil {
+			a.ponerListas(idioma, ab, v)
 		}
 	case models.SeccionConcierto:
 		v.Grupos = a.gruposDe(idioma, ab, seccion)
@@ -745,6 +748,24 @@ func (a *App) vistaDe(r *http.Request, ab *postulacionAbierta, seccion string) *
 		v.Compositores = a.compositoresDeVista(idioma, ab)
 	}
 	return v
+}
+
+// ponerListas pone en la vista los integrantes y las ligas de video, si el
+// formulario los tiene.
+func (a *App) ponerListas(idioma string, ab *postulacionAbierta, v *vistaPostulacion) {
+	if v.TieneIntegrantes = ab.formulario.TieneIntegrantes; v.TieneIntegrantes {
+		v.IntegrantesEditable = ab.permiso.Campo(models.CampoIntegrantes, models.Parte{})
+		for _, integrante := range ab.p.Integrantes {
+			v.Integrantes = append(v.Integrantes, vistaIntegrante{Nombre: integrante.Nombre, Instrumento: integrante.Instrumento})
+		}
+		if len(v.Integrantes) == 0 && v.IntegrantesEditable {
+			v.Integrantes = []vistaIntegrante{{}} // un renglón en blanco para empezar
+		}
+	}
+	if v.TieneVideos = ab.formulario.TieneVideos; v.TieneVideos {
+		v.VideosEditable = ab.permiso.Campo(models.CampoVideos, models.Parte{})
+		v.Videos = a.videosDeVista(idioma, ab, nil)
+	}
 }
 
 // videosDeVista arma los renglones de las ligas de video: siempre tantos como
@@ -787,6 +808,11 @@ func (v *vistaPostulacion) enfocarObra(obraID int64) {
 func (a *App) pintarPaso(w http.ResponseWriter, r *http.Request, estado int, v *vistaPostulacion, aviso *views.Aviso) {
 	p := a.pagina(r, "postulacion.titulo")
 	p.Titulo = a.vistas.T(p.Idioma, "seccion."+v.Paso) + " · " + v.Titulo
+	if v.Paso != models.SeccionEnvio {
+		v.Desde = "" // sin JavaScript, un error se corrige en la página de su paso
+	} else if v.Subsanacion != nil {
+		p.Titulo = a.vistas.T(p.Idioma, "subsanacion.titulo") + " · " + v.Titulo
+	}
 	p.Datos, p.Aviso = v, aviso
 	a.pintar(w, r, estado, "postulacion.html", p)
 }
@@ -794,6 +820,9 @@ func (a *App) pintarPaso(w http.ResponseWriter, r *http.Request, estado int, v *
 // pintarFragmento envía a htmx un bloque de la página de postulación.
 func (a *App) pintarFragmento(w http.ResponseWriter, r *http.Request, bloque string, v *vistaPostulacion) {
 	v.OOB = true
+	if v.Desde != "" {
+		v.Requisito.Resaltado = false // el motivo ya encabeza la corrección
+	}
 	p := a.pagina(r, "postulacion.titulo")
 	p.Datos = v
 	w.Header().Set("Cache-Control", "no-store")
@@ -1014,11 +1043,14 @@ func (a *App) pasoDePostulacion(w http.ResponseWriter, r *http.Request) {
 }
 
 // destinoTras devuelve a dónde ir después de guardar un paso con su botón:
-// al paso siguiente, al anterior o, si ya no hay más pantallas, al panel.
+// al paso siguiente, al anterior, a las correcciones o, si ya no hay más
+// pantallas, al panel.
 func destinoTras(v *vistaPostulacion, ir string) string {
 	switch {
 	case ir == "anterior" && v.Anterior != "":
 		return v.Anterior
+	case ir == "correcciones":
+		return v.Base + "/" + models.SeccionEnvio
 	case ir == "siguiente" && v.Siguiente != "":
 		return v.Base + "/" + v.Siguiente
 	case ir == "siguiente":
@@ -1142,6 +1174,9 @@ func (a *App) guardarCamposDelPaso(w http.ResponseWriter, r *http.Request) {
 			// de seguir al paso siguiente se muestran.
 			destino = v.Base + "/" + v.Paso + "#g-sede"
 		}
+		if v.Desde != "" {
+			destino = v.Base + "/" + models.SeccionEnvio + "#correcciones"
+		}
 		http.Redirect(w, r, destino, http.StatusSeeOther)
 		return
 	}
@@ -1244,6 +1279,9 @@ func (a *App) integrantesDelPaso(w http.ResponseWriter, r *http.Request) {
 
 	if !esHTMX(r) {
 		destino := fmt.Sprintf("/postulaciones/%d/%s", ab.p.ID, models.SeccionDatos)
+		if r.URL.Query().Get("desde") == models.SeccionEnvio && ab.subsanacion != nil {
+			destino = fmt.Sprintf("/postulaciones/%d/%s", ab.p.ID, models.SeccionEnvio)
+		}
 		if accion == "agregar" {
 			destino += "?integrante=nuevo"
 		}
@@ -1330,7 +1368,7 @@ func (a *App) videosDelPaso(w http.ResponseWriter, r *http.Request) {
 			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, nil)
 			return
 		}
-		http.Redirect(w, r, fmt.Sprintf("/postulaciones/%d/%s#videos", ab.p.ID, models.SeccionDatos), http.StatusSeeOther)
+		http.Redirect(w, r, v.tras(v.Base+"/"+models.SeccionDatos, "videos"), http.StatusSeeOther)
 		return
 	}
 	a.pintarFragmento(w, r, "f_lista_guardada", v)
@@ -1479,6 +1517,10 @@ func (a *App) obraDelPaso(w http.ResponseWriter, r *http.Request) {
 			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
 			return
 		}
+		if v.Desde != "" {
+			http.Redirect(w, r, v.tras("", "correcciones"), http.StatusSeeOther)
+			return
+		}
 		http.Redirect(w, r, destino+"#obra-"+strconv.FormatInt(obraID, 10), http.StatusSeeOther)
 		return
 	}
@@ -1542,6 +1584,10 @@ func (a *App) compositorDelPaso(w http.ResponseWriter, r *http.Request) {
 				aviso = &views.Aviso{Tipo: "error", Clave: "postulacion.hay_errores"}
 			}
 			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
+			return
+		}
+		if v.Desde != "" {
+			http.Redirect(w, r, v.tras("", "correcciones"), http.StatusSeeOther)
 			return
 		}
 		http.Redirect(w, r, fmt.Sprintf("%s/%s#compositor-%d", v.Base, models.SeccionObras, compositorID), http.StatusSeeOther)

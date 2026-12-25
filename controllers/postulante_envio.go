@@ -91,6 +91,9 @@ type vistaProblema struct {
 	Etiqueta string
 	Problema string
 	URL      string
+	// Corregido indica que algo cambió ahí desde el envío anterior; si está
+	// bien corregido lo dice el revisor.
+	Corregido bool
 }
 
 // vistaSolicitud es una solicitud de desbloqueo del postulante y su respuesta.
@@ -106,10 +109,28 @@ type vistaSolicitud struct {
 type vistaSubsanacion struct {
 	// Mensaje es el texto del correo que se le envió, con la nota del
 	// revisor; ya convertido de Markdown a HTML seguro.
-	Mensaje     template.HTML
-	FechaLimite time.Time
-	Problemas   []vistaProblema
-	Solicitudes []vistaSolicitud
+	Mensaje      template.HTML
+	FechaLimite  time.Time
+	Correcciones []vistaCorreccion
+	SinCorregir  int
+	// PorCompletar es lo que impide reenviar: algo obligatorio quedó vacío.
+	PorCompletar []vistaFaltante
+	Bases        string // dirección pública de las bases
+	Solicitudes  []vistaSolicitud
+}
+
+// vistaCorreccion es algo que el revisor pidió corregir, con el control para
+// corregirlo ahí mismo.
+type vistaCorreccion struct {
+	vistaProblema
+	Numero int
+	// Uno de estos cuatro, o ninguno si hay que corregirlo en su paso, donde
+	// está lo demás que cambia con él.
+	Requisito *vistaRequisito
+	Campo     *vistaCampo
+	Lista     string // «integrantes» o «videos»
+	Ruta      string // a dónde se guarda el campo
+	Seccion   string
 }
 
 // vistaAcuse es un acuse de recibo descargable.
@@ -138,7 +159,6 @@ type vistaPasoResumido struct {
 // la postulación.
 type vistaEnvio struct {
 	PuedeEnviar   bool // borrador en plazo o subsanación abierta
-	Reenvio       bool
 	Lista         bool // nada falta
 	Faltantes     []vistaFaltante
 	Resumen       []vistaPasoResumido
@@ -155,6 +175,9 @@ type vistaEnvio struct {
 	Elementos       []vistaOpcion
 	ErrorDesbloqueo string
 	Justificacion   string
+	// AvisarSinCorregir: quiso reenviar sin haber cambiado algo de lo que se
+	// le pidió. Se le dice cuál, y puede reenviar de todos modos.
+	AvisarSinCorregir bool
 }
 
 // --- Documentos ----------------------------------------------------------------
@@ -354,7 +377,7 @@ func (a *App) subirDocumentoDelPaso(w http.ResponseWriter, r *http.Request) {
 		a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, aviso)
 		return
 	}
-	http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(cual.clave, cual.parte)), http.StatusSeeOther)
+	http.Redirect(w, r, v.tras(v.Base+"/"+models.SeccionDocumentos, anclaDeDocumento(cual.clave, cual.parte)), http.StatusSeeOther)
 }
 
 // POST /postulaciones/{id}/documentos/{documento}/quitar   — retira un documento
@@ -389,7 +412,7 @@ func (a *App) quitarDocumentoDelPaso(w http.ResponseWriter, r *http.Request) {
 	case fallo != "":
 		a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, nil)
 	default:
-		http.Redirect(w, r, fmt.Sprintf("%s/%s#%s", v.Base, models.SeccionDocumentos, anclaDeDocumento(documento.Clave, documento.Parte)), http.StatusSeeOther)
+		http.Redirect(w, r, v.tras(v.Base+"/"+models.SeccionDocumentos, anclaDeDocumento(documento.Clave, documento.Parte)), http.StatusSeeOther)
 	}
 }
 
@@ -434,19 +457,90 @@ func urlDeElemento(base string, clase models.ClaseProblema, campo string, parte 
 	return base + "/" + models.SeccionDeElemento(clase, campo) + "#" + ancla
 }
 
-// subsanacionDeVista arma lo que el postulante debe atender: el mensaje del
-// revisor, el plazo, cada elemento señalado con su motivo y un enlace a él, y
-// sus solicitudes de desbloqueo con su respuesta.
-func (a *App) subsanacionDeVista(idioma string, ab *postulacionAbierta) *vistaSubsanacion {
-	s := ab.subsanacion
-	base := fmt.Sprintf("/postulaciones/%d", ab.p.ID)
-	v := &vistaSubsanacion{Mensaje: views.Markdown(s.Mensaje), FechaLimite: s.FechaLimite}
-	for _, problema := range s.Problemas {
-		v.Problemas = append(v.Problemas, vistaProblema{
+// desdeCorrecciones es lo que llevan en su dirección los formularios de la
+// página de correcciones: así, los mismos guardados de cada paso saben que
+// deben volver a ella y decir qué falta por corregir.
+const desdeCorrecciones = "?desde=" + models.SeccionEnvio
+
+// tras devuelve a dónde se va después de guardar sin JavaScript: a la página
+// de correcciones si de ahí vino, o al destino del paso.
+func (v *vistaPostulacion) tras(destino, ancla string) string {
+	if v.Desde != "" {
+		return v.Base + "/" + models.SeccionEnvio + "#" + ancla
+	}
+	return destino + "#" + ancla
+}
+
+// correccionesDeVista arma lo que el revisor señaló, cada cosa con su motivo,
+// si ya cambió y, siempre que se pueda, el control para corregirla ahí mismo.
+func (a *App) correccionesDeVista(r *http.Request, ab *postulacionAbierta, v *vistaSubsanacion) {
+	idioma, base := idiomaDe(r), fmt.Sprintf("/postulaciones/%d", ab.p.ID)
+	cambios, err := a.datos.CambiosSinReenviar(r.Context(), ab.p.UsuarioID, ab.p.ID)
+	if err != nil {
+		// Se sigue: lo peor es decir que falta corregir algo que ya cambió.
+		a.log.Error("comparar con el último envío", "postulacion", ab.p.ID, "error", err)
+	}
+	iguales := models.ProblemasSinCorregir(ab.subsanacion.Problemas, cambios)
+	v.SinCorregir = len(iguales)
+	for i, problema := range ab.subsanacion.Problemas {
+		c := vistaCorreccion{Numero: i + 1, vistaProblema: vistaProblema{
 			Etiqueta: a.etiquetaDeElemento(idioma, ab, problema.Clase, problema.Campo, problema.Parte),
 			Problema: problema.Problema, URL: urlDeElemento(base, problema.Clase, problema.Campo, problema.Parte),
-		})
+			Corregido: !slices.ContainsFunc(iguales, func(x models.ProblemaSubsanacion) bool { return x.ID == problema.ID }),
+		}}
+		switch {
+		case problema.Clase == models.ProblemaDocumento:
+			for _, rq := range models.RequisitosDeParte(ab.p, ab.cfg, problema.Parte) {
+				if rq.Clave == problema.Campo {
+					requisito := a.requisitoDeVista(idioma, ab, rq, problema.Parte)
+					requisito.Resaltado = false // el motivo ya encabeza la corrección
+					c.Requisito = &requisito
+				}
+			}
+		case models.ArrastraOtros(problema.Campo):
+		case problema.Campo == models.CampoIntegrantes, problema.Campo == models.CampoVideos:
+			c.Lista = problema.Campo
+		default:
+			c.Seccion, c.Ruta = models.SeccionDeElemento(problema.Clase, problema.Campo), base+"/campos"
+			def, existe := ab.formulario.Campo(problema.Campo)
+			valores := ab.p.Campos
+			for _, obra := range ab.p.Obras {
+				if obra.ID == problema.ObraID {
+					def, existe = ab.formulario.CampoDeObra(problema.Campo)
+					c.Ruta, valores = fmt.Sprintf("%s/obras/%d", base, obra.ID), obra.Campos
+				}
+			}
+			for _, compositor := range ab.p.Compositores {
+				if compositor.ID == problema.CompositorID {
+					def, existe = ab.formulario.CampoDeCompositor(problema.Campo)
+					c.Ruta, valores = fmt.Sprintf("%s/compositores/%d", base, compositor.ID), compositor.Campos
+				}
+			}
+			if existe {
+				campo := a.campoDeVista(idioma, ab, def, valores, problema.Parte)
+				campo.Resaltado = false
+				c.Campo = &campo
+			}
+		}
+		v.Correcciones = append(v.Correcciones, c)
 	}
+	v.Bases, v.PorCompletar = rutaConvocatoria(ab.cfg.Convocatoria), a.faltantesDeEnvio(r, ab)
+	for i := range v.PorCompletar {
+		// Si lo que falta está en esta página, se lleva ahí.
+		for _, c := range v.Correcciones {
+			if c.URL == v.PorCompletar[i].Ancla {
+				v.PorCompletar[i].Ancla = fmt.Sprintf("#correccion-%d", c.Numero)
+			}
+		}
+	}
+}
+
+// subsanacionDeVista arma lo que el postulante debe atender: el mensaje del
+// revisor, el plazo y sus solicitudes de desbloqueo con su respuesta. Lo que
+// debe corregir lo añade correccionesDeVista.
+func (a *App) subsanacionDeVista(idioma string, ab *postulacionAbierta) *vistaSubsanacion {
+	s := ab.subsanacion
+	v := &vistaSubsanacion{Mensaje: views.Markdown(s.Mensaje), FechaLimite: s.FechaLimite}
 	for _, solicitud := range s.Solicitudes {
 		estado, clase := "subsanacion.solicitud_pendiente", "proxima"
 		if solicitud.Resuelta && solicitud.Concedida {
@@ -542,7 +636,7 @@ func (a *App) solicitarDesbloqueoDelPaso(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if fallo == "" {
-		http.Redirect(w, r, fmt.Sprintf("/postulaciones/%d/%s?aviso=desbloqueo#subsanacion", ab.p.ID, models.SeccionEnvio), http.StatusSeeOther)
+		http.Redirect(w, r, fmt.Sprintf("/postulaciones/%d/%s?aviso=desbloqueo", ab.p.ID, models.SeccionEnvio), http.StatusSeeOther)
 		return
 	}
 	v := a.vistaDe(r, ab, models.SeccionEnvio)
@@ -564,21 +658,11 @@ var textosDeEstado = map[models.EstadoDePostulacion]string{
 	models.PostulacionEvaluada:      "envio.estado.evaluada",
 }
 
-// envioDeVista arma el paso de revisión y envío: la postulación completa en
-// sólo lectura, todo lo que falta con su enlace, y el envío; o, ya enviada,
-// su estado y sus acuses.
-func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio {
-	idioma := idiomaDe(r)
-	base := fmt.Sprintf("/postulaciones/%d", ab.p.ID)
-	e := &vistaEnvio{
-		PuedeEnviar: ab.motivo == "", Reenvio: ab.p.Estado == models.PostulacionEnSubsanacion,
-		Lista: len(ab.bloqueadores) == 0, EnviadaAt: ab.p.EnviadaAt,
-		TextoDeEstado: textosDeEstado[models.EstadoParaTitular(ab.p.Estado)],
-		Bases:         rutaConvocatoria(ab.cfg.Convocatoria),
-	}
-	if ab.p.Estado == models.PostulacionEnSubsanacion && ab.subsanacion == nil {
-		e.TextoDeEstado = "envio.estado.subsanacion_vencida"
-	}
+// faltantesDeEnvio lista todo lo que falta para poder enviar, de todos los
+// pasos, cada cosa con el enlace a donde se captura.
+func (a *App) faltantesDeEnvio(r *http.Request, ab *postulacionAbierta) []vistaFaltante {
+	idioma, base := idiomaDe(r), fmt.Sprintf("/postulaciones/%d", ab.p.ID)
+	var faltantes []vistaFaltante
 	etiqueta := a.etiquetas(r)
 	for _, b := range ab.bloqueadores {
 		mensaje := a.vistas.T(idioma, b.Clave)
@@ -598,8 +682,27 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 		if b.Seccion != models.SeccionEnvio {
 			url = urlDeElemento(base, clase, campo, b.Parte)
 		}
-		e.Faltantes = append(e.Faltantes, vistaFaltante{Mensaje: a.vistas.T(idioma, "seccion."+b.Seccion) + " · " + mensaje, Ancla: url})
+		faltantes = append(faltantes, vistaFaltante{Mensaje: a.vistas.T(idioma, "seccion."+b.Seccion) + " · " + mensaje, Ancla: url})
 	}
+	return faltantes
+}
+
+// envioDeVista arma el paso de revisión y envío: la postulación completa en
+// sólo lectura, todo lo que falta con su enlace, y el envío; o, ya enviada,
+// su estado y sus acuses.
+func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio {
+	idioma := idiomaDe(r)
+	base := fmt.Sprintf("/postulaciones/%d", ab.p.ID)
+	e := &vistaEnvio{
+		PuedeEnviar: ab.motivo == "",
+		Lista:       len(ab.bloqueadores) == 0, EnviadaAt: ab.p.EnviadaAt,
+		TextoDeEstado: textosDeEstado[models.EstadoParaTitular(ab.p.Estado)],
+		Bases:         rutaConvocatoria(ab.cfg.Convocatoria),
+	}
+	if ab.p.Estado == models.PostulacionEnSubsanacion && ab.subsanacion == nil {
+		e.TextoDeEstado = "envio.estado.subsanacion_vencida"
+	}
+	e.Faltantes = a.faltantesDeEnvio(r, ab)
 
 	// La postulación completa, en sólo lectura: la misma vista de cada paso,
 	// sin ningún permiso de edición.
@@ -610,8 +713,8 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 		pendientes[b.Seccion]++
 	}
 	for _, seccion := range models.SeccionesDe(ab.cfg.Convocatoria.Tipo) {
-		if seccion == models.SeccionEnvio {
-			continue
+		if seccion == models.SeccionEnvio || ab.subsanacion != nil {
+			continue // al corregir, la página es sólo lo que hay que corregir
 		}
 		paso := a.vistaDe(r, &soloLectura, seccion)
 		resumen := vistaPasoResumido{Seccion: seccion, Titulo: a.vistas.T(idioma, "seccion."+seccion), URL: base + "/" + seccion,
@@ -641,7 +744,9 @@ func (a *App) envioDeVista(r *http.Request, ab *postulacionAbierta) *vistaEnvio 
 // POST /postulaciones/{id}/envio   — envía la postulación (irreversible)
 //
 // Campos: confirmo, acepto_bases y acepto_terminos, las tres declaraciones de
-// RF-POST-10. Es el mismo envío de la API: congela la postulación, asigna el folio y emite el
+// RF-POST-10. Al reenviar no se marcan de nuevo: ya se aceptaron, y el botón
+// dice que se confirman. Si algo de lo señalado sigue igual, se avisa antes;
+// con el campo así se reenvía de todos modos. Es el mismo envío de la API: congela la postulación, asigna el folio y emite el
 // acuse.
 func (a *App) enviarDelPaso(w http.ResponseWriter, r *http.Request) {
 	ab, ok := a.abrirPostulacion(w, r)
@@ -649,9 +754,17 @@ func (a *App) enviarDelPaso(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reenvio := ab.p.Estado == models.PostulacionEnSubsanacion
+	if reenvio && ab.subsanacion != nil && len(ab.bloqueadores) == 0 && r.PostFormValue("asi") == "" {
+		if v := a.vistaDe(r, ab, models.SeccionEnvio); v.Subsanacion.SinCorregir > 0 {
+			v.Envio = a.envioDeVista(r, ab)
+			v.Envio.AvisarSinCorregir = true
+			a.pintarPaso(w, r, http.StatusUnprocessableEntity, v, nil)
+			return
+		}
+	}
 	err := a.enviarPostulacion(r, ab.p.ID, models.ConfirmacionEnvio{
-		Confirmo: r.PostFormValue("confirmo") != "", AceptoBases: r.PostFormValue("acepto_bases") != "",
-		AceptoTerminos: r.PostFormValue("acepto_terminos") != "",
+		Confirmo: reenvio || r.PostFormValue("confirmo") != "", AceptoBases: reenvio || r.PostFormValue("acepto_bases") != "",
+		AceptoTerminos: reenvio || r.PostFormValue("acepto_terminos") != "",
 	})
 	var incompleta *models.ErrorDeEnvio
 	var regla *models.ErrorValidacion

@@ -80,6 +80,9 @@ type vistaRenglonDeBandeja struct {
 	FechaLimite         time.Time
 	Vencida             bool
 	Subsanada           bool
+	Solicitudes         int   // solicitudes de desbloqueo sin responder
+	ID                  int64 // para seleccionarla
+	Seleccionable       bool  // puede tomarse o liberarse
 }
 
 // vistaBandeja es la bandeja de una convocatoria (RF-REV-01).
@@ -94,10 +97,56 @@ type vistaBandeja struct {
 	// Filtro en curso, para que el formulario lo conserve.
 	Estado, Subcategoria, Toma, Texto string
 	Estados                           []vistaOpcion
+
+	PuedeRevisar bool // revisor asignado o administrador
+	// Siguiente es la primera postulación que espera a este revisor, para
+	// revisar en serie, y PorRevisar cuántas hay.
+	Siguiente  string
+	PorRevisar int
+	Hecho      *vistaHecho
+	// AvisoDeToma cuenta lo que acaba de pasar con las que se seleccionaron.
+	AvisoDeToma string
+	Cambiadas   int
+}
+
+// vistaHecho es lo que se acaba de resolver al revisar en serie. Se cuenta al
+// principio de la página a la que se pasa, con la manera de deshacerlo.
+type vistaHecho struct {
+	Folio    string
+	URL      string
+	Texto    string // clave de traducción
+	Deshacer bool   // el dictamen todavía puede deshacerse
+}
+
+// vistaSenal es el control con que se marca un elemento por corregir, junto al
+// propio elemento, o lo que ya se marcó.
+type vistaSenal struct {
+	Ancla    string
+	Clave    string // models.ClaveDeElemento
+	Etiqueta string
+	Problema string // vacío si no está señalado
+	Error    string
+	Foco     bool // acaba de cambiar: recibe el foco
+}
+
+// vistaBarraDeRevision es la barra de acciones, siempre a la vista al pie de la
+// pantalla: en qué va la revisión, qué sigue y cuántas quedan.
+type vistaBarraDeRevision struct {
+	SinDictaminar int
+	Correcciones  int
+	PuedeActuar   bool // puede dictaminarse, señalarse y pedirse
+	PuedeReabrir  bool
+	// Situacion es la clave del texto cuando no puede actuarse.
+	Situacion string
+	Plazo     time.Time
+	Siguiente string // vacía si no queda ninguna
+	Quedan    int
 }
 
 // vistaDocumentoEnRevision es un documento con su visor y su dictamen.
 type vistaDocumentoEnRevision struct {
+	Error    string // por qué no se guardó el dictamen
+	Foco     bool   // acaba de dictaminarse: recibe el foco
 	ID       int64
 	Ancla    string
 	Nombre   string
@@ -113,6 +162,8 @@ type vistaDocumentoEnRevision struct {
 // vistaRequisitoEnRevision es lo que se pide y lo entregado, para el revisor.
 type vistaRequisitoEnRevision struct {
 	Etiqueta    string
+	Clave       string // models.ClaveDeElemento, para señalar que falta algo
+	Senalable   bool   // falta, o cabe más de un archivo; si es uno, se dictamina
 	Obligatorio bool
 	Documentos  []vistaDocumentoEnRevision
 }
@@ -123,12 +174,13 @@ type vistaDocumentosEnRevision struct {
 	Requisitos []vistaRequisitoEnRevision
 }
 
-// vistaObservacion es una nota interna de la revisión.
+// vistaObservacion es una observación de la revisión.
 type vistaObservacion struct {
-	Texto   string
-	Revisor string
-	Fecha   time.Time
-	Obra    string
+	Texto      string
+	Revisor    string
+	Fecha      time.Time
+	Obra       string
+	ParaJurado bool
 }
 
 // vistaCambio es una diferencia entre los dos últimos envíos.
@@ -152,6 +204,7 @@ type vistaSubsanacionEnRevision struct {
 	FechaLimite time.Time
 	Problemas   []vistaProblema
 	Solicitudes []vistaSolicitudEnRevision
+	Atendida    bool // el postulante reenvió: de cada problema se dice si cambió
 }
 
 // vistaRevision es la vista de revisión de una postulación.
@@ -171,9 +224,11 @@ type vistaRevision struct {
 	Titular        string
 	CorreoTitular  string
 
-	PuedeRevisar bool // revisor asignado o administrador; el observador, no
-	Toma         string
-	TomaPropia   bool
+	PuedeRevisar  bool // revisor asignado o administrador; el observador, no
+	PuedeObservar bool // también después del dictamen
+	PuedeTomar    bool // también mientras el postulante corrige
+	Toma          string
+	TomaPropia    bool
 
 	Secciones     []vistaPasoResumido
 	Documentos    []vistaDocumentosEnRevision
@@ -181,17 +236,61 @@ type vistaRevision struct {
 	Obras         []vistaOpcion // para dirigir una observación a una obra
 	Cambios       []vistaCambio
 	Subsanaciones []vistaSubsanacionEnRevision
-	Abierta       bool // hay una subsanación esperando al postulante
+	// Solicitudes son las de desbloqueo sin responder: van al principio.
+	Solicitudes []vistaSolicitudEnRevision
+	// Devueltos es lo que se pidió corregir la última vez, si el postulante ya
+	// reenvió, con lo que cambió y lo que no.
+	Devueltos []vistaProblema
 
-	// Formulario de subsanación.
-	Elementos       []vistaOpcion
-	FilasDeProblema []int
-	FechaPropuesta  string // AAAA-MM-DDTHH:MM, hora de la Ciudad de México
-	InvalidosAparte int    // documentos inválidos, que se añaden solos
+	// Correcciones es lo que se le pedirá al postulante: lo señalado y los
+	// documentos inválidos.
+	Correcciones   []vistaProblema
+	FechaPropuesta string // dd/mm/aaaa hh:mm, hora de la Ciudad de México
+	senalados      map[string]string
 
-	// Resultado de la última acción, junto al formulario que la hizo.
-	Error   string
-	ErrorEn string
+	Barra vistaBarraDeRevision
+	Hecho *vistaHecho
+
+	// Error es el motivo por el que se rechazó la última acción; ErrorEn, el
+	// ancla de dónde fue. Observacion conserva lo escrito.
+	Error       string
+	ErrorEn     string
+	Observacion string
+	Interna     bool // la observación rechazada no era para el jurado
+
+	// Sólo en las respuestas a htmx.
+	OOB       bool
+	Documento vistaDocumentoEnRevision
+	Senal     vistaSenal
+}
+
+// Senalar arma, para la plantilla, el control de un elemento de la página.
+func (v *vistaRevision) Senalar(clave, etiqueta string) vistaSenal {
+	s := vistaSenal{Ancla: anclaDeSenal(clave), Clave: clave, Etiqueta: etiqueta, Problema: v.senalados[clave]}
+	if v.ErrorEn == s.Ancla {
+		s.Error = v.Error
+	}
+	return s
+}
+
+// SenalarLista arma el control de una lista entera: integrantes, videos u obras.
+func (v *vistaRevision) SenalarLista(campo, etiqueta string) vistaSenal {
+	return v.Senalar(models.ClaveDeElemento(models.ProblemaCampo, campo, models.Parte{}), etiqueta)
+}
+
+// MotivosFrecuentes son las claves de los motivos que se ofrecen al escribir
+// por qué un documento no es válido. Son sugerencias: se escribe el que sea.
+func (*vistaRevision) MotivosFrecuentes() []string {
+	return []string{"revision.motivo_ilegible", "revision.motivo_incompleto", "revision.motivo_otro_documento", "revision.motivo_sin_firma", "revision.motivo_no_abre"}
+}
+
+// anclaDeSenal es el identificador de HTML del control de un elemento.
+func anclaDeSenal(clave string) string {
+	clase, campo, parte, _ := models.ElementoDeClave(clave)
+	if clase == models.ProblemaDocumento {
+		return "senal-" + anclaDeDocumento(campo, parte)
+	}
+	return "senal-" + idDeCampo(campo, parte)
 }
 
 // --- Bandeja ---------------------------------------------------------------------
@@ -305,7 +404,7 @@ func (a *App) bandejaDeRevision(w http.ResponseWriter, r *http.Request) {
 	idioma, ahora := idiomaDe(r), a.ahora()
 	base := fmt.Sprintf("/revision/convocatorias/%d", convocatoriaID)
 	v := vistaBandeja{Base: base, Titulo: cfg.Convocatoria.Titulo(idioma), Edicion: cfg.Convocatoria.Edicion.Nombre(idioma),
-		EsInterpretes: cfg.Convocatoria.Tipo == models.TipoInterpretes, Total: len(todas),
+		EsInterpretes: cfg.Convocatoria.Tipo == models.TipoInterpretes, Total: len(todas), PuedeRevisar: models.PuedeRevisar(sesion, convocatoriaID),
 		Estado: string(filtro.Estado), Subcategoria: string(filtro.Subcategoria), Toma: filtro.Toma, Texto: filtro.Texto}
 	cuentas := make(map[models.EstadoDePostulacion]int)
 	for _, b := range todas {
@@ -324,16 +423,110 @@ func (a *App) bandejaDeRevision(w http.ResponseWriter, r *http.Request) {
 			Estado: "estado.postulacion." + string(b.Estado), Clase: clasesEnRevision[b.Estado], EnviadaAt: b.EnviadaAt, Envios: b.Envios,
 			Observaciones: b.Observaciones, DocumentosInvalidos: b.DocumentosInvalidos, FechaLimite: b.FechaLimite, Subsanada: b.Subsanada,
 			Vencida: b.Estado == models.PostulacionEnSubsanacion && !b.FechaLimite.IsZero() && ahora.After(b.FechaLimite),
+			ID:      b.ID, Solicitudes: b.SolicitudesPendientes,
+			Seleccionable: v.PuedeRevisar && len(models.ValidarTomaDeRevision(cfg.Convocatoria, models.Postulacion{Estado: b.Estado})) == 0,
 		}
 		if b.Toma != nil {
 			renglon.Toma, renglon.TomaPropia = b.Toma.Revisor, b.Toma.RevisorID == sesion.Usuario.ID
 		}
 		v.Renglones = append(v.Renglones, renglon)
 	}
+	siguiente, quedan := models.SiguientePorRevisar(todas, 0, sesion.Usuario.ID, ahora)
+	if v.PorRevisar = quedan; siguiente != 0 && v.PuedeRevisar && models.AdmiteRevision(cfg.Convocatoria.Estado) {
+		v.Siguiente = fmt.Sprintf("/revision/postulaciones/%d", siguiente)
+	}
+	// Al terminar la última de la serie se vuelve aquí.
+	v.Hecho = a.hechoEnRevision(r, convocatoriaID)
 	p := a.pagina(r, "revision.titulo")
 	p.Titulo = a.vistas.T(idioma, "revision.bandeja") + " · " + v.Titulo
+	switch consulta.Get("aviso") {
+	case "tomadas", "liberadas":
+		v.Cambiadas, _ = strconv.Atoi(consulta.Get("n"))
+		v.AvisoDeToma = "revision.aviso_" + consulta.Get("aviso")
+	case "ninguna":
+		p.Aviso = &views.Aviso{Tipo: "error", Clave: "error.sin_postulaciones"}
+	case "etapa":
+		p.Aviso = &views.Aviso{Tipo: "error", Clave: "error.fuera_de_revision"}
+	}
 	p.Datos = v
 	a.pintar(w, r, http.StatusOK, "revision_bandeja.html", p)
+}
+
+// POST /revision/convocatorias/{id}/tomas   — «las reviso yo», o las libera
+//
+// Campos: postulacion (repetido), accion («tomar» o «liberar») y los filtros
+// de la bandeja (estado, subcategoria, toma, q), para volver a la misma lista.
+func (a *App) tomarDesdeLaBandeja(w http.ResponseWriter, r *http.Request) {
+	convocatoriaID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	sesion := sesionDe(r)
+	if err != nil || !models.PuedeVerRevision(sesion, convocatoriaID) {
+		a.errorPagina(w, r, http.StatusNotFound)
+		return
+	}
+	if !models.PuedeRevisar(sesion, convocatoriaID) {
+		a.errorPagina(w, r, http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		a.errorPagina(w, r, http.StatusBadRequest)
+		return
+	}
+	var ids []int64
+	for _, texto := range r.PostForm["postulacion"] {
+		if id, err := strconv.ParseInt(texto, 10, 64); err == nil {
+			ids = append(ids, id)
+		}
+	}
+	volver := make(url.Values)
+	for _, filtro := range []string{"estado", "subcategoria", "toma", "q"} {
+		if valor := r.PostFormValue(filtro); valor != "" {
+			volver.Set(filtro, valor)
+		}
+	}
+	tomar := r.PostFormValue("accion") != "liberar"
+	cambiadas, err := a.datos.TomarPostulaciones(r.Context(), a.actorDe(r), convocatoriaID, ids, tomar)
+	var regla *models.ErrorValidacion
+	switch {
+	case errors.As(err, &regla) && len(ids) == 0:
+		volver.Set("aviso", "ninguna")
+	case errors.As(err, &regla):
+		volver.Set("aviso", "etapa")
+	case err != nil:
+		a.errorInterno(w, r, "tomar postulaciones", err)
+		return
+	default:
+		aviso := "tomadas"
+		if !tomar {
+			aviso = "liberadas"
+		}
+		volver.Set("aviso", aviso)
+		volver.Set("n", strconv.Itoa(cambiadas))
+	}
+	http.Redirect(w, r, fmt.Sprintf("/revision/convocatorias/%d?%s", convocatoriaID, volver.Encode()), http.StatusSeeOther)
+}
+
+// hechoEnRevision lee de la URL (?hecho=validada&de=12) lo que se acaba de
+// resolver, para contarlo en la página siguiente. Sólo si es de la misma
+// convocatoria: la dirección puede venir de cualquier parte.
+func (a *App) hechoEnRevision(r *http.Request, convocatoriaID int64) *vistaHecho {
+	clave, hay := hechosDeRevision[r.URL.Query().Get("hecho")]
+	id, err := strconv.ParseInt(r.URL.Query().Get("de"), 10, 64)
+	if !hay || err != nil {
+		return nil
+	}
+	p, err := a.datos.PostulacionPorID(r.Context(), id)
+	if err != nil || p.ConvocatoriaID != convocatoriaID {
+		return nil
+	}
+	return &vistaHecho{Folio: p.Folio, URL: fmt.Sprintf("/revision/postulaciones/%d", id), Texto: clave,
+		Deshacer: p.Estado == models.PostulacionValidada || p.Estado == models.PostulacionDescartada}
+}
+
+// hechosDeRevision son los resultados que se cuentan al pasar a la siguiente.
+var hechosDeRevision = map[string]string{
+	"validada":    "revision.hecho_validada",
+	"descartada":  "revision.hecho_descartada",
+	"subsanacion": "revision.hecho_subsanacion",
 }
 
 // --- Vista de revisión -------------------------------------------------------------
@@ -412,7 +605,9 @@ func (a *App) documentosEnRevision(idioma string, pr *postulacionEnRevision) []v
 	for _, g := range a.documentosDeVista(idioma, pr.ab) {
 		grupo := vistaDocumentosEnRevision{Titulo: g.Titulo}
 		for _, rq := range g.Requisitos {
-			requisito := vistaRequisitoEnRevision{Etiqueta: rq.Etiqueta, Obligatorio: rq.Obligatorio}
+			requisito := vistaRequisitoEnRevision{Etiqueta: rq.Etiqueta, Obligatorio: rq.Obligatorio,
+				Clave:     models.ClaveDeElemento(models.ProblemaDocumento, rq.Clave, rq.Parte),
+				Senalable: len(rq.Documentos) == 0 || rq.MaxArchivos > 1}
 			for _, d := range rq.Documentos {
 				documento := vistaDocumentoEnRevision{ID: d.ID, Ancla: fmt.Sprintf("documento-%d", d.ID), Nombre: d.Nombre, URL: d.URL,
 					Tamano: d.Tamano, Version: d.Version, Subido: d.Subido, Dictamen: "pendiente", Tipo: d.Tipo}
@@ -427,16 +622,6 @@ func (a *App) documentosEnRevision(idioma string, pr *postulacionEnRevision) []v
 	}
 	return grupos
 }
-
-// elementosSenalables lista todo lo que un revisor puede señalar en una
-// subsanación.
-func (a *App) elementosSenalables(idioma string, ab *postulacionAbierta) []vistaOpcion {
-	return a.opcionesDeElementos(idioma, ab, func(models.ClaseProblema, string, models.Parte) bool { return true })
-}
-
-// filasDeProblema es cuántos renglones vacíos ofrece el formulario de
-// subsanación. Si hacen falta más, se pide otra subsanación después.
-const filasDeProblema = 6
 
 // vistaDeRevision arma la vista de revisión de una postulación.
 func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vistaRevision {
@@ -475,7 +660,7 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 	}
 	v.Documentos = a.documentosEnRevision(idioma, pr)
 
-	// Observaciones internas.
+	// Observaciones.
 	nombreDeObra := make(map[int64]string)
 	for i, obra := range p.Obras {
 		nombre := a.vistas.T(idioma, "postulacion.obra_n", i+1)
@@ -486,11 +671,13 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 		v.Obras = append(v.Obras, vistaOpcion{Valor: strconv.FormatInt(obra.ID, 10), Texto: nombre})
 	}
 	for _, o := range pr.revision.Observaciones {
-		v.Observaciones = append(v.Observaciones, vistaObservacion{Texto: o.Texto, Revisor: o.Revisor, Fecha: o.CreadoAt, Obra: nombreDeObra[o.ObraID]})
+		v.Observaciones = append(v.Observaciones, vistaObservacion{Texto: o.Texto, Revisor: o.Revisor, Fecha: o.CreadoAt, Obra: nombreDeObra[o.ObraID],
+			ParaJurado: o.ParaJurado})
 	}
 
 	// Lo que cambió en el último reenvío (RF-REV-07).
-	if cambios, err := a.datos.DiferenciasDelUltimoEnvio(r.Context(), p.ID); err == nil {
+	cambios, err := a.datos.DiferenciasDelUltimoEnvio(r.Context(), p.ID)
+	if err == nil {
 		for _, cambio := range cambios {
 			v.Cambios = append(v.Cambios, vistaCambio{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, cambio.Clase, cambio.Campo, cambio.Parte),
 				Antes:   a.valorDeCambio(idioma, pr.ab, cambio, cambio.Antes, "revision.cambio_archivo_antes"),
@@ -503,20 +690,26 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 	// Subsanaciones, de la más reciente a la más antigua.
 	for i := len(p.Subsanaciones) - 1; i >= 0; i-- {
 		s := p.Subsanaciones[i]
-		vs := vistaSubsanacionEnRevision{EnviadaAt: s.EnviadaAt, FechaLimite: s.FechaLimite, Estado: "revision.subsanacion_atendida", Clase: "abierta"}
+		vs := vistaSubsanacionEnRevision{EnviadaAt: s.EnviadaAt, FechaLimite: s.FechaLimite, Estado: "revision.subsanacion_atendida", Clase: "abierta", Atendida: !s.AtendidaAt.IsZero()}
 		switch {
 		case s.Pendiente() && ahora.After(s.FechaLimite):
 			vs.Estado, vs.Clase = "revision.subsanacion_vencida", "cerrada"
 		case s.Pendiente():
 			vs.Estado, vs.Clase = "revision.subsanacion_pendiente", "proxima"
-			v.Abierta = true
 		case !s.CerradaAt.IsZero() && s.AtendidaAt.IsZero():
 			vs.Estado, vs.Clase = "revision.subsanacion_cerrada", "cerrada"
 		}
-		base := fmt.Sprintf("/revision/postulaciones/%d", p.ID)
 		for _, problema := range s.Problemas {
-			vs.Problemas = append(vs.Problemas, vistaProblema{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, problema.Clase, problema.Campo, problema.Parte),
-				Problema: problema.Problema, URL: base + "#" + anclaDeElementoEnRevision(problema.Clase, problema.Campo, problema.Parte, p)})
+			vs.Problemas = append(vs.Problemas, a.problemaEnRevision(idioma, pr.ab, problema))
+		}
+		if i == len(p.Subsanaciones)-1 && vs.Atendida && p.Estado != models.PostulacionEnSubsanacion && err == nil {
+			// Acaba de volver: de lo que se pidió, qué cambió y qué no.
+			iguales := models.ProblemasSinCorregir(s.Problemas, cambios)
+			for j, problema := range s.Problemas {
+				devuelto := vs.Problemas[j]
+				devuelto.Corregido = !slices.ContainsFunc(iguales, func(x models.ProblemaSubsanacion) bool { return x.ID == problema.ID })
+				v.Devueltos = append(v.Devueltos, devuelto)
+			}
 		}
 		for _, solicitud := range s.Solicitudes {
 			estado, clase := "subsanacion.solicitud_pendiente", "proxima"
@@ -525,28 +718,74 @@ func (a *App) vistaDeRevision(r *http.Request, pr *postulacionEnRevision) *vista
 			} else if solicitud.Resuelta {
 				estado, clase = "subsanacion.solicitud_negada", "cerrada"
 			}
-			vs.Solicitudes = append(vs.Solicitudes, vistaSolicitudEnRevision{ID: solicitud.ID, Pendiente: !solicitud.Resuelta,
+			pedida := vistaSolicitudEnRevision{ID: solicitud.ID, Pendiente: !solicitud.Resuelta,
 				vistaSolicitud: vistaSolicitud{Etiqueta: a.etiquetaDeElemento(idioma, pr.ab, solicitud.Clase, solicitud.Campo, solicitud.Parte),
-					Justificacion: solicitud.Justificacion, Estado: estado, Clase: clase, Motivo: solicitud.MotivoRespuesta}})
+					Justificacion: solicitud.Justificacion, Estado: estado, Clase: clase, Motivo: solicitud.MotivoRespuesta}}
+			vs.Solicitudes = append(vs.Solicitudes, pedida)
+			if pedida.Pendiente && s.Pendiente() && !ahora.After(s.FechaLimite) {
+				v.Solicitudes = append(v.Solicitudes, pedida)
+			}
 		}
 		v.Subsanaciones = append(v.Subsanaciones, vs)
 	}
 
-	// Formulario de subsanación: los elementos, renglones vacíos y una fecha
-	// límite propuesta (diez días, a las 23:59 de la Ciudad de México).
-	v.Elementos = a.elementosSenalables(idioma, pr.ab)
-	v.FilasDeProblema = make([]int, filasDeProblema)
-	for i := range v.FilasDeProblema {
-		v.FilasDeProblema[i] = i + 1
+	// Lo que se le pedirá al postulante: la misma lista que armará el modelo.
+	v.senalados = make(map[string]string)
+	for _, senalado := range pr.revision.Senalamientos {
+		v.senalados[models.ClaveDeElemento(senalado.Clase, senalado.Campo, senalado.Parte)] = senalado.Problema
 	}
+	for _, problema := range models.ProblemasDeSubsanacion(p, pr.revision, nil) {
+		v.Correcciones = append(v.Correcciones, a.problemaEnRevision(idioma, pr.ab, problema))
+	}
+	// Una fecha límite propuesta: diez días, a las 23:59 de la Ciudad de México.
 	propuesta := ahora.In(views.ZonaMexico()).AddDate(0, 0, 10)
 	v.FechaPropuesta = aLocal(time.Date(propuesta.Year(), propuesta.Month(), propuesta.Day(), 23, 59, 0, 0, views.ZonaMexico()))
-	for _, d := range pr.revision.Dictamenes {
-		if d.Dictamen == "invalido" {
-			v.InvalidosAparte++
+	v.PuedeTomar = v.PuedeRevisar && len(models.ValidarTomaDeRevision(c, p)) == 0
+	v.PuedeObservar = v.PuedeRevisar && models.AdmiteRevision(c.Estado)
+	v.Barra = a.barraDeRevision(r, pr, len(v.Correcciones))
+	return v
+}
+
+// problemaEnRevision describe un elemento señalado, con el enlace a donde está
+// en la vista de revisión.
+func (a *App) problemaEnRevision(idioma string, ab *postulacionAbierta, problema models.ProblemaSubsanacion) vistaProblema {
+	return vistaProblema{Etiqueta: a.etiquetaDeElemento(idioma, ab, problema.Clase, problema.Campo, problema.Parte),
+		Problema: problema.Problema, URL: "#" + anclaDeElementoEnRevision(problema.Clase, problema.Campo, problema.Parte, ab.p)}
+}
+
+// barraDeRevision arma la barra de acciones de una postulación.
+func (a *App) barraDeRevision(r *http.Request, pr *postulacionEnRevision, correcciones int) vistaBarraDeRevision {
+	p, c, ahora, sesion := pr.ab.p, pr.ab.cfg.Convocatoria, a.ahora(), sesionDe(r)
+	puede := models.PuedeRevisar(sesion, p.ConvocatoriaID)
+	b := vistaBarraDeRevision{Correcciones: correcciones, PuedeActuar: puede && len(models.ValidarAccionDeRevision(c, p)) == 0}
+	for _, d := range p.Documentos {
+		if d.Dictamen == "pendiente" {
+			b.SinDictaminar++
 		}
 	}
-	return v
+	b.PuedeReabrir = puede && len(models.ValidarDictamenDePostulacion(c, p, 0, models.PostulacionEnRevision, "", ahora)) == 0
+	switch abierta := p.SubsanacionAbierta(ahora); {
+	case b.PuedeActuar:
+	case abierta != nil && len(models.ValidarTomaDeRevision(c, p)) == 0:
+		b.Situacion, b.Plazo = "revision.situacion_esperando", abierta.FechaLimite
+	case b.PuedeReabrir && p.Estado == models.PostulacionEnSubsanacion:
+		b.Situacion = "revision.situacion_vencida"
+	case !models.AdmiteRevision(c.Estado):
+		b.Situacion = "revision.situacion_fuera_de_etapa"
+	default:
+		b.Situacion = "estado.postulacion." + string(p.Estado)
+	}
+	bandeja, err := a.datos.BandejaDeRevision(r.Context(), p.ConvocatoriaID, sesion.Usuario.ID, models.FiltroBandeja{})
+	if err != nil {
+		// Sin la siguiente aún se puede trabajar ésta: se anota y se sigue.
+		a.log.Error("leer la bandeja para la barra de revisión", "convocatoria", p.ConvocatoriaID, "error", err)
+		return b
+	}
+	siguiente, quedan := models.SiguientePorRevisar(bandeja, p.ID, sesion.Usuario.ID, ahora)
+	if b.Quedan = quedan; siguiente != 0 && puede {
+		b.Siguiente = fmt.Sprintf("/revision/postulaciones/%d", siguiente)
+	}
+	return b
 }
 
 // valorDeCambio escribe un valor de la comparación entre dos envíos como lo
@@ -583,21 +822,16 @@ func anclaDeElementoEnRevision(clase models.ClaseProblema, campo string, parte m
 				return fmt.Sprintf("documento-%d", d.ID)
 			}
 		}
-		return "documentos"
 	}
-	return "r-" + models.SeccionDeElemento(clase, campo)
+	return anclaDeSenal(models.ClaveDeElemento(clase, campo, parte))
 }
 
 // avisosDeRevision son los mensajes que una redirección pide mostrar.
 var avisosDeRevision = map[string]views.Aviso{
-	"tomada":      {Tipo: "exito", Clave: "revision.aviso_tomada"},
-	"liberada":    {Tipo: "exito", Clave: "revision.aviso_liberada"},
-	"dictamen":    {Tipo: "exito", Clave: "revision.aviso_dictamen_documento"},
-	"observacion": {Tipo: "exito", Clave: "revision.aviso_observacion"},
-	"subsanacion": {Tipo: "exito", Clave: "revision.aviso_subsanacion"},
-	"desbloqueo":  {Tipo: "exito", Clave: "revision.aviso_desbloqueo"},
-	"validada":    {Tipo: "exito", Clave: "revision.aviso_validada"},
-	"descartada":  {Tipo: "exito", Clave: "revision.aviso_descartada"},
+	"tomada":     {Tipo: "exito", Clave: "revision.aviso_tomada"},
+	"liberada":   {Tipo: "exito", Clave: "revision.aviso_liberada"},
+	"desbloqueo": {Tipo: "exito", Clave: "revision.aviso_desbloqueo"},
+	"reabierta":  {Tipo: "exito", Clave: "revision.aviso_reabierta"},
 }
 
 // pintarRevision envía la vista de revisión.
@@ -623,15 +857,23 @@ func (a *App) vistaDeRevisionHTTP(w http.ResponseWriter, r *http.Request) {
 	if pedido, hay := avisosDeRevision[r.URL.Query().Get("aviso")]; hay {
 		aviso = &pedido
 	}
-	a.pintarRevision(w, r, http.StatusOK, a.vistaDeRevision(r, pr), aviso)
+	v := a.vistaDeRevision(r, pr)
+	v.Hecho = a.hechoEnRevision(r, pr.ab.p.ConvocatoriaID)
+	a.pintarRevision(w, r, http.StatusOK, v, aviso)
 }
 
-// accionDeRevision es el esqueleto de toda acción del revisor: abre la
-// postulación de la ruta, exige que la sesión pueda revisarla, ejecuta la
-// operación y, si sale bien, vuelve a la vista con un aviso. Si el modelo la
-// rechaza, vuelve a pintar la vista con el motivo junto al formulario (en).
-func (a *App) accionDeRevision(w http.ResponseWriter, r *http.Request, en, aviso string,
-	operacion func(pr *postulacionEnRevision) error) {
+// accionDeRevision es el esqueleto de toda acción del revisor sobre una
+// postulación: la abre, exige que la sesión pueda revisarla, ejecuta la
+// operación y, si sale bien, responde con bien. Si el modelo la rechaza,
+// responde con la vista y el motivo; en dice dónde fue.
+//
+// Con htmx no se recarga nada: fragmento elige qué bloque se repinta —sólo lo
+// que cambió, y fuera de banda la barra y la lista de correcciones—. Un visor
+// abierto o algo a medio escribir en otra parte de la página siguen igual.
+// Las acciones que cambian de página llevan fragmento nil.
+func (a *App) accionDeRevision(w http.ResponseWriter, r *http.Request, en string,
+	operacion func(pr *postulacionEnRevision) error, bien func(pr *postulacionEnRevision) string,
+	fragmento func(v *vistaRevision, mensaje string) string) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		a.errorPagina(w, r, http.StatusNotFound)
@@ -645,28 +887,87 @@ func (a *App) accionDeRevision(w http.ResponseWriter, r *http.Request, en, aviso
 		a.errorPagina(w, r, http.StatusForbidden)
 		return
 	}
+	mensaje := ""
 	err = operacion(pr)
 	var regla *models.ErrorValidacion
 	switch {
 	case err == nil:
-		http.Redirect(w, r, fmt.Sprintf("/revision/postulaciones/%d?aviso=%s#%s", id, aviso, en), http.StatusSeeOther)
-		return
 	case errors.As(err, &regla) && len(regla.Errores) > 0:
-		// Se vuelve a leer: la vista sale de lo que quedó guardado.
-		if pr, ok = a.abrirParaRevision(w, r, id); !ok {
-			return
-		}
-		v := a.vistaDeRevision(r, pr)
 		var mensajes []string
 		for _, e := range regla.Errores {
 			mensajes = append(mensajes, a.vistas.T(idiomaDe(r), e.Clave))
 		}
-		v.Error, v.ErrorEn = strings.Join(slices.Compact(mensajes), " "), en
-		a.pintarRevision(w, r, http.StatusUnprocessableEntity, v, nil)
+		mensaje = strings.Join(slices.Compact(mensajes), " ")
 	case errors.Is(err, models.ErrNoEncontrado):
 		a.errorPagina(w, r, http.StatusNotFound)
+		return
 	default:
 		a.errorInterno(w, r, "acción de revisión", err)
+		return
+	}
+	conFragmento := esHTMX(r) && fragmento != nil
+	if mensaje == "" && !conFragmento {
+		http.Redirect(w, r, bien(pr), http.StatusSeeOther)
+		return
+	}
+	// Se vuelve a leer: la vista sale de lo que quedó guardado.
+	if pr, ok = a.abrirParaRevision(w, r, id); !ok {
+		return
+	}
+	v := a.vistaDeRevision(r, pr)
+	if !conFragmento {
+		v.Error, v.ErrorEn = mensaje, en
+		if en == "observaciones" {
+			v.conservarObservacion(r)
+		}
+		a.pintarRevision(w, r, http.StatusUnprocessableEntity, v, nil)
+		return
+	}
+	v.OOB = true
+	bloque := fragmento(v, mensaje)
+	p := a.pagina(r, "revision.titulo")
+	p.Datos = v
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.vistas.RenderFragmento(w, http.StatusOK, "revision_postulacion.html", bloque, p); err != nil {
+		a.log.Error("no se pudo pintar el fragmento", "bloque", bloque, "error", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+	}
+}
+
+// conservarObservacion deja en el formulario una observación que no se aceptó
+// tal como se escribió. También si era sólo interna: perder esa marca la
+// enseñaría al jurado al volver a enviarla.
+func (v *vistaRevision) conservarObservacion(r *http.Request) {
+	v.Observacion, v.Interna = r.PostFormValue("texto"), r.PostFormValue("para_jurado") == ""
+	for i := range v.Obras {
+		v.Obras[i].Elegida = v.Obras[i].Valor == r.PostFormValue("obra")
+	}
+}
+
+// deVuelta devuelve a la misma postulación, con un aviso y en un ancla.
+func deVuelta(aviso, ancla string) func(*postulacionEnRevision) string {
+	return func(pr *postulacionEnRevision) string {
+		destino := fmt.Sprintf("/revision/postulaciones/%d", pr.ab.p.ID)
+		if aviso != "" {
+			destino += "?aviso=" + aviso
+		}
+		if ancla != "" {
+			destino += "#" + ancla
+		}
+		return destino
+	}
+}
+
+// aLaSiguiente lleva a la siguiente postulación por revisar, que cuenta lo que
+// se acaba de resolver en ésta; si no queda ninguna, a la bandeja. Es lo que
+// permite revisar en serie sin volver a la lista cada vez.
+func (a *App) aLaSiguiente(r *http.Request, hecho string) func(*postulacionEnRevision) string {
+	return func(pr *postulacionEnRevision) string {
+		destino := a.barraDeRevision(r, pr, 0).Siguiente
+		if destino == "" {
+			destino = fmt.Sprintf("/revision/convocatorias/%d", pr.ab.p.ConvocatoriaID)
+		}
+		return fmt.Sprintf("%s?hecho=%s&de=%d", destino, hecho, pr.ab.p.ID)
 	}
 }
 
@@ -677,9 +978,9 @@ func (a *App) tomarDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
 	if !tomar {
 		aviso = "liberada"
 	}
-	a.accionDeRevision(w, r, "toma", aviso, func(pr *postulacionEnRevision) error {
+	a.accionDeRevision(w, r, "toma", func(pr *postulacionEnRevision) error {
 		return a.datos.TomarPostulacion(r.Context(), a.actorDe(r), pr.ab.p.ID, tomar)
-	})
+	}, deVuelta(aviso, ""), nil)
 }
 
 // POST /revision/postulaciones/{id}/documentos/{documento}/dictamen   — válido, inválido o pendiente
@@ -689,47 +990,74 @@ func (a *App) dictaminarDocumentoDesdeLaRevision(w http.ResponseWriter, r *http.
 		a.errorPagina(w, r, http.StatusNotFound)
 		return
 	}
-	a.accionDeRevision(w, r, fmt.Sprintf("documento-%d", documentoID), "dictamen", func(pr *postulacionEnRevision) error {
+	ancla := fmt.Sprintf("documento-%d", documentoID)
+	a.accionDeRevision(w, r, ancla, func(pr *postulacionEnRevision) error {
 		// El documento debe ser de ESTA postulación: la ruta no admite otro.
 		if !slices.ContainsFunc(pr.ab.p.Documentos, func(d models.Documento) bool { return d.ID == documentoID }) {
 			return models.ErrNoEncontrado
 		}
 		_, err := a.datos.DictaminarDocumento(r.Context(), a.actorDe(r), documentoID, r.PostFormValue("dictamen"), textoDeFormulario(r.PostFormValue("motivo")))
 		return err
+	}, deVuelta("", ancla), func(v *vistaRevision, mensaje string) string {
+		for _, grupo := range v.Documentos {
+			for _, requisito := range grupo.Requisitos {
+				for _, documento := range requisito.Documentos {
+					if documento.ID == documentoID {
+						v.Documento = documento
+						v.Documento.Error, v.Documento.Foco = mensaje, true
+					}
+				}
+			}
+		}
+		return "f_dictamen_documento"
 	})
 }
 
-// POST /revision/postulaciones/{id}/observaciones   — nota interna (texto, obra)
-func (a *App) observarDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
-	a.accionDeRevision(w, r, "observaciones", "observacion", func(pr *postulacionEnRevision) error {
-		obraID, _ := strconv.ParseInt(r.PostFormValue("obra"), 10, 64)
-		return a.datos.ObservarPostulacion(r.Context(), a.actorDe(r), pr.ab.p.ID, obraID, textoDeFormulario(r.PostFormValue("texto")))
-	})
-}
-
-// POST /revision/postulaciones/{id}/subsanacion   — solicita una subsanación
+// POST /revision/postulaciones/{id}/senalamientos   — marca algo por corregir, o lo retira
 //
-// Campos: elemento y problema (repetidos, uno por renglón; los renglones sin
-// elemento no cuentan), fecha_limite (AAAA-MM-DDTHH:MM, hora de la Ciudad de
-// México) y nota. Los documentos inválidos se añaden solos.
+// Campos: elemento («clase|campo|parte»), problema y accion («quitar» o nada).
+func (a *App) senalarDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
+	elemento := r.PostFormValue("elemento")
+	clase, campo, parte, ok := models.ElementoDeClave(elemento)
+	if !ok {
+		a.errorPagina(w, r, http.StatusNotFound)
+		return
+	}
+	etiqueta := ""
+	a.accionDeRevision(w, r, anclaDeSenal(elemento), func(pr *postulacionEnRevision) error {
+		etiqueta = a.etiquetaDeElemento(idiomaDe(r), pr.ab, clase, campo, parte)
+		if r.PostFormValue("accion") == "quitar" {
+			return a.datos.QuitarSenalamiento(r.Context(), a.actorDe(r), pr.ab.p.ID, clase, campo, parte)
+		}
+		return a.datos.SenalarElemento(r.Context(), a.actorDe(r), pr.ab.p.ID, clase, campo, parte, textoDeFormulario(r.PostFormValue("problema")))
+	}, deVuelta("", anclaDeSenal(elemento)), func(v *vistaRevision, mensaje string) string {
+		v.Senal = v.Senalar(elemento, etiqueta)
+		v.Senal.Error, v.Senal.Foco = mensaje, true
+		return "f_senal"
+	})
+}
+
+// POST /revision/postulaciones/{id}/observaciones   — observación (texto, obra, para_jurado)
+func (a *App) observarDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
+	a.accionDeRevision(w, r, "observaciones", func(pr *postulacionEnRevision) error {
+		obraID, _ := strconv.ParseInt(r.PostFormValue("obra"), 10, 64)
+		return a.datos.ObservarPostulacion(r.Context(), a.actorDe(r), pr.ab.p.ID, obraID,
+			textoDeFormulario(r.PostFormValue("texto")), r.PostFormValue("para_jurado") != "")
+	}, deVuelta("", "observaciones"), func(v *vistaRevision, mensaje string) string {
+		if v.Error, v.ErrorEn = mensaje, "observaciones"; mensaje != "" {
+			v.conservarObservacion(r)
+		}
+		return "observaciones"
+	})
+}
+
+// POST /revision/postulaciones/{id}/subsanacion   — le pide las correcciones al postulante
+//
+// Campos: fecha_limite (dd/mm/aaaa hh:mm, hora de la Ciudad de México) y nota.
+// Qué corregir ya está dicho: es lo señalado más los documentos inválidos.
 func (a *App) subsanacionDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
-	a.accionDeRevision(w, r, "subsanacion", "subsanacion", func(pr *postulacionEnRevision) error {
-		if err := r.ParseForm(); err != nil {
-			return err
-		}
+	a.accionDeRevision(w, r, "correcciones", func(pr *postulacionEnRevision) error {
 		nueva := models.NuevaSubsanacion{Nota: textoDeFormulario(r.PostFormValue("nota"))}
-		problemas := r.PostForm["problema"]
-		for i, elemento := range r.PostForm["elemento"] {
-			clase, campo, parte, ok := models.ElementoDeClave(elemento)
-			if !ok {
-				continue // renglón sin elemento: no cuenta
-			}
-			problema := ""
-			if i < len(problemas) {
-				problema = textoDeFormulario(problemas[i])
-			}
-			nueva.Problemas = append(nueva.Problemas, models.ProblemaSubsanacion{Clase: clase, Campo: campo, Parte: parte, Problema: problema})
-		}
 		// Una fecha escrita que no se entiende se rechaza: tomar otra en su
 		// lugar le daría al postulante un plazo que nadie eligió.
 		if texto := strings.TrimSpace(r.PostFormValue("fecha_limite")); texto != "" {
@@ -740,7 +1068,7 @@ func (a *App) subsanacionDesdeLaRevision(w http.ResponseWriter, r *http.Request)
 			nueva.FechaLimite = fecha
 		}
 		return a.solicitarSubsanacion(r, pr.ab.p, nueva)
-	})
+	}, a.aLaSiguiente(r, "subsanacion"), nil)
 }
 
 // POST /revision/postulaciones/{id}/desbloqueos/{solicitud}   — concede o niega (decision, motivo)
@@ -750,22 +1078,26 @@ func (a *App) desbloqueoDesdeLaRevision(w http.ResponseWriter, r *http.Request) 
 		a.errorPagina(w, r, http.StatusNotFound)
 		return
 	}
-	a.accionDeRevision(w, r, "subsanaciones", "desbloqueo", func(pr *postulacionEnRevision) error {
+	a.accionDeRevision(w, r, "solicitudes", func(pr *postulacionEnRevision) error {
 		return a.datos.ResolverDesbloqueo(r.Context(), a.actorDe(r), pr.ab.p.ID, solicitudID,
 			r.PostFormValue("decision") == "conceder", textoDeFormulario(r.PostFormValue("motivo")))
-	})
+	}, deVuelta("desbloqueo", ""), nil)
 }
 
-// POST /revision/postulaciones/{id}/dictamen   — validada o descartada (dictamen, motivo)
+// POST /revision/postulaciones/{id}/dictamen   — validada, descartada o de vuelta a revisión
 //
+// Campos: dictamen y motivo. Tras validar o descartar se pasa a la siguiente.
 // Nada se comunica al postulante: el descarte es interno (decisión de la CNMO).
 func (a *App) dictamenDesdeLaRevision(w http.ResponseWriter, r *http.Request) {
 	dictamen := models.EstadoDePostulacion(r.PostFormValue("dictamen"))
-	aviso := "validada"
-	if dictamen == models.PostulacionDescartada {
-		aviso = "descartada"
+	bien, en := a.aLaSiguiente(r, string(dictamen)), "barra"
+	switch dictamen {
+	case models.PostulacionDescartada:
+		en = "descartar"
+	case models.PostulacionEnRevision:
+		bien = deVuelta("reabierta", "")
 	}
-	a.accionDeRevision(w, r, "dictamen", aviso, func(pr *postulacionEnRevision) error {
+	a.accionDeRevision(w, r, en, func(pr *postulacionEnRevision) error {
 		return a.datos.DictaminarPostulacion(r.Context(), a.actorDe(r), pr.ab.p.ID, dictamen, textoDeFormulario(r.PostFormValue("motivo")))
-	})
+	}, bien, nil)
 }

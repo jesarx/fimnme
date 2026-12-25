@@ -323,6 +323,176 @@
     }
   });
 
+  /* --- 2e bis. Corregir y volver a enviar --------------------------------- */
+
+  // En la página de correcciones un documento se sube al elegirlo: un paso
+  // menos. Si la subida falla vuelve a aparecer su botón, para reintentar.
+  document.addEventListener("change", function (evento) {
+    var formulario = evento.target.closest ? evento.target.closest("form[data-subir-solo]") : null;
+    if (formulario && window.htmx && formulario.elements.archivo.files.length) {
+      window.htmx.trigger(formulario, "submit");
+    }
+  });
+  ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (falla) {
+    document.addEventListener(falla, function (evento) {
+      var formulario = evento.detail.elt;
+      if (!formulario || !formulario.matches || !formulario.matches("form[data-subir-solo]")) return;
+      formulario.removeAttribute("data-subir-solo");
+      formulario.closest(".requisito").querySelector(".campo__error").textContent = formulario.getAttribute("data-fallo");
+    });
+  });
+
+  // «Volver a enviar» con algo recién escrito, o un archivo subiendo, espera a
+  // que el servidor lo tenga: si no, se enviaría sin la última corrección.
+  var enEspera = null; // el botón pulsado
+
+  function porTerminar() {
+    podar();
+    return pendientes.size > 0 || document.querySelector(".subida.htmx-request");
+  }
+
+  document.addEventListener("submit", function (evento) {
+    var boton = evento.submitter;
+    if (!boton || !boton.hasAttribute("data-espera-guardado")) return;
+    var error = document.querySelector(".correccion .campo__error:not(:empty)");
+    if (porTerminar()) {
+      evento.preventDefault();
+      enEspera = boton;
+      pendientes.forEach(function (formulario) { formulario.dispatchEvent(new Event("change", { bubbles: true })); });
+    } else if (error) {
+      // Lo último que se escribió no se aceptó: primero eso.
+      evento.preventDefault();
+      error.closest(".correccion").scrollIntoView();
+      var control = error.closest(".correccion").querySelector("input:not([type=hidden]), select, textarea");
+      if (control) control.focus();
+    }
+  });
+
+  document.addEventListener("htmx:afterRequest", function (evento) {
+    if (!enEspera) return;
+    if (!evento.detail.successful) {
+      enEspera = null; // no se guardó: el aviso lo dice, y no se envía
+      return;
+    }
+    window.setTimeout(function () {
+      if (!enEspera || porTerminar()) return;
+      // La barra se repintó: el botón de ahora es otro, con el mismo papel.
+      var nombre = enEspera.name;
+      var boton = Array.prototype.find.call(document.querySelectorAll("[data-espera-guardado]"), function (otro) { return otro.name === nombre; });
+      enEspera = null;
+      if (boton && !boton.disabled) boton.form.requestSubmit(boton);
+    }, 60);
+  });
+
+  /* --- 2f. Revisión en serie --------------------------------------------- */
+
+  // «Inválido», «Marcar por corregir», «Descartar» y «Negar» exigen un motivo:
+  // el botón espera a que lo haya. Sin JavaScript lo pide el propio navegador,
+  // y en los dos casos lo exige el servidor.
+  function revisarMotivos() {
+    Array.prototype.forEach.call(document.querySelectorAll("[data-exige-motivo]"), function (boton) {
+      boton.disabled = !boton.form.querySelector("input[type=text]").value.trim();
+    });
+  }
+
+  document.addEventListener("input", revisarMotivos);
+  document.addEventListener("htmx:afterSettle", revisarMotivos);
+  window.addEventListener("pageshow", revisarMotivos); // el navegador pudo conservar lo escrito
+  revisarMotivos();
+
+  // Un motivo o una observación a medio escribir se perdería al pasar a la
+  // siguiente: se dice y se lleva ahí. Un formulario no se estorba a sí mismo.
+  function detenerPorSinGuardar(evento, propio) {
+    var barra = document.getElementById("barra");
+    var pendiente = Array.prototype.find.call(document.querySelectorAll("[data-sin-guardar]"), function (control) {
+      return control.value.trim() !== "" && control.form !== propio;
+    });
+    if (!barra || !pendiente) return;
+    evento.preventDefault();
+    evento.stopImmediatePropagation();
+    var plegado = pendiente.closest("details");
+    if (plegado) plegado.open = true;
+    pendiente.focus();
+    decirEnLaBarra("sin-guardar-aviso");
+  }
+
+  function decirEnLaBarra(clave) {
+    var barra = document.getElementById("barra");
+    if (barra) document.getElementById("barra-error").textContent = clave ? barra.getAttribute("data-" + clave) : "";
+  }
+
+  document.addEventListener("submit", function (evento) {
+    if (evento.target.matches("form[data-avanza]")) detenerPorSinGuardar(evento, evento.target);
+  }, true);
+  document.addEventListener("click", function (evento) {
+    var enlace = evento.target.closest ? evento.target.closest("a[data-avanza]") : null;
+    if (enlace) detenerPorSinGuardar(evento, null);
+  }, true);
+
+  // El aviso ya no hace falta cuando se guarda o se sigue escribiendo.
+  document.addEventListener("input", function () { decirEnLaBarra(""); });
+  document.addEventListener("htmx:afterRequest", function (evento) {
+    if (evento.detail.successful) decirEnLaBarra("");
+  });
+
+  // Un dictamen que no llegó al servidor se dice donde se está mirando.
+  ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (falla) {
+    document.addEventListener(falla, function () { decirEnLaBarra("fallo"); });
+  });
+
+  // «Abrir siempre los PDF»: quien revisa muchas no tiene que desplegarlos uno
+  // por uno. Se recuerda en este navegador.
+  var abrirVisores = document.querySelector("[data-abrir-visores]");
+  if (abrirVisores) {
+    var recordado = function (valor) {
+      try {
+        if (valor !== undefined) window.localStorage.setItem("fimnme-visores", valor);
+        return window.localStorage.getItem("fimnme-visores");
+      } catch (error) {
+        return valor; // sin almacenamiento: vale para esta página
+      }
+    };
+    var ponerVisores = function (abiertos) {
+      abrirVisores.setAttribute("aria-pressed", abiertos ? "true" : "false");
+      Array.prototype.forEach.call(document.querySelectorAll(".visor__pdf"), function (visor) { visor.open = abiertos; });
+    };
+    abrirVisores.hidden = false;
+    if (recordado() === "si") ponerVisores(true);
+    abrirVisores.addEventListener("click", function () {
+      var abiertos = abrirVisores.getAttribute("aria-pressed") !== "true";
+      ponerVisores(abiertos);
+      recordado(abiertos ? "si" : "no");
+    });
+  }
+
+  // La bandeja: seleccionar todas y cuántas van. Los botones esperan a que
+  // haya alguna.
+  function contarSeleccion() {
+    var recuadro = document.querySelector("[data-seleccion]");
+    if (!recuadro) return;
+    var formulario = recuadro.closest("form");
+    var casillas = formulario.querySelectorAll("input[name=postulacion]");
+    var elegidas = formulario.querySelectorAll("input[name=postulacion]:checked").length;
+    var todas = formulario.querySelector("[data-seleccionar-todas]");
+    todas.checked = elegidas > 0 && elegidas === casillas.length;
+    todas.indeterminate = elegidas > 0 && elegidas < casillas.length;
+    todas.disabled = casillas.length === 0;
+    recuadro.querySelector(".seleccion__cuenta").textContent = elegidas ? recuadro.getAttribute("data-seleccion").replace("{n}", elegidas) : "";
+    Array.prototype.forEach.call(recuadro.querySelectorAll("[data-exige-seleccion]"), function (boton) { boton.disabled = elegidas === 0; });
+  }
+
+  document.addEventListener("change", function (evento) {
+    if (evento.target.matches("[data-seleccionar-todas]")) {
+      Array.prototype.forEach.call(evento.target.closest("form").querySelectorAll("input[name=postulacion]"), function (casilla) {
+        casilla.checked = evento.target.checked;
+      });
+    }
+    contarSeleccion();
+  });
+  document.addEventListener("htmx:afterSettle", contarSeleccion); // tras filtrar
+  window.addEventListener("pageshow", contarSeleccion);
+  contarSeleccion();
+
   /* --- 3. Horas en la hora local --------------------------------------- */
 
   // El servidor escribe la hora de la Ciudad de México, con su zona. Quien

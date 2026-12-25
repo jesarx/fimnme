@@ -129,6 +129,75 @@ func (a *App) apiTomarPostulacion(tomar bool) http.HandlerFunc {
 	}
 }
 
+// POST /api/v1/convocatorias/{id}/tomas   — toma o libera varias a la vez
+//
+// Cuerpo: {"postulaciones": [12, 15, 18], "tomar": true}. Las que no son de la
+// convocatoria o ya no se revisan se pasan por alto; responde cuántas cambió.
+func (a *App) apiTomarPostulaciones(w http.ResponseWriter, r *http.Request) {
+	convocatoriaID, ok := a.idDeRuta(w, r)
+	var entrada struct {
+		Postulaciones []int64 `json:"postulaciones"`
+		Tomar         *bool   `json:"tomar"`
+	}
+	if !ok || !a.leerJSON(w, r, &entrada) {
+		return
+	}
+	if !models.PuedeRevisar(sesionDe(r), convocatoriaID) {
+		a.errorAPI(w, r, http.StatusForbidden, "sin_permiso")
+		return
+	}
+	tomar := entrada.Tomar == nil || *entrada.Tomar
+	cambiadas, err := a.datos.TomarPostulaciones(r.Context(), a.actorDe(r), convocatoriaID, entrada.Postulaciones, tomar)
+	if a.falloDatos(w, r, err) {
+		return
+	}
+	a.responder(w, http.StatusOK, map[string]any{"cambiadas": cambiadas})
+}
+
+// PUT /api/v1/postulaciones/{id}/senalamientos   — marca algo por corregir
+//
+// Cuerpo: {"clase", "campo", "obra_id" o "compositor_id", "problema"}. No se le
+// avisa al postulante: lo señalado se le pide junto, con la subsanación.
+func (a *App) apiSenalarElemento(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.idDeRuta(w, r)
+	var entrada struct {
+		entradaElemento
+		Problema string `json:"problema"`
+	}
+	if !ok || !a.leerJSON(w, r, &entrada) {
+		return
+	}
+	if _, ok := a.postulacionRevisable(w, r, id); !ok {
+		return
+	}
+	if a.falloDatos(w, r, a.datos.SenalarElemento(r.Context(), a.actorDe(r), id, models.ClaseProblema(entrada.Clase), entrada.Campo, entrada.Parte, entrada.Problema)) {
+		return
+	}
+	a.responderPostulacion(w, r, http.StatusOK, id)
+}
+
+// DELETE /api/v1/postulaciones/{id}/senalamientos?elemento=campo|datos.telefono|0
+//
+// Retira algo que se había marcado y aún no se pide.
+func (a *App) apiQuitarSenalamiento(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.idDeRuta(w, r)
+	if !ok {
+		return
+	}
+	clase, campo, parte, ok := models.ElementoDeClave(r.URL.Query().Get("elemento"))
+	if !ok {
+		a.errorAPI(w, r, http.StatusBadRequest, "parametro_invalido", "elemento")
+		return
+	}
+	if _, ok := a.postulacionRevisable(w, r, id); !ok {
+		return
+	}
+	if a.falloDatos(w, r, a.datos.QuitarSenalamiento(r.Context(), a.actorDe(r), id, clase, campo, parte)) {
+		return
+	}
+	a.responderPostulacion(w, r, http.StatusOK, id)
+}
+
 // PUT /api/v1/documentos/{id}/dictamen   — válido, inválido (con motivo) o pendiente
 func (a *App) apiDictaminarDocumento(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
@@ -153,12 +222,16 @@ func (a *App) apiDictaminarDocumento(w http.ResponseWriter, r *http.Request) {
 	a.responderPostulacion(w, r, http.StatusOK, postulacionID)
 }
 
-// POST /api/v1/postulaciones/{id}/observaciones   — nota interna del revisor
+// POST /api/v1/postulaciones/{id}/observaciones   — observación del revisor
+//
+// Cuerpo: {"texto", "obra_id", "para_jurado"}. Con para_jurado la ve también el
+// jurado; el postulante no ve ninguna.
 func (a *App) apiObservarPostulacion(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	var entrada struct {
-		ObraID int64  `json:"obra_id"`
-		Texto  string `json:"texto"`
+		ObraID     int64  `json:"obra_id"`
+		Texto      string `json:"texto"`
+		ParaJurado bool   `json:"para_jurado"`
 	}
 	if !ok || !a.leerJSON(w, r, &entrada) {
 		return
@@ -166,7 +239,7 @@ func (a *App) apiObservarPostulacion(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.postulacionRevisable(w, r, id); !ok {
 		return
 	}
-	if a.falloDatos(w, r, a.datos.ObservarPostulacion(r.Context(), a.actorDe(r), id, entrada.ObraID, entrada.Texto)) {
+	if a.falloDatos(w, r, a.datos.ObservarPostulacion(r.Context(), a.actorDe(r), id, entrada.ObraID, entrada.Texto, entrada.ParaJurado)) {
 		return
 	}
 	a.responderPostulacion(w, r, http.StatusCreated, id)
@@ -183,8 +256,9 @@ type entradaElemento struct {
 // POST /api/v1/postulaciones/{id}/subsanaciones   — solicita una subsanación
 //
 // Cuerpo: {"problemas": [{"clase", "campo", "obra_id" o "compositor_id", "problema"}],
-// "fecha_limite": "…", "nota": "…"}. Los documentos dictaminados como
-// inválidos se añaden solos a la lista, con el motivo de su dictamen.
+// "fecha_limite": "…", "nota": "…"}. Lo que se fue señalando
+// (apiSenalarElemento) y los documentos dictaminados como inválidos se añaden
+// solos a la lista, con su motivo.
 func (a *App) apiSolicitarSubsanacion(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	var entrada struct {
@@ -302,10 +376,11 @@ func (a *App) apiResolverDesbloqueo(w http.ResponseWriter, r *http.Request) {
 	a.responderPostulacion(w, r, http.StatusOK, id)
 }
 
-// POST /api/v1/postulaciones/{id}/dictamen   — validada o descartada
+// POST /api/v1/postulaciones/{id}/dictamen   — validada, descartada o de vuelta a revisión
 //
-// Cuerpo: {"dictamen": "validada"|"descartada", "motivo": "…"}. Descartar
-// exige motivo. No se comunica nada al postulante.
+// Cuerpo: {"dictamen": "validada"|"descartada"|"en_revision", "motivo": "…"}.
+// Validar da por válidos los documentos sin dictaminar; descartar exige motivo;
+// «en_revision» deshace el dictamen. No se comunica nada al postulante.
 func (a *App) apiDictaminarPostulacion(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	var entrada struct {

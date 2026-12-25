@@ -18,8 +18,16 @@
 {{end}}
 
 {{define "contenido"}}
+<p class="migas"><a href="/revision">← {{.T "revision.titulo"}}</a></p>
+{{template "hecho" .}}
+{{template "aviso" .}}
 {{- with .Datos}}
-<p class="migas"><a href="/revision">← {{$.T "revision.titulo"}}</a></p>
+{{- if .AvisoDeToma}}<p class="aviso aviso--exito" role="status">{{$.T .AvisoDeToma .Cambiadas}}</p>{{end}}
+{{- if .Siguiente}}
+<p class="empezar"><a class="boton" href="{{.Siguiente}}">{{$.T "revision.empezar"}}</a> <span class="nota">{{$.T "revision.por_revisar_n" .PorRevisar}}</span></p>
+{{- else if .Hecho}}
+<p class="aviso aviso--info">{{$.T "revision.ninguna_por_revisar"}}</p>
+{{- end}}
 {{- if .Tablero}}
 <ul class="tablero" aria-label="{{$.T "revision.por_estado"}}">
   {{- range .Tablero}}
@@ -67,10 +75,23 @@
 <section id="resultado" class="resultado" aria-live="polite">
   {{- if .Renglones}}
   <p class="nota">{{$.T "revision.mostrando" (len .Renglones) .Total}}</p>
+  {{- /* Seleccionar varias y quedárselas de una vez. Los filtros viajan con
+       el formulario para volver a la misma lista. */}}
+  <form method="post" action="{{.Base}}/tomas">
+  {{- if .PuedeRevisar}}
+  <input type="hidden" name="estado" value="{{.Estado}}"><input type="hidden" name="subcategoria" value="{{.Subcategoria}}">
+  <input type="hidden" name="toma" value="{{.Toma}}"><input type="hidden" name="q" value="{{.Texto}}">
+  <div class="seleccion" data-seleccion="{{$.T "revision.seleccionadas"}}">
+    <button class="boton boton--menor" type="submit" name="accion" value="tomar" data-exige-seleccion>{{$.T "revision.tomar_seleccion"}}</button>
+    <button class="boton boton--menor boton--secundario" type="submit" name="accion" value="liberar" data-exige-seleccion>{{$.T "revision.liberar_seleccion"}}</button>
+    <span class="nota seleccion__cuenta" role="status"></span>
+  </div>
+  {{- end}}
   <div class="tabla-contenedor">
   <table class="tabla">
     <thead>
       <tr>
+        {{- if .PuedeRevisar}}<th scope="col" class="tabla__casilla"><span class="solo-sin-js">{{$.T "revision.elegir"}}</span><label class="solo-con-js"><input type="checkbox" data-seleccionar-todas><span class="oculto">{{$.T "revision.seleccionar_todas"}}</span></label></th>{{end}}
         <th scope="col">{{$.T "panel.folio"}}</th>
         <th scope="col">{{$.T "revision.columna_nombre"}}</th>
         <th scope="col">{{$.T "revision.columna_estado"}}</th>
@@ -82,6 +103,7 @@
     <tbody>
       {{- range .Renglones}}
       <tr>
+        {{- if $.Datos.PuedeRevisar}}<td class="tabla__casilla">{{if .Seleccionable}}<label><input type="checkbox" name="postulacion" value="{{.ID}}"><span class="oculto">{{$.T "revision.seleccionar" .Folio}}</span></label>{{end}}</td>{{end}}
         <th scope="row"><a href="{{.URL}}">{{.Folio}}</a></th>
         <td>{{.Nombre}}{{if .Subcategoria}} <span class="tabla__detalle">{{$.T (printf "subcategoria.%s" .Subcategoria)}}</span>{{end}}</td>
         <td><span class="estado estado--{{.Clase}}">{{$.T .Estado}}</span>
@@ -90,6 +112,7 @@
         <td><time datetime="{{$.ISO .EnviadaAt}}">{{$.Fecha .EnviadaAt}}</time>{{if gt .Envios 1}} <span class="tabla__detalle">{{$.T "revision.envios_n" .Envios}}</span>{{end}}</td>
         <td>{{if .TomaPropia}}{{$.T "revision.toma_por_mi"}}{{else if .Toma}}{{.Toma}}{{else}}<span class="tabla__detalle">{{$.T "revision.toma_libre"}}</span>{{end}}</td>
         <td>
+          {{- if .Solicitudes}}<span class="tabla__marca">{{$.T "revision.solicitudes_n" .Solicitudes}}</span> {{end}}
           {{- if .DocumentosInvalidos}}<span class="tabla__detalle tabla__detalle--alerta">{{$.T "revision.invalidos_n" .DocumentosInvalidos}}</span> {{end}}
           {{- if .Observaciones}}<span class="tabla__detalle">{{$.T "revision.observaciones_n" .Observaciones}}</span>{{end}}</td>
       </tr>
@@ -97,6 +120,7 @@
     </tbody>
   </table>
   </div>
+  </form>
   {{- else}}
   <p class="vacio">{{if .Total}}{{$.T "revision.sin_resultados"}}{{else}}{{$.T "revision.bandeja_vacia"}}{{end}}</p>
   {{- end}}

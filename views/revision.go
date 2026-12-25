@@ -98,12 +98,19 @@ func RevisionJSON(p models.Postulacion, titular models.Usuario, revision models.
 	for _, o := range revision.Observaciones {
 		observaciones = append(observaciones, map[string]any{
 			"id": o.ID, "obra_id": ceroANulo(o.ObraID), "revisor_id": o.RevisorID, "revisor": o.Revisor,
-			"texto": o.Texto, "creado_at": marcaJSON(o.CreadoAt),
+			"texto": o.Texto, "para_jurado": o.ParaJurado, "creado_at": marcaJSON(o.CreadoAt),
 		})
 	}
 	subsanaciones := make([]map[string]any, 0, len(p.Subsanaciones))
 	for _, s := range p.Subsanaciones {
 		subsanaciones = append(subsanaciones, subsanacionJSON(s, ahora, nombrar))
+	}
+	senalamientos := make([]map[string]any, 0, len(revision.Senalamientos))
+	for _, s := range revision.Senalamientos {
+		senalamientos = append(senalamientos, map[string]any{
+			"elemento": models.ClaveDeElemento(s.Clase, s.Campo, s.Parte), "clase": string(s.Clase), "campo": s.Campo,
+			"obra_id": ceroANulo(s.ObraID), "compositor_id": ceroANulo(s.CompositorID), "etiqueta": nombrar(s.Clase, s.Campo), "problema": s.Problema,
+		})
 	}
 	diferencias := make([]map[string]any, 0, len(cambios))
 	for _, c := range cambios {
@@ -117,6 +124,8 @@ func RevisionJSON(p models.Postulacion, titular models.Usuario, revision models.
 		"enviada_at": marcaJSON(p.EnviadaAt), "motivo_descarte": textoONulo(p.MotivoDescarte),
 		"toma":       tomaJSON(revision.Toma),
 		"dictamenes": dictamenes, "observaciones": observaciones, "subsanaciones": subsanaciones,
+		// senalamientos: lo marcado por corregir que aún no se pide.
+		"senalamientos": senalamientos,
 		// cambios: lo que el postulante modificó en su último reenvío.
 		"cambios":             diferencias,
 		"subsanacion_vencida": p.SubsanacionVencida(ahora),
@@ -141,9 +150,9 @@ func BandejaJSON(bandeja []models.PostulacionEnBandeja, tablero map[models.Estad
 			"id": b.ID, "folio": b.Folio, "estado": string(b.Estado), "subcategoria": textoONulo(string(b.Subcategoria)),
 			"nombre": b.Nombre, "enviada_at": marcaJSON(b.EnviadaAt), "envios": b.Envios,
 			"toma": tomaJSON(b.Toma), "observaciones": b.Observaciones, "documentos_invalidos": b.DocumentosInvalidos,
-			"fecha_limite": marcaJSON(b.FechaLimite),
-			"vencida":      b.Estado == models.PostulacionEnSubsanacion && !b.FechaLimite.IsZero() && ahora.After(b.FechaLimite),
-			"subsanada":    b.Subsanada,
+			"fecha_limite": marcaJSON(b.FechaLimite), "solicitudes_pendientes": b.SolicitudesPendientes,
+			"vencida":   b.Estado == models.PostulacionEnSubsanacion && !b.FechaLimite.IsZero() && ahora.After(b.FechaLimite),
+			"subsanada": b.Subsanada,
 		})
 	}
 	total := 0

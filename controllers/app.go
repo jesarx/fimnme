@@ -240,9 +240,11 @@ func (a *App) Manejador() http.Handler {
 	// Pantallas del revisor documental (§5.5): bandeja y vista de revisión.
 	mux.HandleFunc("GET /revision", a.conSesion(a.portadaDeRevision))
 	mux.HandleFunc("GET /revision/convocatorias/{id}", a.conSesion(a.bandejaDeRevision))
+	mux.HandleFunc("POST /revision/convocatorias/{id}/tomas", a.conSesion(a.tomarDesdeLaBandeja))
 	mux.HandleFunc("GET /revision/postulaciones/{id}", a.conSesion(a.vistaDeRevisionHTTP))
 	mux.HandleFunc("POST /revision/postulaciones/{id}/toma", a.conSesion(a.tomarDesdeLaRevision))
 	mux.HandleFunc("POST /revision/postulaciones/{id}/documentos/{documento}/dictamen", a.conSesion(a.dictaminarDocumentoDesdeLaRevision))
+	mux.HandleFunc("POST /revision/postulaciones/{id}/senalamientos", a.conSesion(a.senalarDesdeLaRevision))
 	mux.HandleFunc("POST /revision/postulaciones/{id}/observaciones", a.conSesion(a.observarDesdeLaRevision))
 	mux.HandleFunc("POST /revision/postulaciones/{id}/subsanacion", a.conSesion(a.subsanacionDesdeLaRevision))
 	mux.HandleFunc("POST /revision/postulaciones/{id}/desbloqueos/{solicitud}", a.conSesion(a.desbloqueoDesdeLaRevision))
@@ -346,6 +348,9 @@ func (a *App) rutasAPI() []rutaAPI {
 		{"GET", "/api/v1/convocatorias/{id}/revision", a.conSesion(a.apiBandejaDeRevision)},
 		{"POST", "/api/v1/postulaciones/{id}/toma", a.conSesion(a.apiTomarPostulacion(true))},
 		{"DELETE", "/api/v1/postulaciones/{id}/toma", a.conSesion(a.apiTomarPostulacion(false))},
+		{"POST", "/api/v1/convocatorias/{id}/tomas", a.conSesion(a.apiTomarPostulaciones)},
+		{"PUT", "/api/v1/postulaciones/{id}/senalamientos", a.conSesion(a.apiSenalarElemento)},
+		{"DELETE", "/api/v1/postulaciones/{id}/senalamientos", a.conSesion(a.apiQuitarSenalamiento)},
 		{"PUT", "/api/v1/documentos/{id}/dictamen", a.conSesion(a.apiDictaminarDocumento)},
 		{"POST", "/api/v1/postulaciones/{id}/observaciones", a.conSesion(a.apiObservarPostulacion)},
 		{"POST", "/api/v1/postulaciones/{id}/subsanaciones", a.conSesion(a.apiSolicitarSubsanacion)},

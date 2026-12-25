@@ -8,7 +8,7 @@ Es un servicio **público y bilingüe** (español / inglés), escrito en **Go si
 y distribuido como **binario estático** con el frontal incrustado. Se rige por las
 políticas de desarrollo de la CNMO: léalas antes de tocar el código.
 
-**Versión 1.0.0-beta.3** (24 de diciembre de 2026): el desarrollo del plan está completo
+**Versión 1.0.0-beta.4** (24 de diciembre de 2026): el desarrollo del plan está completo
 y el sistema está en pruebas con usuarios. Qué trae y qué falta para la entrega:
 [notas de versión](docs/NOTAS_DE_VERSION.md).
 
@@ -26,7 +26,7 @@ y el sistema está en pruebas con usuarios. Qué trae y qué falta para la entre
 | [`FIMNME-06`](docs/FIMNME-06-formato-de-intercambio-y-portal-publico.md) | Formato del JSON sanitizado y procedimiento de publicación en el portal (Hugo). |
 | [`docs/NOTAS_DE_VERSION.md`](docs/NOTAS_DE_VERSION.md) | Qué contiene cada versión. |
 | [`docs/PLAN_DE_DESARROLLO.md`](docs/PLAN_DE_DESARROLLO.md) | Plan por pasos, qué se entregó en cada uno y puntos por confirmar con la CNMO. |
-| [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura (ADR 0001 a 0034). |
+| [`docs/adr/`](docs/adr/) | Registros de decisiones de arquitectura (ADR 0001 a 0035). |
 | [`docs/man/`](docs/man/) | Páginas de manual: `fimnme-web(1)` y `fimnme-cli(1)`. |
 | `/api/v1/openapi.json` | Descripción de la API (OpenAPI 3.1), servida por el propio sistema. |
 

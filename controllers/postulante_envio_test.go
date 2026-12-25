@@ -245,16 +245,20 @@ func TestSubsanacionDesdeLaPagina(t *testing.T) {
 	// El enlace lleva a la subsanación: lo señalado, con su motivo y un enlace a cada cosa.
 	redirige(t, ana.get(base), base+"/envio")
 	w := ana.get(base + "/envio")
-	esperar(t, w, http.StatusOK, "Tu postulación tiene elementos por corregir", "4 de enero de 2027, 23:59 h", "Lo que la revisión te pide corregir",
-		`href="`+base+`/datos#datos-telefono">Teléfono</a>`, "Falta la clave lada.", "La imagen está borrosa.",
-		fmt.Sprintf(`href="%s/obras#o%d-obra-duracion_min">Obra 1 · Duración en minutos</a>`, base, obraID), `href="`+base+`/documentos#doc-fotografia"`,
-		"Reenviar postulación", "¿Encontraste otro error?", "Ver el mensaje completo de la revisión", "Gracias.", `value="campo|datos.nombre_completo|0"`, "En subsanación")
-	noAparece(t, w, `value="campo|datos.telefono|0"`) // ya está desbloqueado: no se pide
+	rutaObra := fmt.Sprintf("%s/obras/%d", base, obraID)
+	esperar(t, w, http.StatusOK, "Corrige esto y vuelve a enviar", "4 de enero de 2027, 23:59 h", "1. Teléfono", "2. Obra 1 · Duración en minutos",
+		"Falta la clave lada.", "La imagen está borrosa.", "Te falta corregir 3 de 3.", "Volver a enviar", "Gracias.", "En subsanación",
+		// Cada corrección se hace ahí mismo, sin pedir permiso.
+		`action="`+base+`/campos?desde=envio"`, `name="datos.telefono"`, `action="`+rutaObra+`?desde=envio"`, `name="obra.duracion_min"`,
+		`action="`+base+`/documentos?desde=envio"`, `value="campo|datos.nombre_completo|0"`)
+	noAparece(t, w, `value="campo|datos.telefono|0"`, // ya está desbloqueado: no se pide
+		`name="confirmo"`, `class="avance`) // ni casillas ni barra de pasos
+	esperar(t, ana.get("/postulaciones"), http.StatusOK, "En subsanación")
 
 	// En los pasos, sólo lo señalado se edita, y se resalta con su motivo.
 	w = ana.get(base + "/datos")
 	esperar(t, w, http.StatusOK, `campo--resaltado" id="c-datos-telefono"`, "Por corregir.", `name="datos.telefono"`,
-		"Ver todo lo señalado y reenviar")
+		"Ir a corregir y volver a enviar")
 	noAparece(t, w, `name="datos.nombre_completo"`, `name="liga"`, "Cambiar a «Ensamble»")
 	w = ana.htmx(base+"/campos", url.Values{"seccion": {"datos"}, "datos.telefono": {"+52 55 1234 5678"}, "datos.nombre_completo": {"Otra persona"}})
 	esperar(t, w, http.StatusOK, "Hay datos que no se guardaron")
@@ -272,16 +276,39 @@ func TestSubsanacionDesdeLaPagina(t *testing.T) {
 	// Pedir que se desbloquee otra cosa: con justificación; queda pendiente.
 	esperar(t, ana.post(base+"/desbloqueos", url.Values{"elemento": {"campo|datos.nombre_completo|0"}}), http.StatusUnprocessableEntity, `id="e-desbloqueo">`)
 	redirige(t, ana.post(base+"/desbloqueos", url.Values{"elemento": {"campo|datos.nombre_completo|0"}, "justificacion": {"Mi nombre lleva acento."}}),
-		base+"/envio?aviso=desbloqueo#subsanacion")
+		base+"/envio?aviso=desbloqueo")
 	esperar(t, ana.get(base+"/envio?aviso=desbloqueo"), http.StatusOK, "Tu solicitud quedó enviada", "Pendiente", "Mi nombre lleva acento.")
 
+	// Reenviar sin haber corregido todo: se avisa qué falta, y no se envía.
+	w = ana.post(base+"/envio", nil)
+	esperar(t, w, http.StatusUnprocessableEntity, `id="sin-corregir"`, "Enviar así de todos modos", `href="#correccion-2"`, `href="#correccion-3"`)
+	noAparece(t, w, `<li><a href="#correccion-1"`)
+	if p := e.postulacionDe(postulacionID); p.Estado != models.PostulacionEnSubsanacion {
+		t.Fatalf("el aviso no debe enviar nada: %s", p.Estado)
+	}
+
+	// Desde la página de correcciones cada guardado vuelve a ella, y dice cómo va.
+	w = ana.htmx(rutaObra+"?desde=envio", url.Values{"obra.duracion_min": {"14"}})
+	esperar(t, w, http.StatusOK, `id="reenvio"`, "Te falta corregir 1 de 3.", "Corregido")
+	noAparece(t, w, `class="avance`)
+	redirige(t, ana.post(rutaObra+"?desde=envio", url.Values{"obra.duracion_min": {"15"}}), base+"/envio#correcciones")
+	// Un valor que no se admite queda dicho, y lo anterior se conserva.
+	esperar(t, ana.htmx(rutaObra+"?desde=envio", url.Values{"obra.duracion_min": {"mucho"}}), http.StatusOK, "Hay datos que no se guardaron")
+
 	// Reenviar con la fotografía nueva: segundo acuse, y vuelve a revisión.
+	// Las declaraciones ya se aceptaron: no se marcan otra vez.
 	ana.subirDesdeLaPagina(base, [][2]string{{"clave", "fotografia"}}, "nueva.png", contenidoPNG, false)
-	ana.htmx(fmt.Sprintf("%s/obras/%d", base, obraID), url.Values{"obra.duracion_min": {"14"}})
-	redirige(t, ana.post(base+"/envio", url.Values{"confirmo": {"1"}, "acepto_bases": {"1"}, "acepto_terminos": {"1"}}), base+"/envio?aviso=reenviada")
+	esperar(t, ana.get(base+"/envio"), http.StatusOK, "Sólo falta enviarlo")
+	redirige(t, ana.post(base+"/envio", nil), base+"/envio?aviso=reenviada")
 	p2 := e.postulacionDe(postulacionID)
-	if p2.Estado != models.PostulacionEnRevision || len(p2.Acuses) != 2 || p2.Obras[0].Campos["obra.duracion_min"] != "14" {
+	if p2.Estado != models.PostulacionEnRevision || len(p2.Acuses) != 2 || p2.Obras[0].Campos["obra.duracion_min"] != "15" {
 		t.Fatalf("tras reenviar: %s, %d acuses, duración %q", p2.Estado, len(p2.Acuses), p2.Obras[0].Campos["obra.duracion_min"])
 	}
 	esperar(t, ana.get(base+"/envio?aviso=reenviada"), http.StatusOK, "quedó reenviada", "Acuse de recibo, versión 2", "está en revisión documental")
+
+	// Si se le pide otra vez y cree que está bien, puede enviarlo así.
+	rita.exige(http.StatusCreated, "POST", api+"/subsanaciones", obj{"fecha_limite": "2027-01-05T05:59:00Z",
+		"problemas": []obj{{"clase": "campo", "campo": "datos.telefono", "problema": "¿Es correcto?"}}})
+	esperar(t, ana.post(base+"/envio", nil), http.StatusUnprocessableEntity, `id="sin-corregir"`)
+	redirige(t, ana.post(base+"/envio", url.Values{"asi": {"1"}}), base+"/envio?aviso=reenviada")
 }

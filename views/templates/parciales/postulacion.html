@@ -139,8 +139,8 @@
   botones la envían.
 */ -}}
 {{define "integrantes"}}
-<form id="integrantes" class="lista{{if and .Datos.IntegrantesEditable (not .Datos.Total)}} lista--resaltada{{end}}" method="post" action="{{.Datos.Base}}/integrantes" novalidate
-  {{- if .Datos.IntegrantesEditable}} data-autoguardado hx-post="{{.Datos.Base}}/integrantes" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all"{{end}}>
+<form id="integrantes" class="lista{{if and .Datos.IntegrantesEditable (not .Datos.Total) (not .Datos.Desde)}} lista--resaltada{{end}}" method="post" action="{{.Datos.Base}}/integrantes{{.Datos.Desde}}" novalidate
+  {{- if .Datos.IntegrantesEditable}} data-autoguardado hx-post="{{.Datos.Base}}/integrantes{{.Datos.Desde}}" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all"{{end}}>
   <fieldset class="grupo">
     <legend class="titulo-seccion">{{.T "campo.integrantes"}}</legend>
     {{- if .Datos.IntegrantesEditable}}
@@ -157,7 +157,7 @@
           <input id="i-instrumento-{{$i}}" name="instrumento" type="text" value="{{$x.Instrumento}}" maxlength="200" autocomplete="off">
         </div>
         <button class="boton boton--menor boton--secundario renglon__quitar" type="submit" name="accion" value="quitar:{{$i}}"
-          hx-post="{{$.Datos.Base}}/integrantes" hx-vals='{"accion": "quitar:{{$i}}"}' hx-target="#integrantes" hx-swap="outerHTML">
+          hx-post="{{$.Datos.Base}}/integrantes{{$.Datos.Desde}}" hx-vals='{"accion": "quitar:{{$i}}"}' hx-target="#integrantes" hx-swap="outerHTML">
           {{- $.T "postulacion.quitar"}}<span class="oculto"> {{$.T "postulacion.integrante_n" (suma $i 1)}}</span></button>
       </li>
       {{- end}}
@@ -165,7 +165,7 @@
     <p class="campo__error" id="nota-integrantes">{{.Datos.NotaIntegrantes}}</p>
     <p class="lista__acciones">
       <button class="boton boton--menor boton--secundario" type="submit" name="accion" value="agregar"
-        hx-post="{{.Datos.Base}}/integrantes" hx-vals='{"accion": "agregar"}' hx-target="#integrantes" hx-swap="outerHTML">{{.T "postulacion.agregar_integrante"}}</button>
+        hx-post="{{.Datos.Base}}/integrantes{{.Datos.Desde}}" hx-vals='{"accion": "agregar"}' hx-target="#integrantes" hx-swap="outerHTML">{{.T "postulacion.agregar_integrante"}}</button>
       <button class="boton boton--menor solo-sin-js" type="submit">{{.T "postulacion.guardar_integrantes"}}</button>
     </p>
     {{- else if .Datos.Integrantes}}
@@ -187,8 +187,8 @@
   Bajo cada liga va el resultado de su comprobación en red.
 */ -}}
 {{define "videos"}}
-<form id="videos" class="lista{{if and .Datos.VideosEditable (not .Datos.Total)}} lista--resaltada{{end}}" method="post" action="{{.Datos.Base}}/videos" novalidate
-  {{- if .Datos.VideosEditable}} data-autoguardado hx-post="{{.Datos.Base}}/videos" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all"{{end}}>
+<form id="videos" class="lista{{if and .Datos.VideosEditable (not .Datos.Total) (not .Datos.Desde)}} lista--resaltada{{end}}" method="post" action="{{.Datos.Base}}/videos{{.Datos.Desde}}" novalidate
+  {{- if .Datos.VideosEditable}} data-autoguardado hx-post="{{.Datos.Base}}/videos{{.Datos.Desde}}" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all"{{end}}>
   <fieldset class="grupo">
     <legend class="titulo-seccion">{{.T "campo.videos"}}</legend>
     {{- if .Datos.VideosEditable}}
@@ -351,17 +351,15 @@
 {{end}}
 
 {{- /*
-  "subsanacion_aviso": durante una subsanación, en todos los pasos: qué pasa,
-  hasta cuándo y dónde está la lista de lo señalado (RF-POST-13).
+  "subsanacion_aviso": durante una subsanación, en cada paso: qué pasa, hasta
+  cuándo y dónde se corrige y se reenvía (RF-POST-13).
 */ -}}
 {{define "subsanacion_aviso"}}
 {{- with .Datos.Subsanacion}}
 <div class="aviso aviso--espera subsanacion-aviso">
   <p class="aviso__titulo">{{$.T "subsanacion.titulo"}}</p>
   <p>{{$.T "subsanacion.explicacion"}} {{$.T "subsanacion.plazo"}} <time datetime="{{$.ISO .FechaLimite}}">{{$.FechaHora .FechaLimite}}</time>.</p>
-  {{- if ne $.Datos.Paso "envio"}}
-  <p><a href="{{$.Datos.Base}}/envio#subsanacion">{{$.T "subsanacion.ver_y_reenviar"}}</a></p>
-  {{- end}}
+  <p><a href="{{$.Datos.Base}}/envio">{{$.T "subsanacion.ver_y_reenviar"}}</a></p>
 </div>
 {{- end}}
 {{end}}
@@ -400,8 +398,8 @@
       <a href="{{.URL}}" rel="noopener">{{.Nombre}}</a>
       <span class="entregado__detalle">{{.Tamano}} · {{$p.FechaHora .Subido}}</span>
       {{- if .Quitar}}
-      <form class="entregado__quitar" method="post" action="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar"
-        hx-post="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar" hx-target="closest .requisito" hx-swap="outerHTML" hx-confirm="{{$p.T "documentos.confirmar_quitar"}}">
+      <form class="entregado__quitar" method="post" action="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar{{$p.Datos.Desde}}"
+        hx-post="{{$p.Datos.Base}}/documentos/{{.ID}}/quitar{{$p.Datos.Desde}}" hx-target="closest .requisito" hx-swap="outerHTML" hx-confirm="{{$p.T "documentos.confirmar_quitar"}}">
         <button class="boton boton--menor boton--secundario" type="submit">{{$p.T "postulacion.quitar"}}<span class="oculto"> {{.Nombre}}</span></button>
       </form>
       {{- end}}
@@ -415,9 +413,10 @@
   {{- if $r.PuedeSubir}}
   {{- /* data-maximo y data-grande: fimnme.js avisa al elegir un archivo que no
        cabe, sin esperar a que suba entero. Quien decide es el servidor. */}}
-  <form class="subida" method="post" action="{{$p.Datos.Base}}/documentos" enctype="multipart/form-data"
+  <form class="subida" method="post" action="{{$p.Datos.Base}}/documentos{{$p.Datos.Desde}}" enctype="multipart/form-data"
     data-maximo="{{$r.MaximoBytes}}" data-grande="{{$p.T "error.archivo_grande"}}"
-    hx-post="{{$p.Datos.Base}}/documentos" hx-encoding="multipart/form-data" hx-target="closest .requisito" hx-swap="outerHTML">
+    hx-post="{{$p.Datos.Base}}/documentos{{$p.Datos.Desde}}" hx-encoding="multipart/form-data" hx-target="closest .requisito" hx-swap="outerHTML"
+    {{- if $p.Datos.Desde}} data-subir-solo data-fallo="{{$p.T "subsanacion.subida_fallo"}}"{{end}}>
     <input type="hidden" name="clave" value="{{$r.Clave}}">
     {{- if $r.ObraID}}<input type="hidden" name="obra_id" value="{{$r.ObraID}}">{{end}}
     {{- if $r.CompositorID}}<input type="hidden" name="compositor_id" value="{{$r.CompositorID}}">{{end}}
@@ -471,16 +470,25 @@
 {{- /* --- Fragmentos: lo que se le responde a htmx --------------------------------- */ -}}
 
 {{- /*
+  "tras_guardar": lo que acompaña a todo guardado, fuera de banda: el aviso
+  y, según la página donde se guardó, los pasos con lo que les falta o cómo van
+  las correcciones.
+*/ -}}
+{{define "tras_guardar"}}
+{{- template "guardado" .}}
+{{- if .Datos.Desde}}{{template "estado_correcciones" .}}
+{{- else}}{{template "avance" .}}{{template "faltantes" .}}{{end}}
+{{- end}}
+
+{{- /*
   "f_guardado": respuesta a un guardado de campos. Todo va fuera de banda: el
   aviso, el avance, lo que falta, el error de cada campo enviado y, si cambió
   de forma, algún campo o grupo.
 */ -}}
 {{define "f_guardado"}}
-{{- template "guardado" .}}
-{{- template "avance" .}}
-{{- template "faltantes" .}}
-{{- if eq .Datos.Paso "obras"}}{{template "obras_resumen" .}}{{end}}
-{{- if and .Datos.EsInterpretes .Datos.RepintarCompositores}}{{template "compositores" .}}{{end}}
+{{- template "tras_guardar" .}}
+{{- if and (eq .Datos.Paso "obras") (not .Datos.Desde)}}{{template "obras_resumen" .}}{{end}}
+{{- if and .Datos.EsInterpretes .Datos.RepintarCompositores (not .Datos.Desde)}}{{template "compositores" .}}{{end}}
 {{- range .Datos.Errores}}
 <p class="campo__error" id="e-{{.ID}}" hx-swap-oob="true">{{.Mensaje}}</p>
 {{- end}}
@@ -501,13 +509,11 @@
   notas y el resultado de cada liga.
 */ -}}
 {{define "f_lista_guardada"}}
-{{- template "guardado" .}}
-{{- template "avance" .}}
-{{- template "faltantes" .}}
-{{- if .Datos.TieneIntegrantes}}
+{{- template "tras_guardar" .}}
+{{- if .Datos.IntegrantesEditable}}
 <p class="campo__error" id="nota-integrantes" hx-swap-oob="true">{{.Datos.NotaIntegrantes}}</p>
 {{- end}}
-{{- if .Datos.TieneVideos}}
+{{- if .Datos.VideosEditable}}
 <p class="campo__error" id="nota-videos" hx-swap-oob="true">{{.Datos.NotaVideos}}</p>
 {{- range .Datos.Videos}}
 <p class="campo__ayuda enlace-estado" id="ve-{{.Numero}}" hx-swap-oob="true">{{.Estado}}</p>
@@ -518,9 +524,7 @@
 {{- /* "f_integrantes": la lista entera, tras añadir o quitar un renglón. */ -}}
 {{define "f_integrantes"}}
 {{- template "integrantes" .}}
-{{- template "guardado" .}}
-{{- template "avance" .}}
-{{- template "faltantes" .}}
+{{- template "tras_guardar" .}}
 {{end}}
 
 {{- /* "f_obras": el programa entero, tras añadir, quitar o mover una obra. */ -}}
@@ -528,15 +532,11 @@
 {{- template "obras" .}}
 {{- template "obras_resumen" .}}
 {{- if .Datos.EsInterpretes}}{{template "compositores" .}}{{end}}
-{{- template "guardado" .}}
-{{- template "avance" .}}
-{{- template "faltantes" .}}
+{{- template "tras_guardar" .}}
 {{end}}
 
 {{- /* "f_requisito": la ranura de un documento, tras subirlo o quitarlo. */ -}}
 {{define "f_requisito"}}
 {{- template "requisito" (dict "P" . "R" .Datos.Requisito)}}
-{{- template "guardado" .}}
-{{- template "avance" .}}
-{{- template "faltantes" .}}
+{{- template "tras_guardar" .}}
 {{end}}

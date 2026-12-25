@@ -36,9 +36,9 @@ import (
 //
 // AISLAMIENTO ENTRE JURADOS. Como en la API, estas páginas sólo leen y
 // escriben evaluaciones por a.datos.ParaJurado(id de la sesión), que no tiene
-// modo de devolver nada de otro jurado; nunca usan Supervision(). Tampoco
-// muestran nada de la revisión documental (dictámenes, observaciones,
-// descartes). Una prueba barre todas estas páginas con la sesión de cada
+// modo de devolver nada de otro jurado; nunca usan Supervision(). De la
+// revisión documental sólo muestran las observaciones que se escribieron para
+// el jurado (ADR 0035): ni dictámenes, ni notas internas, ni descartes. Una prueba barre todas estas páginas con la sesión de cada
 // jurado buscando lo que escribieron los demás.
 
 // --- Modelos de vista ----------------------------------------------------------
@@ -105,6 +105,7 @@ type vistaFicha struct {
 	Secciones                               []vistaPasoResumido
 	Documentos                              []vistaGrupoDocumentos
 	Criterios                               []vistaCriterio
+	DeLaRevision                            []vistaObservacion // lo que la revisión quiso advertirle
 	Observaciones                           string
 	Enviada                                 bool
 	EnviadaAt                               time.Time
@@ -236,6 +237,8 @@ type unidadDelJurado struct {
 	unidades   []models.UnidadPropia
 	posicion   int // en la lista propia
 	evaluacion models.Evaluacion
+	// deLaRevision es lo que la revisión documental le advierte de esta unidad.
+	deLaRevision []models.ObservacionRevision
 }
 
 // abrirUnidad carga la unidad de la ruta: la postulación de {id} y, en
@@ -289,9 +292,15 @@ func (a *App) abrirUnidad(w http.ResponseWriter, r *http.Request) (*unidadDelJur
 	// jurado puede ver.
 	ab := &postulacionAbierta{p: p, cfg: cfg, formulario: models.FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria),
 		motivo: "error.postulacion_enviada", senalados: map[string]string{}}
+	revision, err := a.datos.RevisionDe(r.Context(), p.ID)
+	if err != nil {
+		a.errorInterno(w, r, "leer las observaciones de la revisión", err)
+		return nil, false
+	}
 	visibles := models.ExtendidosVisibles(&ab.p, cfg.Convocatoria.Tipo, cfg.Extendidos, sesion)
 	ab.extendidos, ab.extendidosDeObra = models.ExtendidosDePostulacion(visibles, cfg.Convocatoria.Tipo, p.Subcategoria)
-	return &unidadDelJurado{ab: ab, jurado: jurado, unidades: unidades, posicion: posicion, evaluacion: evaluacion}, true
+	return &unidadDelJurado{ab: ab, jurado: jurado, unidades: unidades, posicion: posicion, evaluacion: evaluacion,
+		deLaRevision: models.ObservacionesParaJurado(revision.Observaciones, unidades[posicion].ObraID)}, true
 }
 
 // vistaDeFicha arma la ficha de evaluación de una unidad.
@@ -319,6 +328,10 @@ func (a *App) vistaDeFicha(r *http.Request, u *unidadDelJurado) *vistaFicha {
 			v.SiguientePendiente = urlDeUnidad(otra.UnidadDeEvaluacion)
 			break
 		}
+	}
+	// Lo que la revisión quiso advertirle, sin decir quién lo escribió.
+	for _, o := range u.deLaRevision {
+		v.DeLaRevision = append(v.DeLaRevision, vistaObservacion{Texto: o.Texto, Fecha: o.CreadoAt})
 	}
 	// La postulación entera, en sólo lectura. En Compositores, de las obras
 	// sólo la que se califica: cada obra es una unidad aparte.

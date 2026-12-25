@@ -296,7 +296,7 @@ func TestDictamenDePostulacion(t *testing.T) {
 		{"durante la evaluación también se dictamina", enEvaluacion, p, PostulacionValidada, "", ahoraDePrueba, "[]"},
 	}
 	for _, caso := range casos {
-		if obtenido := claves(ValidarDictamenDePostulacion(caso.c, caso.p, caso.dictamen, caso.motivo, caso.ahora)); obtenido != caso.error {
+		if obtenido := claves(ValidarDictamenDePostulacion(caso.c, caso.p, 0, caso.dictamen, caso.motivo, caso.ahora)); obtenido != caso.error {
 			t.Errorf("%s: %s, se esperaba %s", caso.nombre, obtenido, caso.error)
 		}
 	}
@@ -307,8 +307,176 @@ func TestDictamenDePostulacion(t *testing.T) {
 	} {
 		otra := p
 		otra.Estado = estado
-		if obtenido := claves(ValidarDictamenDePostulacion(c, otra, PostulacionValidada, "", ahoraDePrueba)); obtenido != esperado {
+		if obtenido := claves(ValidarDictamenDePostulacion(c, otra, 0, PostulacionValidada, "", ahoraDePrueba)); obtenido != esperado {
 			t.Errorf("dictaminar una postulación %s: %s, se esperaba %s", estado, obtenido, esperado)
+		}
+	}
+}
+
+// Con correcciones marcadas y sin pedir no se valida; y «en_revision» deshace
+// un dictamen, o saca de una subsanación que venció.
+func TestDictamenConCorreccionesYDeshacer(t *testing.T) {
+	c := convocatoriaDePrueba(1, TipoCompositores, EstadoRevisionDocumental)
+	p := postulacionCompleta(TipoCompositores, "")
+	p.Estado = PostulacionEnRevision
+	if obtenido := claves(ValidarDictamenDePostulacion(c, p, 1, PostulacionValidada, "", ahoraDePrueba)); obtenido != "[error.correcciones_sin_pedir]" {
+		t.Errorf("validar con una corrección sin pedir: %s", obtenido)
+	}
+	if obtenido := claves(ValidarDictamenDePostulacion(c, p, 1, PostulacionDescartada, "No cumple.", ahoraDePrueba)); obtenido != "[]" {
+		t.Errorf("descartar con una corrección sin pedir: %s", obtenido)
+	}
+	subsanando := enSubsanacion(campoSenalado("datos.telefono", 0))
+	validada, descartada := p, p
+	validada.Estado, descartada.Estado = PostulacionValidada, PostulacionDescartada
+	for nombre, caso := range map[string]struct {
+		p     Postulacion
+		ahora time.Time
+		error string
+	}{
+		"una validada":            {validada, ahoraDePrueba, "[]"},
+		"una descartada":          {descartada, ahoraDePrueba, "[]"},
+		"una que está en ello":    {p, ahoraDePrueba, "[error.estado_no_revisable]"},
+		"subsanación en curso":    {subsanando, ahoraDePrueba, "[error.subsanacion_en_curso]"},
+		"subsanación ya vencida":  {subsanando, ahoraDePrueba.Add(8 * 24 * time.Hour), "[]"},
+		"una que ya tiene jurado": {Postulacion{Estado: PostulacionEnEvaluacion}, ahoraDePrueba, "[error.estado_no_revisable]"},
+	} {
+		if obtenido := claves(ValidarDictamenDePostulacion(c, caso.p, 0, PostulacionEnRevision, "", caso.ahora)); obtenido != caso.error {
+			t.Errorf("reabrir %s: %s, se esperaba %s", nombre, obtenido, caso.error)
+		}
+	}
+}
+
+// La siguiente por revisar: primero lo propio, luego lo libre, nunca lo que
+// tomó otra persona ni lo que espera al postulante.
+func TestSiguientePorRevisar(t *testing.T) {
+	const rita, raul = 5, 6
+	de := func(id int64, estado EstadoDePostulacion, revisor int64) PostulacionEnBandeja {
+		b := PostulacionEnBandeja{}
+		b.ID, b.Estado, b.FechaLimite = id, estado, ahoraDePrueba.Add(time.Hour)
+		if revisor != 0 {
+			b.Toma = &TomaRevision{RevisorID: revisor}
+		}
+		return b
+	}
+	conSolicitud := de(7, PostulacionEnSubsanacion, 0)
+	conSolicitud.SolicitudesPendientes = 1
+	bandeja := []PostulacionEnBandeja{
+		de(1, PostulacionEnviada, 0), de(2, PostulacionEnviada, raul), de(3, PostulacionEnviada, rita),
+		de(4, PostulacionValidada, rita), de(5, PostulacionEnRevision, rita), de(6, PostulacionEnSubsanacion, 0), conSolicitud,
+	}
+	for _, caso := range []struct {
+		actual, siguiente int64
+		quedan            int
+	}{
+		{0, 3, 4}, // al empezar, la primera propia
+		{3, 5, 3}, // la siguiente propia
+		{5, 3, 3}, // al llegar al final vuelve al principio
+		{4, 5, 4}, // desde una ya resuelta sigue hacia adelante
+	} {
+		if siguiente, quedan := SiguientePorRevisar(bandeja, caso.actual, rita, ahoraDePrueba); siguiente != caso.siguiente || quedan != caso.quedan {
+			t.Errorf("después de %d: %d y quedan %d; se esperaba %d y %d", caso.actual, siguiente, quedan, caso.siguiente, caso.quedan)
+		}
+	}
+	// Sin propias, las libres; la que espera respuesta a una solicitud cuenta.
+	sinPropias := []PostulacionEnBandeja{bandeja[0], bandeja[1], bandeja[5], conSolicitud}
+	if siguiente, quedan := SiguientePorRevisar(sinPropias, 1, rita, ahoraDePrueba); siguiente != 7 || quedan != 1 {
+		t.Errorf("sin propias: %d y quedan %d", siguiente, quedan)
+	}
+	// Al vencer el plazo, la subsanación vuelve a esperar al revisor.
+	if siguiente, _ := SiguientePorRevisar(sinPropias[2:3], 0, rita, ahoraDePrueba.Add(2*time.Hour)); siguiente != 6 {
+		t.Errorf("con el plazo vencido: %d", siguiente)
+	}
+	if siguiente, quedan := SiguientePorRevisar(nil, 0, rita, ahoraDePrueba); siguiente != 0 || quedan != 0 {
+		t.Errorf("bandeja vacía: %d y %d", siguiente, quedan)
+	}
+}
+
+// Lo que el revisor fue marcando entra solo a la subsanación; lo que se diga
+// al pedirla lo sustituye, y los motivos de varios archivos de un mismo
+// requisito van todos.
+func TestProblemasReunidosDeLoSenalado(t *testing.T) {
+	p := postulacionCompleta(TipoCompositores, "") // obras 10 y 11
+	p.Estado = PostulacionEnRevision
+	particellas := Documento{ID: 601, Clave: "particellas", Parte: DeObra(10), Dictamen: "invalido", Version: 1}
+	otra := particellas
+	otra.ID, otra.Version = 602, 2
+	p.Documentos = []Documento{particellas, otra}
+	revision := Revision{
+		Senalamientos: []ProblemaSubsanacion{campoSenalado("datos.telefono", 0), campoSenalado("obra.titulo", 11)},
+		Dictamenes:    []DictamenDocumento{{DocumentoID: 601, Motivo: "Falta el violín."}, {DocumentoID: 602, Motivo: "Ilegible."}},
+	}
+	dado := campoSenalado("obra.titulo", 11)
+	dado.Problema = "Dicho al pedirla."
+	problemas := ProblemasDeSubsanacion(p, revision, []ProblemaSubsanacion{dado})
+	if len(problemas) != 3 || problemas[0].Problema != "Dicho al pedirla." || problemas[1].Campo != "datos.telefono" || problemas[2].Campo != "particellas" {
+		t.Fatalf("problemas reunidos: %+v", problemas)
+	}
+	motivos := strings.Split(problemas[2].Problema, "\n")
+	if len(motivos) != 2 || !strings.HasSuffix(motivos[0], ": Falta el violín.") || !strings.HasSuffix(motivos[1], ": Ilegible.") {
+		t.Errorf("motivos de varios archivos: %q", problemas[2].Problema)
+	}
+}
+
+func TestProblemasSinCorregir(t *testing.T) {
+	problemas := []ProblemaSubsanacion{campoSenalado("datos.telefono", 0), campoSenalado("obra.titulo", 10), campoSenalado("obra.titulo", 11),
+		documentoSenalado("partitura", 10), campoSenalado(CampoObras, 0)}
+	cambios := []CambioDeEnvio{
+		{Clase: ProblemaCampo, Campo: "obra.titulo", Parte: DeObra(11)},
+		{Clase: ProblemaDocumento, Campo: "partitura", Parte: DeObra(11)}, // de otra obra: no cuenta
+		{Clase: ProblemaCampo, Campo: CampoObras, Parte: DeObra(12)},      // una obra añadida es un cambio del programa
+	}
+	var iguales []string
+	for _, problema := range ProblemasSinCorregir(problemas, cambios) {
+		iguales = append(iguales, ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte))
+	}
+	if fmt.Sprint(iguales) != "[campo|datos.telefono|0 campo|obra.titulo|10 documento|partitura|10]" {
+		t.Errorf("sin corregir: %v", iguales)
+	}
+}
+
+// Al reenviar sólo impide el envío lo que el postulante puede arreglar.
+func TestReenvioNoSeBloqueaPorLoNoSenalado(t *testing.T) {
+	cfg := configuracionDeEnvio(TipoCompositores)
+	cfg.Convocatoria.Estado = EstadoRevisionDocumental
+	bloqueos := func(problemas ...ProblemaSubsanacion) string {
+		p := enSubsanacion(problemas...)
+		p.Campos = map[string]string{} // todos los datos generales, vacíos
+		p.Documentos = nil
+		var campos []string
+		for _, b := range ValidarParaEnvio(p, cfg, titularVerificado, ahoraDePrueba) {
+			campos = append(campos, b.Campo+"|"+b.Parte.Texto())
+		}
+		return fmt.Sprint(campos)
+	}
+	if obtenido := bloqueos(campoSenalado("obra.titulo", 10)); obtenido != "[]" {
+		t.Errorf("lo no señalado no debe impedir el reenvío: %s", obtenido)
+	}
+	if obtenido := bloqueos(campoSenalado("datos.telefono", 0), documentoSenalado("partitura", 11)); obtenido != "[datos.telefono|0 documento.partitura|11]" {
+		t.Errorf("lo señalado y vacío sí lo impide: %s", obtenido)
+	}
+	// La duración total la decide quien puede cambiar la de una obra.
+	cfg.Convocatoria.DuracionMaxProgramaMin = 1
+	if obtenido := bloqueos(campoSenalado("obra.titulo", 10)); obtenido != "[]" {
+		t.Errorf("duración total, sin poder cambiarla: %s", obtenido)
+	}
+	if obtenido := bloqueos(campoSenalado("obra.duracion_min", 10)); obtenido != "[obras|0]" {
+		t.Errorf("duración total, pudiendo cambiarla: %s", obtenido)
+	}
+}
+
+// Al jurado le llega sólo lo que se marcó para él y, si califica una obra, lo
+// general y lo de esa obra.
+func TestObservacionesParaJurado(t *testing.T) {
+	observaciones := []ObservacionRevision{
+		{ID: 1, ParaJurado: true}, {ID: 2}, {ID: 3, ObraID: 10, ParaJurado: true}, {ID: 4, ObraID: 11, ParaJurado: true}, {ID: 5, ObraID: 10},
+	}
+	for obra, esperado := range map[int64]string{0: "[1 3 4]", 10: "[1 3]", 11: "[1 4]"} {
+		var ids []int64
+		for _, o := range ObservacionesParaJurado(observaciones, obra) {
+			ids = append(ids, o.ID)
+		}
+		if fmt.Sprint(ids) != esperado {
+			t.Errorf("obra %d: %v, se esperaba %s", obra, ids, esperado)
 		}
 	}
 }

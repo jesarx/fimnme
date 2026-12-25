@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.3
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.4
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -276,12 +276,14 @@ consulta. Se revisa con la convocatoria en etapa de revisión documental.
 |---|---|
 | `GET /api/v1/convocatorias/{id}/revision` | Bandeja: todas las postulaciones enviadas y el tablero de avance. Filtros: `estado`, `subcategoria`, `toma` (`libre`, `mia`, `otra`) y `q` (folio o nombre) |
 | `GET /api/v1/postulaciones/{id}` | La misma consulta de siempre; a quien revisa le añade `revision`: dictámenes, observaciones, subsanaciones y los `cambios` del último reenvío |
-| `POST` · `DELETE /api/v1/postulaciones/{id}/toma` | «La reviso yo», o la libera. Informa a los demás; no bloquea |
+| `POST` · `DELETE /api/v1/postulaciones/{id}/toma` | «La reviso yo», o la libera. Informa a los demás; no bloquea ni cambia el estado |
+| `POST /api/v1/convocatorias/{id}/tomas` | Lo mismo con varias: `postulaciones` (lista de ids) |
+| `PUT` · `DELETE /api/v1/postulaciones/{id}/senalamientos` | Marca un elemento por corregir (`clase`, `campo`, `obra_id` y `problema`), o le quita la marca (`?elemento=`). El postulante no lo ve hasta que se pide la subsanación |
 | `PUT /api/v1/documentos/{id}/dictamen` | `dictamen`: `valido`, `invalido` (con `motivo`) o `pendiente` |
-| `POST /api/v1/postulaciones/{id}/observaciones` | Nota interna: `texto` y, si es de una obra, `obra_id` |
-| `POST /api/v1/postulaciones/{id}/subsanaciones` | Solicita una subsanación: `problemas` (cada uno con `clase`, `campo`, `obra_id` y `problema`), `fecha_limite` y `nota`. Los documentos inválidos se añaden solos |
+| `POST /api/v1/postulaciones/{id}/observaciones` | `texto` y, si es de una obra, `obra_id`. Es interna, salvo con `para_jurado` |
+| `POST /api/v1/postulaciones/{id}/subsanaciones` | Solicita una subsanación: `problemas` (cada uno con `clase`, `campo`, `obra_id` y `problema`), `fecha_limite` y `nota`. Lo señalado y los documentos inválidos se añaden solos |
 | `PUT /api/v1/postulaciones/{id}/desbloqueos/{solicitud}` | Concede o niega una solicitud de desbloqueo: `concedida` y `motivo` |
-| `POST /api/v1/postulaciones/{id}/dictamen` | `dictamen`: `validada` o `descartada` (con `motivo`) |
+| `POST /api/v1/postulaciones/{id}/dictamen` | `dictamen`: `validada` (los documentos sin marcar quedan válidos), `descartada` (con `motivo`) o `en_revision` (deshace) |
 
 Durante una subsanación el postulante usa las mismas rutas de captura, pero sólo puede
 modificar los elementos que lista `subsanacion.problemas`; lo demás responde con un error
@@ -303,7 +305,8 @@ curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: applicati
 curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -H 'Content-Type: application/json' -d '{"fecha_limite":"2027-01-15T23:59:00-06:00","problemas":[{"clase":"campo","campo":"datos.telefono","problema":"Falta la clave lada."}]}' http://127.0.0.1:8080/api/v1/postulaciones/1/subsanaciones
 ```
 
-Decisiones de este módulo: [ADR 0010](adr/0010-revision-documental-y-subsanacion.md).
+Decisiones de este módulo: [ADR 0010](adr/0010-revision-documental-y-subsanacion.md) y
+[ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md).
 
 ### 6.6 Evaluación
 

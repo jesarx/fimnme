@@ -123,6 +123,9 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-REV-02 | §1.B.2 | A | `TestSolicitudDeDesbloqueo`, `TestSubsanacionDesdeLaPagina` | Pedir desbloqueo de algo no señalado exige justificación; el revisor concede o niega. |
 | V-REV-03 | §1.B.2 | A | `TestDiferenciasDeEnvio` | Tras el reenvío, el revisor ve qué cambió. |
 | V-REV-05 | §1.B.2 | A+M | `TestCambiosLegiblesTrasElReenvio`; a mano, el guion `deploy/pruebas/REVISION.md` con las postulaciones de `make postulaciones-de-prueba` | Las cinco postulaciones se dictaminan como dice el guion. |
+| V-REV-06 | RF-REV-02b, ADR 0035 | A+M | `TestVistaDeRevision`, `TestTomarDesdeLaBandeja`, `TestSiguientePorRevisar`, `TestDictamenConCorreccionesYDeshacer`; a mano, el guion | Validar es un clic y pasa a la siguiente; deshacer la devuelve. Nada recarga la página al dictaminar. |
+| V-REV-07 | RF-REV-04 | A | `TestPantallasDelJurado`, `TestObservacionesParaJurado` | El jurado ve las observaciones marcadas para él y ninguna interna, tampoco en el expediente. |
+| V-REV-08 | RF-POST-13, RN-12e | A+M | `TestSubsanacionDesdeLaPagina`, `TestReenvioNoSeBloqueaPorLoNoSenalado`, `TestProblemasSinCorregir`; a mano, corregir y reenviar desde un teléfono | Todo se corrige y se reenvía en una página. Si algo sigue igual se avisa, y se puede enviar así. |
 | V-REV-04 | §1.B.3 | M | Pasar la convocatoria a evaluación y revisar el buzón del postulante | Después de la revisión documental el sistema no le escribe. |
 
 ### 3.6 Evaluación, etapas y cuotas
@@ -220,7 +223,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **239 pruebas, 0 fallas** (versión 1.0.0-beta.3). |
+| V-ENT-01 | `make verificar` en verde: **247 pruebas, 0 fallas** (versión 1.0.0-beta.4). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

@@ -169,7 +169,7 @@ func TestArchivoBusquedaYFiltros(t *testing.T) {
 		fmt.Sprintf("convocatoria=%d", x.compositores): "Eva",
 		"enviada_desde=2026-11-25&orden=nombre":        "Ana Eva Luis",
 		"enviada_hasta=2026-11-24":                     "",
-		"documentos_pendientes=no&orden=nombre":        "Bruno",
+		"documentos_pendientes=no&orden=nombre":        "Bruno Luis", // los de Luis quedaron válidos al validarlo
 		"con_subsanaciones=si":                         "",
 		"ligas_con_problema=no&estado=enviada&q=ruiz":  "Ana",
 		"q=lopez&tipo=compositores":                    "Eva", // el texto se combina con los filtros (Eva se registró como «López»)

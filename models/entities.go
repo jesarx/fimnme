@@ -1085,7 +1085,10 @@ type ObservacionRevision struct {
 	RevisorID int64
 	Revisor   string // nombre de quien la escribió
 	Texto     string
-	CreadoAt  time.Time
+	// ParaJurado indica que también la ve el jurado, sin el nombre de quien
+	// la escribió. El postulante no ve ninguna.
+	ParaJurado bool
+	CreadoAt   time.Time
 }
 
 // TomaRevision indica que un revisor marcó la postulación como «en revisión
@@ -1101,6 +1104,9 @@ type TomaRevision struct {
 type Revision struct {
 	Dictamenes    []DictamenDocumento // el vigente de cada documento
 	Observaciones []ObservacionRevision
+	// Senalamientos es lo que se ha ido marcando por corregir —campos, listas
+	// y documentos que faltan— y aún no se le pide al postulante.
+	Senalamientos []ProblemaSubsanacion
 	Toma          *TomaRevision // nil si está libre
 }
 
@@ -1116,6 +1122,9 @@ type PostulacionEnBandeja struct {
 	Toma                *TomaRevision
 	Observaciones       int
 	DocumentosInvalidos int
+	// SolicitudesPendientes son las peticiones de desbloqueo sin responder:
+	// el postulante espera al revisor, y no al revés.
+	SolicitudesPendientes int
 	// FechaLimite es el plazo de la subsanación pendiente; cero si no hay.
 	FechaLimite time.Time
 	// Subsanada indica que el postulante ya reenvió y falta que el revisor

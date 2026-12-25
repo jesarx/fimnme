@@ -508,7 +508,8 @@ main:focus {
 
 /* Lo que sólo hace falta sin JavaScript: los botones de «Guardar» de cada
    lista, que con htmx se guardan solas. */
-.js .solo-sin-js {
+.js .solo-sin-js,
+html:not(.js) .solo-con-js {
   display: none;
 }
 
@@ -1794,9 +1795,6 @@ main {
   background: var(--espera-fondo);
 }
 
-.campo--fijo {
-  opacity: 0.85;
-}
 
 .senalado {
   margin: 0 0 var(--e2);
@@ -2214,6 +2212,10 @@ main {
   }
 }
 
+.revision__cuerpo a {
+  overflow-wrap: anywhere;
+}
+
 .revision__cuerpo {
   min-width: 0;
   max-width: 52rem;
@@ -2258,14 +2260,6 @@ main {
   scroll-margin-top: var(--e4);
 }
 
-.documento-revision--valido {
-  border-left-color: var(--exito);
-}
-
-.documento-revision--invalido {
-  border-left-color: var(--error);
-}
-
 .documento-revision__cabeza {
   display: flex;
   flex-wrap: wrap;
@@ -2278,18 +2272,405 @@ main {
   overflow-wrap: anywhere;
 }
 
+/* El borde dice el dictamen; el texto, siempre, también. */
+.documento-revision:has(.dictamen-documento--valido) {
+  border-left-color: var(--exito);
+}
+
+.documento-revision:has(.dictamen-documento--invalido) {
+  border-left-color: var(--error);
+}
+
+/* El dictamen de un documento: «Válido» y, con su motivo, «Inválido». */
 .dictamen-documento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e2) var(--e5);
   margin-top: var(--e3);
   padding-top: var(--e3);
   border-top: 1px dashed var(--borde);
 }
 
-.dictamen-documento .opciones {
+.dictamen-documento form,
+.dictamen-documento__estado {
+  margin: 0;
+}
+
+.dictamen-documento__motivo {
+  margin-left: var(--e2);
+}
+
+/* Un motivo de una línea y el botón que lo usa. */
+.con-motivo {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e2) var(--e3);
+  margin: 0;
+}
+
+.con-motivo .campo {
+  flex: 1 1 14rem;
+  margin: 0;
+}
+
+/* Un botón que se ve como enlace, para lo que se usa poco. */
+.boton-texto {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento);
+  font: inherit;
+  font-size: 0.9375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.boton-texto:hover {
+  color: var(--acento-fuerte);
+}
+
+.toma {
+  display: inline-block;
+  margin: 0 0 0 var(--e2);
+}
+
+.con-accion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--e4);
+}
+
+/* Señalar: junto a cada dato, sin estorbar la lectura. */
+.senalable {
+  margin-bottom: var(--e3);
+}
+
+.senalable > .campo,
+.senalable > .nota {
+  margin-bottom: 0;
+}
+
+.senal {
+  font-size: 0.9375rem;
+}
+
+.senal summary {
+  display: inline-block;
+  min-height: 1.75rem;
+  color: var(--acento);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.senal details[open] {
+  padding: var(--e2) var(--e3) var(--e3);
+  border-left: 3px solid var(--borde-fuerte);
+}
+
+.senal--puesta {
+  padding: var(--e2) var(--e3);
+  border-left: 4px solid var(--espera);
+  border-radius: var(--radio);
+  background: var(--espera-fondo);
+}
+
+.senal--puesta form,
+.senal--puesta .senalado {
+  margin: 0;
+}
+
+@media (min-width: 48rem) {
+  .senalable {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 6rem;
+    gap: 0 var(--e4);
+  }
+
+  .senalable > .senal {
+    justify-self: end;
+  }
+
+  /* Al abrirlo o marcarlo ocupa el renglón entero, debajo del dato. */
+  .senalable > .senal--puesta,
+  .senalable > .senal:has(details[open]) {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    margin-top: var(--e2);
+  }
+}
+
+/* La barra que resuelve la postulación, siempre a la vista. */
+.barra-revision {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e5);
+  margin-top: var(--e5);
+  padding: var(--e3) var(--e4);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio) var(--radio) 0 0;
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.barra-revision__estado {
+  flex: 1 1 14rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.barra-revision__quedan {
+  color: var(--tinta-suave);
+  font-weight: 400;
+}
+
+.barra-revision__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2) var(--e3);
+}
+
+.barra-revision__acciones form {
+  margin: 0;
+}
+
+.barra-revision__acciones .boton {
+  padding: var(--e2) var(--e4);
+}
+
+/* En un teléfono la barra no debe comerse media pantalla. */
+@media (max-width: 40rem) {
+  .barra-revision {
+    padding: var(--e2) var(--e3);
+    font-size: 0.9375rem;
+  }
+
+  .barra-revision__estado {
+    flex-basis: 100%;
+  }
+
+  .barra-revision__acciones {
+    gap: var(--e2);
+  }
+
+  .barra-revision__acciones .boton {
+    padding: var(--e2) var(--e3);
+    font-size: 0.875rem;
+  }
+}
+
+.barra-revision__error {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--error);
+  font-weight: 600;
+}
+
+.barra-revision__error:empty {
+  display: none;
+}
+
+/* Que la barra no tape lo que recibe el foco ni el destino de un enlace. */
+html:has(.barra-revision) {
+  scroll-padding-bottom: 8rem;
+}
+
+/* Sin nada señalado no hay qué pedir. */
+.correcciones:has(#lista-correcciones):not(:has(#lista-correcciones .problemas)) .correcciones__pedir {
+  display: none;
+}
+
+.solicitudes-pendientes {
+  padding: var(--e4);
+  border-left: 4px solid var(--espera);
+  border-radius: var(--radio);
+  background: var(--espera-fondo);
+}
+
+.resolver {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e2) var(--e5);
+  margin-top: var(--e2);
+}
+
+.resolver form {
+  margin: 0;
+}
+
+.hecho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e4);
+}
+
+.hecho p,
+.hecho form {
+  margin: 0;
+}
+
+/* Corregir y volver a enviar, todo en una página. */
+.correcciones-pagina > h2 {
+  margin-top: 0;
+}
+
+.correcciones-pagina__plazo {
+  font-size: 1.125rem;
+}
+
+.correcciones-lista {
+  margin: 0 0 var(--e5);
+  padding: 0;
+  list-style: none;
+}
+
+.correccion__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e2) var(--e4);
   margin-bottom: var(--e2);
 }
 
-.dictamen-documento .campo {
-  margin-bottom: var(--e2);
+.correccion__cabeza h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.correccion > .senalado {
+  margin-bottom: var(--e4);
+  padding: var(--e2) var(--e3);
+  border-left: 4px solid var(--espera);
+  border-radius: var(--radio);
+  background: var(--espera-fondo);
+  font-size: 1rem;
+  white-space: pre-line;
+}
+
+.correccion__control .solo-sin-js {
+  margin-top: var(--e3);
+}
+
+.correccion__control > :last-child,
+.correccion__control .campo {
+  margin-bottom: 0;
+}
+
+.correccion__control .grupo {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* El título de la corrección ya nombra el dato: su etiqueta queda para los
+   lectores de pantalla. */
+.correccion__control--uno .campo > label,
+.correccion__control--uno .requisito__titulo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.js .subida[data-subir-solo] .boton {
+  display: none;
+}
+
+.mas {
+  margin-bottom: var(--e4);
+}
+
+.mas > summary {
+  min-height: 1.75rem;
+  color: var(--acento);
+  cursor: pointer;
+}
+
+.mas[open] {
+  padding-bottom: var(--e4);
+  border-bottom: 1px solid var(--borde);
+}
+
+.barra-reenvio {
+  display: block;
+}
+
+/* El guardado, en una línea: la barra no debe comerse un teléfono. */
+.barra-reenvio .guardado {
+  margin: 0 0 var(--e1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.875rem;
+}
+
+.barra-reenvio__cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e5);
+}
+
+.barra-reenvio__cuerpo form {
+  margin: 0;
+}
+
+.barra-reenvio__cuerpo .faltantes__lista {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* La bandeja: por dónde empezar y qué hacer con las seleccionadas. */
+.empezar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e4);
+}
+
+.seleccion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e3);
+  margin-bottom: var(--e3);
+}
+
+.tabla__casilla {
+  width: 2.75rem;
+}
+
+/* La casilla se marca pulsando en cualquier parte de su celda. */
+.tabla__casilla label {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.tabla__casilla input {
+  width: 1.25rem;
+  height: 1.25rem;
+  accent-color: var(--acento);
 }
 
 /* El visor de documentos (RF-DOC-08). */
@@ -2353,30 +2734,6 @@ main {
   margin-bottom: var(--e4);
   padding-bottom: var(--e3);
   border-bottom: 1px solid var(--borde);
-}
-
-.resolver {
-  margin-top: var(--e2);
-}
-
-.resolver .campo {
-  margin-bottom: var(--e2);
-}
-
-.nueva-subsanacion summary {
-  color: var(--acento);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.nueva-subsanacion form {
-  margin-top: var(--e3);
-}
-
-@media (min-width: 40rem) {
-  .renglon--problema {
-    grid-template-columns: 1fr 1fr;
-  }
 }
 
 /* --- Evaluación por jurado --- */

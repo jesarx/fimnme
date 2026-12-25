@@ -1,0 +1,210 @@
+{{- /*
+  Parciales de la revisión documental (§5.4). Están pensados para revisar
+  cientos de postulaciones en serie: cada acción sobre un documento o un dato
+  repinta sólo su recuadro y, fuera de banda, la barra de acciones y la lista
+  de correcciones. La página no se recarga: un PDF abierto sigue abierto y lo
+  que se escribe en otra parte no se pierde.
+
+  Sin JavaScript, los mismos formularios vuelven a la página en el mismo lugar.
+*/ -}}
+
+{{- /* "hecho": lo que se acaba de resolver, al llegar a la siguiente. Recibe la página. */ -}}
+{{define "hecho"}}
+{{- with .Datos.Hecho}}
+<div class="aviso aviso--exito hecho" role="status">
+  <p>{{$.T .Texto .Folio}}</p>
+  {{- if .Deshacer}}
+  <form method="post" action="{{.URL}}/dictamen">
+    <button class="boton boton--menor boton--secundario" type="submit" name="dictamen" value="en_revision">{{$.T "revision.deshacer"}}<span class="oculto"> {{.Folio}}</span></button>
+  </form>
+  {{- end}}
+  <a href="{{.URL}}">{{$.T "revision.volver_a_ella"}}<span class="oculto"> {{.Folio}}</span></a>
+</div>
+{{- end}}
+{{end}}
+
+{{- /*
+  "senal": marcar por corregir el dato o el documento que está al lado, o lo
+  que ya se marcó. Argumentos: P (*views.Pagina) y S (vistaSenal).
+*/ -}}
+{{define "senal"}}
+{{- $p := .P}}{{$s := .S}}
+{{- if or $s.Problema $p.Datos.Barra.PuedeActuar}}
+<div class="senal{{if $s.Problema}} senal--puesta{{end}}" id="{{$s.Ancla}}">
+  {{- if $s.Problema}}
+  <p class="senalado"><span class="senalado__rotulo">{{$p.T "subsanacion.por_corregir"}}</span> {{$s.Problema}}</p>
+  {{- if $p.Datos.Barra.PuedeActuar}}
+  <form method="post" action="{{$p.Datos.Base}}/senalamientos" hx-post="{{$p.Datos.Base}}/senalamientos" hx-target="#{{$s.Ancla}}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <input type="hidden" name="elemento" value="{{$s.Clave}}">
+    <button class="boton-texto" type="submit" name="accion" value="quitar"{{if $s.Foco}} autofocus{{end}}>{{$p.T "revision.quitar_senal"}}<span class="oculto"> {{$s.Etiqueta}}</span></button>
+  </form>
+  {{- end}}
+  {{- else}}
+  <details{{if $s.Error}} open{{end}}>
+    <summary{{if and $s.Foco (not $s.Error)}} autofocus{{end}}>{{$p.T "revision.senalar"}}<span class="oculto"> {{$s.Etiqueta}}</span></summary>
+    <form class="con-motivo" method="post" action="{{$p.Datos.Base}}/senalamientos" hx-post="{{$p.Datos.Base}}/senalamientos" hx-target="#{{$s.Ancla}}" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <input type="hidden" name="elemento" value="{{$s.Clave}}">
+      <div class="campo">
+        <label for="{{$s.Ancla}}-motivo">{{$p.T "revision.que_corregir"}}</label>
+        <input id="{{$s.Ancla}}-motivo" name="problema" type="text" maxlength="2000" required data-sin-guardar autocomplete="off"{{if $s.Error}} aria-describedby="{{$s.Ancla}}-error" autofocus{{end}}>
+        {{- if $s.Error}}<p class="campo__error" id="{{$s.Ancla}}-error" role="alert">{{$s.Error}}</p>{{end}}
+      </div>
+      <button class="boton boton--menor boton--secundario" type="submit" data-exige-motivo>{{$p.T "revision.marcar"}}<span class="oculto"> {{$s.Etiqueta}}</span></button>
+    </form>
+  </details>
+  {{- end}}
+</div>
+{{- end}}
+{{end}}
+
+{{- /*
+  "dictamen_documento": el dictamen de un documento. Sin dictaminar ofrece
+  «Válido» y, con su motivo, «Inválido»; ya dictaminado, cambiarlo. Son dos
+  formularios para que «Inválido» no pueda enviarse sin motivo y para que la
+  tecla Intro, al terminar de escribirlo, lo marque. Argumentos: P y D.
+*/ -}}
+{{define "dictamen_documento"}}
+{{- $p := .P}}{{$d := .D}}{{$ruta := printf "%s/documentos/%d/dictamen" .P.Datos.Base .D.ID}}
+<div class="dictamen-documento dictamen-documento--{{$d.Dictamen}}" id="dictamen-{{$d.ID}}">
+  {{- if ne $d.Dictamen "pendiente"}}
+  <p class="dictamen-documento__estado"><span class="estado estado--{{if eq $d.Dictamen "valido"}}abierta{{else}}cerrada{{end}}">{{$p.T (printf "revision.dictamen_%s" $d.Dictamen)}}</span>
+    {{- if $d.Motivo}} <span class="dictamen-documento__motivo">{{$d.Motivo}}</span>{{end}}</p>
+  {{- end}}
+  {{- if $p.Datos.Barra.PuedeActuar}}
+  {{- if ne $d.Dictamen "pendiente"}}
+  <form method="post" action="{{$ruta}}" hx-post="{{$ruta}}" hx-target="#dictamen-{{$d.ID}}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <button class="boton-texto" type="submit" name="dictamen" value="pendiente"{{if $d.Foco}} autofocus{{end}}>{{$p.T "revision.cambiar"}}<span class="oculto"> {{$p.T "revision.dictamen_de" $d.Nombre}}</span></button>
+  </form>
+  {{- else}}
+  <form method="post" action="{{$ruta}}" hx-post="{{$ruta}}" hx-target="#dictamen-{{$d.ID}}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <button class="boton boton--menor" type="submit" name="dictamen" value="valido"{{if and $d.Foco (not $d.Error)}} autofocus{{end}}>{{$p.T "revision.dictamen_valido"}}<span class="oculto"> {{$d.Nombre}}</span></button>
+  </form>
+  <form class="con-motivo" method="post" action="{{$ruta}}" hx-post="{{$ruta}}" hx-target="#dictamen-{{$d.ID}}" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <div class="campo">
+      <label for="m-{{$d.ID}}">{{$p.T "revision.motivo_invalido"}}</label>
+      <input id="m-{{$d.ID}}" name="motivo" type="text" maxlength="2000" required list="motivos-frecuentes" autocomplete="off" data-sin-guardar{{if $d.Error}} aria-describedby="em-{{$d.ID}}" autofocus{{end}}>
+      {{- if $d.Error}}<p class="campo__error" id="em-{{$d.ID}}" role="alert">{{$d.Error}}</p>{{end}}
+    </div>
+    <button class="boton boton--menor boton--secundario" type="submit" name="dictamen" value="invalido" data-exige-motivo>{{$p.T "revision.dictamen_invalido"}}<span class="oculto"> {{$d.Nombre}}</span></button>
+  </form>
+  {{- end}}
+  {{- else if eq $d.Dictamen "pendiente"}}
+  <p class="dictamen-documento__estado"><span class="estado estado--proxima">{{$p.T "revision.dictamen_pendiente"}}</span></p>
+  {{- end}}
+</div>
+{{end}}
+
+{{- /* "lista_correcciones": lo que se le pedirá al postulante. Recibe la página. */ -}}
+{{define "lista_correcciones"}}
+<div id="lista-correcciones"{{if .Datos.OOB}} hx-swap-oob="true"{{end}}>
+  {{- if .Datos.Correcciones}}
+  <ol class="problemas">
+    {{- range .Datos.Correcciones}}
+    <li><a href="{{.URL}}">{{.Etiqueta}}</a><span class="problemas__motivo">{{.Problema}}</span></li>
+    {{- end}}
+  </ol>
+  {{- else}}
+  <p class="nota">{{.T "revision.sin_correcciones"}}</p>
+  {{- end}}
+</div>
+{{end}}
+
+{{- /*
+  "barra_revision": siempre a la vista, al pie. Con todo en orden, validar es
+  un clic; con algo señalado, el botón lleva a pedir las correcciones. Lo que
+  se resuelve pasa solo a la siguiente postulación. Recibe la página.
+*/ -}}
+{{define "barra_revision"}}
+{{- $v := .Datos}}{{$b := .Datos.Barra}}
+<div id="barra" class="barra-revision" role="region" aria-label="{{.T "revision.acciones"}}"{{if $v.OOB}} hx-swap-oob="true"{{end}}
+  data-fallo="{{.T "revision.accion_fallo"}}" data-sin-guardar-aviso="{{.T "revision.sin_guardar"}}">
+  <p class="barra-revision__estado">
+    {{- if not $b.PuedeActuar}}{{if $b.Plazo.IsZero}}{{.T $b.Situacion}}{{else}}{{.T $b.Situacion (.FechaHora $b.Plazo)}}{{end}}
+    {{- else if $b.Correcciones}}{{.T "revision.correcciones_n" $b.Correcciones}}
+    {{- else if $b.SinDictaminar}}{{.T "revision.sin_marcar_n" $b.SinDictaminar}}
+    {{- else}}{{.T "revision.todos_marcados"}}{{end}}
+    {{- if $b.Quedan}} <span class="barra-revision__quedan">{{.T "revision.quedan_n" $b.Quedan}}</span>{{end -}}
+  </p>
+  <div class="barra-revision__acciones">
+    {{- if $b.PuedeActuar}}
+    {{- if $b.Correcciones}}
+    <a class="boton" href="#correcciones">{{.T "revision.pedir_correcciones"}}</a>
+    {{- else}}
+    <form method="post" action="{{$v.Base}}/dictamen" data-avanza>
+      <button class="boton" type="submit" name="dictamen" value="validada">{{.T "revision.todo_en_orden"}}</button>
+    </form>
+    {{- end}}
+    <a class="boton boton--secundario" href="#descartar">{{.T "revision.descartar"}}</a>
+    {{- if $b.Siguiente}}<a class="boton boton--secundario" href="{{$b.Siguiente}}" data-avanza>{{.T "revision.saltar"}}</a>{{end}}
+    {{- else}}
+    {{- if $b.Siguiente}}<a class="boton" href="{{$b.Siguiente}}" data-avanza>{{.T "revision.siguiente"}}</a>{{end}}
+    {{- if $b.PuedeReabrir}}
+    <form method="post" action="{{$v.Base}}/dictamen">
+      <button class="boton boton--secundario" type="submit" name="dictamen" value="en_revision">{{.T "revision.reabrir"}}</button>
+    </form>
+    {{- end}}
+    {{- end}}
+  </div>
+  <p class="barra-revision__error" id="barra-error" role="alert">
+    {{- if and $v.Error (eq $v.ErrorEn "barra")}}{{$v.Error}}{{end -}}
+  </p>
+</div>
+{{end}}
+
+{{- /*
+  "observaciones": lo que se anota sobre la postulación (RF-REV-04). Las que
+  se marcan para el jurado las ve al calificar; el postulante, ninguna. Es la
+  sección entera: htmx la sustituye al añadir una. Recibe la página.
+*/ -}}
+{{define "observaciones"}}
+{{- $v := .Datos}}
+<section class="grupo" id="observaciones" aria-labelledby="t-observaciones">
+  <h2 class="titulo-seccion" id="t-observaciones">{{.T "revision.observaciones"}}</h2>
+  <p class="nota">{{.T "revision.observaciones_nota"}}</p>
+  {{- if $v.Observaciones}}
+  <ul class="observaciones">
+    {{- range $v.Observaciones}}
+    <li><p class="observaciones__texto">{{.Texto}}</p>
+      <p class="entregado__detalle"><span class="estado estado--{{if .ParaJurado}}proceso{{else}}cerrada{{end}}">{{if .ParaJurado}}{{$.T "revision.la_ve_el_jurado"}}{{else}}{{$.T "revision.interna"}}{{end}}</span>
+        {{.Revisor}} · {{$.FechaHora .Fecha}}{{if .Obra}} · {{.Obra}}{{end}}</p></li>
+    {{- end}}
+  </ul>
+  {{- end}}
+  {{- if $v.PuedeObservar}}
+  <form method="post" action="{{$v.Base}}/observaciones" hx-post="{{$v.Base}}/observaciones" hx-target="#observaciones" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <div class="campo">
+      <label for="c-observacion">{{.T "revision.nueva_observacion"}}</label>
+      <textarea id="c-observacion" name="texto" rows="3" maxlength="2000" required data-sin-guardar{{if and $v.Error (eq $v.ErrorEn "observaciones")}} aria-describedby="e-observacion"{{end}}{{if $v.OOB}} autofocus{{end}}>{{$v.Observacion}}</textarea>
+      {{- if and $v.Error (eq $v.ErrorEn "observaciones")}}<p class="campo__error" id="e-observacion" role="alert">{{$v.Error}}</p>{{end}}
+    </div>
+    {{- if $v.Obras}}
+    <div class="campo">
+      <label for="c-obra-observacion">{{.T "revision.sobre"}}</label>
+      <select id="c-obra-observacion" name="obra">
+        <option value="">{{.T "revision.sobre_postulacion"}}</option>
+        {{- range $v.Obras}}<option value="{{.Valor}}"{{if .Elegida}} selected{{end}}>{{.Texto}}</option>{{end}}
+      </select>
+    </div>
+    {{- end}}
+    <div class="campo campo--casilla">
+      <input id="c-para-jurado" name="para_jurado" type="checkbox" value="1"{{if not $v.Interna}} checked{{end}}>
+      <label for="c-para-jurado">{{.T "revision.para_jurado"}}</label>
+    </div>
+    <p><button class="boton boton--menor boton--secundario" type="submit">{{.T "revision.agregar_observacion"}}</button></p>
+  </form>
+  {{- end}}
+</section>
+{{end}}
+
+{{- /* Respuestas a htmx: el recuadro que cambió y, fuera de banda, lo que depende de él. */ -}}
+{{define "f_senal"}}
+{{- template "senal" (dict "P" . "S" .Datos.Senal)}}
+{{- template "barra_revision" .}}
+{{- template "lista_correcciones" .}}
+{{end}}
+
+{{define "f_dictamen_documento"}}
+{{- template "dictamen_documento" (dict "P" . "D" .Datos.Documento)}}
+{{- template "barra_revision" .}}
+{{- template "lista_correcciones" .}}
+{{end}}
