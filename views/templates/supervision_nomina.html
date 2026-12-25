@@ -47,7 +47,7 @@
     {{- if $v.Renglones}}<a class="boton boton--menor boton--secundario" href="{{$v.DescargarCSV}}">{{.T "supervision.descargar_resultados"}}</a>{{end}}
   </div>
   {{- if $v.Renglones}}
-  <div class="tabla-contenedor">
+  <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
   <table class="tabla nomina">
     <thead><tr><th scope="col">{{.T "reporte.postulante"}}</th><th scope="col">{{.T "nomina.agrupacion"}}</th><th scope="col">{{.T "nomina.responsable"}}</th><th scope="col" class="nomina__numero">{{.T "nomina.pago"}}</th></tr></thead>
     <tbody>

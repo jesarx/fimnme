@@ -317,7 +317,7 @@ func (a *App) tableroDeSupervision(w http.ResponseWriter, r *http.Request) {
 		maximo = max(maximo, d.Cantidad)
 	}
 	for _, d := range dias {
-		v.EnviosPorDia = append(v.EnviosPorDia, vistaBarra{Etiqueta: d.Clave, Cantidad: d.Cantidad, Maximo: maximo})
+		v.EnviosPorDia = append(v.EnviosPorDia, vistaBarra{Etiqueta: a.vistas.FechaCivil(idiomaDe(r), d.Clave), Cantidad: d.Cantidad, Maximo: maximo})
 	}
 	for _, j := range avance {
 		v.Jurados = append(v.Jurados, vistaAvanceJurado{Nombre: j.Nombre, Enviadas: j.Enviadas, Excusadas: j.Excusadas,

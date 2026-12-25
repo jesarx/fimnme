@@ -98,6 +98,7 @@ type escritor interface {
 	Seccion(titulo string)
 	Subtitulo(texto string)
 	Campo(etiqueta, valor string)
+	CampoConFormato(etiqueta, valor string)
 }
 
 // escribirPostulacion escribe el contenido de una postulación tal como la
@@ -134,6 +135,15 @@ func (m *Motor) escribirPostulacion(d escritor, s models.SnapshotEnvio, notaDeDo
 		}
 		return crudo
 	}
+	// campo escribe un campo del formulario; las semblanzas y las notas de las
+	// obras, con sus cursivas y negritas.
+	campo := func(def models.DefinicionCampo, crudo string) {
+		if models.AdmiteFormato(def.Ruta) {
+			d.CampoConFormato(t("campo."+def.Ruta), crudo)
+			return
+		}
+		d.Campo(t("campo."+def.Ruta), valor(def, crudo))
+	}
 	seccion := ""
 	for _, def := range formulario.Campos {
 		// Los campos traen su sección en la ruta: «datos.» o «concierto.».
@@ -147,7 +157,7 @@ func (m *Motor) escribirPostulacion(d escritor, s models.SnapshotEnvio, notaDeDo
 		if (def.Condicion != "" || models.EsCampoReservado(def.Ruta)) && s.Campos[def.Ruta] == "" {
 			continue
 		}
-		d.Campo(t("campo."+def.Ruta), valor(def, s.Campos[def.Ruta]))
+		campo(def, s.Campos[def.Ruta])
 	}
 	if formulario.TieneIntegrantes {
 		d.Subtitulo(t("campo.integrantes"))
@@ -177,7 +187,7 @@ func (m *Motor) escribirPostulacion(d escritor, s models.SnapshotEnvio, notaDeDo
 			if def.Condicion != "" && obra.Campos[def.Ruta] == "" {
 				continue
 			}
-			d.Campo(t("campo."+def.Ruta), valor(def, obra.Campos[def.Ruta]))
+			campo(def, obra.Campos[def.Ruta])
 		}
 	}
 
@@ -187,7 +197,7 @@ func (m *Motor) escribirPostulacion(d escritor, s models.SnapshotEnvio, notaDeDo
 		nombreDeCompositor[compositor.ID] = compositor.Nombre
 		d.Subtitulo(t("postulacion.compositor") + " · " + compositor.Nombre)
 		for _, def := range formulario.CamposCompositor {
-			d.Campo(t("campo."+def.Ruta), valor(def, compositor.Campos[def.Ruta]))
+			campo(def, compositor.Campos[def.Ruta])
 		}
 	}
 

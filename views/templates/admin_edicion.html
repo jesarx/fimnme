@@ -88,6 +88,13 @@
         <input id="e-nombre_es" name="nombre_es" type="text" required value="{{$v.NombreES}}"></div>
       <div class="campo"><label for="e-nombre_en">{{.T "admin.nombre_en"}}</label>
         <input id="e-nombre_en" name="nombre_en" type="text" required lang="en" value="{{$v.NombreEN}}"></div>
+      <div class="admin__fila">
+        <div class="campo"><label for="e-foro_inicia">{{.T "admin.foro_inicia"}}</label>
+          <div class="con-boton"><input id="e-foro_inicia" name="foro_inicia" type="text" maxlength="10" placeholder="{{.T "form.marcador_fecha"}}" value="{{$v.ForoInicia}}" aria-describedby="e-foro-ayuda">{{template "calendario" (dict "P" . "Hora" "")}}</div></div>
+        <div class="campo"><label for="e-foro_termina">{{.T "admin.foro_termina"}}</label>
+          <div class="con-boton"><input id="e-foro_termina" name="foro_termina" type="text" maxlength="10" placeholder="{{.T "form.marcador_fecha"}}" value="{{$v.ForoTermina}}" aria-describedby="e-foro-ayuda">{{template "calendario" (dict "P" . "Hora" "")}}</div></div>
+      </div>
+      <p class="campo__ayuda" id="e-foro-ayuda">{{.T "admin.foro_ayuda"}}</p>
     </fieldset>
     {{- if .Administra}}<p><button class="boton" type="submit">{{.T "admin.guardar"}}</button></p>{{end}}
   </form>

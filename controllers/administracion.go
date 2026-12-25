@@ -72,6 +72,8 @@ type vistaEdicionAdmin struct {
 	Numero, Anio  int
 	NombreES      string
 	NombreEN      string
+	ForoInicia    string // dd/mm/aaaa
+	ForoTermina   string
 	Convocatorias []vistaConvocatoriaAdmin
 	// Para el alta de una convocatoria: los tipos que aún no tiene, y las
 	// convocatorias de otras ediciones de las que puede copiarse.
@@ -227,7 +229,7 @@ func (a *App) edicionesAdmin(r *http.Request) ([]vistaEdicionAdmin, error) {
 			return nil, err
 		}
 		v := vistaEdicionAdmin{ID: e.ID, URL: fmt.Sprintf("/administracion/ediciones/%d", e.ID), Numero: e.Numero, Anio: e.Anio,
-			NombreES: e.NombreES, NombreEN: e.NombreEN}
+			NombreES: e.NombreES, NombreEN: e.NombreEN, ForoInicia: fechaParaCaptura(e.ForoInicia), ForoTermina: fechaParaCaptura(e.ForoTermina)}
 		for _, c := range convocatorias {
 			v.Convocatorias = append(v.Convocatorias, vistaConvocatoriaAdmin{URL: fmt.Sprintf("/administracion/convocatorias/%d", c.ID),
 				Titulo: c.Titulo(idioma), Tipo: "tipo." + string(c.Tipo), Estado: claveDeEstadoAdmin(c.Estado), Clase: claseEstado(c.Estado)})
@@ -287,10 +289,19 @@ func (a *App) mensajeDeRechazo(r *http.Request, err error) (string, bool) {
 	return "", false
 }
 
-// edicionDelFormulario lee los datos de una edición.
+// edicionDelFormulario lee los datos de una edición. Una fecha ilegible se
+// deja como se escribió: la rechaza el modelo.
 func edicionDelFormulario(r *http.Request, id int64) models.Edicion {
+	dia := func(campo string) string {
+		texto := strings.TrimSpace(r.PostFormValue(campo))
+		if fecha, valida := fechaDeCaptura(texto); valida {
+			return fecha
+		}
+		return texto
+	}
 	return models.Edicion{ID: id, Numero: enteroDeFormulario(r.PostFormValue("numero")), Anio: enteroDeFormulario(r.PostFormValue("anio")),
-		NombreES: textoDeFormulario(r.PostFormValue("nombre_es")), NombreEN: textoDeFormulario(r.PostFormValue("nombre_en"))}
+		NombreES: textoDeFormulario(r.PostFormValue("nombre_es")), NombreEN: textoDeFormulario(r.PostFormValue("nombre_en")),
+		ForoInicia: dia("foro_inicia"), ForoTermina: dia("foro_termina")}
 }
 
 // POST /administracion/ediciones   — nueva edición
@@ -383,6 +394,7 @@ func (a *App) pintarEdicion(w http.ResponseWriter, r *http.Request, estado int, 
 		if en == "datos" {
 			e := edicionDelFormulario(r, id)
 			v.Numero, v.Anio, v.NombreES, v.NombreEN = e.Numero, e.Anio, e.NombreES, e.NombreEN
+			v.ForoInicia, v.ForoTermina = fechaParaCaptura(e.ForoInicia), fechaParaCaptura(e.ForoTermina)
 		}
 		p.Datos = v
 	}

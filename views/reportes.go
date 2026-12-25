@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jesarx/fimnme/internal/formato"
 	"github.com/jesarx/fimnme/models"
 )
 
@@ -97,6 +98,9 @@ func (m *Motor) presentar(idioma string, campo models.CampoDeReporte, valor stri
 		if momento, err := time.Parse(time.RFC3339, valor); err == nil {
 			return momento.In(zonaMexico).Format("2006-01-02 15:04")
 		}
+	}
+	if models.AdmiteFormato(campo.Clave) {
+		return formato.SinMarcas(valor)
 	}
 	if campo.Jurado > 0 && valor == "excusa" {
 		return m.textos.T(idioma, "expediente.excusa")

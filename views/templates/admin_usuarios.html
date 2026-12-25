@@ -29,7 +29,7 @@
 
 <p class="nota">{{.T "admin.cuentas_total" $v.Total}}</p>
 {{- if $v.Cuentas}}
-<div class="tabla-contenedor">
+<div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
 <table class="tabla tabla--compacta admin__tabla">
   <thead><tr><th scope="col">{{.T "admin.persona"}}</th><th scope="col">{{.T "admin.perfiles"}}</th><th scope="col">{{.T "admin.cuenta"}}</th>{{if $v.PuedeAdministrar}}<th scope="col"><span class="oculto">{{.T "admin.acciones"}}</span></th>{{end}}</tr></thead>
   <tbody>

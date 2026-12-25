@@ -1,0 +1,21 @@
+{{- /*
+  Cursivas y negritas en las semblanzas y las notas de las obras. Se escriben
+  con asteriscos, como en las bases; esto sólo ahorra ponerlos a mano.
+  Argumentos (con dict): P (*views.Pagina) y Para (el id del <textarea>).
+
+  "barra_formato": los dos botones, antes del texto. Sin JavaScript no se ven.
+  "vista_formato": cómo se verá, después del texto. fimnme.js la llena y la
+  muestra sólo si el texto lleva formato.
+*/ -}}
+{{define "barra_formato"}}
+<div class="formato" role="group" aria-label="{{.P.T "formato.barra"}}" data-para="{{.Para}}">
+  <button class="formato__boton" type="button" data-marca="*" title="Ctrl + I"><em>{{.P.T "formato.cursivas"}}</em></button>
+  <button class="formato__boton" type="button" data-marca="**" title="Ctrl + B"><strong>{{.P.T "formato.negritas"}}</strong></button>
+</div>
+{{end}}
+{{define "vista_formato"}}
+<div class="formato__vista" data-vista="{{.Para}}" hidden>
+  <p class="campo__rotulo">{{.P.T "formato.vista"}}</p>
+  <p class="ficha__texto"></p>
+</div>
+{{end}}

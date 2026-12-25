@@ -22,7 +22,7 @@
         {{- if .Proxima}}
         <div><dt>{{$.T "inicio.abre"}}</dt><dd><time datetime="{{$.ISO .Apertura}}">{{$.Fecha .Apertura}}</time></dd></div>
         {{- end}}
-        <div><dt>{{$.T "inicio.cierra"}}</dt><dd><time datetime="{{$.ISO .Cierre}}">{{$.FechaHora .Cierre}}</time></dd></div>
+        <div><dt>{{if .Cerro}}{{$.T "inicio.cerro"}}{{else}}{{$.T "inicio.cierra"}}{{end}}</dt><dd><time datetime="{{$.ISO .Cierre}}">{{$.FechaHora .Cierre}}</time></dd></div>
       </dl>
       {{- end}}
       <p class="tarjeta__accion" aria-hidden="true">{{$.T "inicio.ver_bases"}} →</p>

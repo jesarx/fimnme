@@ -1,0 +1,44 @@
+{{- /*
+  La programación como tabla: un grupo por día, en orden cronológico, y en
+  cada renglón todo lo que se consulta al producir un concierto. Recibe en
+  .Datos una vistaTablaDeProgramacion.
+*/ -}}
+{{define "banda"}}{{template "banda_programacion" .}}{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}
+{{template "pestanas_programacion" .}}
+{{template "filtros_programacion" (dict "P" . "Filtros" $v.Filtros)}}
+{{- if $v.Jornadas}}
+<div class="descargas descargas--programacion">
+  <p class="descargas__botones"><b>{{.T "ficha.programas"}}</b> <a class="boton boton--menor" href="{{$v.Descargas.ProgramaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.ProgramaTxt}}">{{.T "ficha.texto"}}</a></p>
+  <p class="descargas__botones"><b>{{.T "programacion.fichas_produccion"}}</b> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaTxt}}">{{.T "ficha.texto"}}</a></p>
+  <p class="descargas__botones"><b>{{.T "programacion.hoja"}}</b> <a class="boton boton--menor boton--secundario" href="{{$v.CSV}}">CSV</a></p>
+</div>
+<div class="tabla-contenedor" tabindex="0" role="region" aria-label="{{.T "programacion.tabla"}}">
+<table class="tabla tabla--foro">
+  <thead><tr>
+    <th scope="col">{{.T "programacion.hora"}}</th><th scope="col">{{.T "ficha.concierto"}}</th><th scope="col">{{.T "programacion.sede"}}</th>
+    <th scope="col">{{.T "ficha.programa"}}</th><th scope="col">{{.T "campo.obra.requerimientos_tecnicos"}}</th><th scope="col">{{.T "ficha.contacto"}}</th></tr></thead>
+  {{- range $v.Jornadas}}
+  <tbody>
+    <tr class="jornada"><th scope="rowgroup" colspan="6">{{if .Nombre}}<time datetime="{{.Fecha}}">{{.Nombre}}</time>{{else}}{{$.T "programacion.sin_fecha"}}{{end}} <span class="nota">{{$.T "programacion.conciertos_n" (len .Conciertos)}}</span></th></tr>
+    {{- range .Conciertos}}
+    <tr>
+      <td class="tabla__hora">{{if .Hora}}<b>{{.Hora}}</b>{{if .Termina}}<span class="tabla__detalle">{{$.T "programacion.termina_a" .Termina}}</span>{{end}}{{else}}—{{end}}</td>
+      <th scope="row"><a href="{{.URL}}">{{.Nombre}}</a><span class="tabla__detalle">{{.Origen}}{{if .Agrupacion}} · {{$.T .Agrupacion}}{{end}}</span>
+        {{- template "alertas_concierto" (dict "P" $ "C" .)}}</th>
+      <td>{{if .Sede}}<span class="punto sede--{{.Color}}" aria-hidden="true"></span>{{.Sede}}{{if .Lugar}}<span class="tabla__detalle">{{.Lugar}}</span>{{end}}{{else}}—{{end}}</td>
+      <td><ol class="tabla__obras">{{range .Obras}}<li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}</li>{{end}}</ol>{{if .Duracion}}<span class="tabla__detalle">{{$.T "supervision.minutos" (printf "%d" .Duracion)}}</span>{{end}}</td>
+      <td>{{range .Requerimientos}}<p class="tabla__texto">{{if .Nombre}}<b>{{.Nombre}}:</b> {{end}}{{.Texto}}</p>{{end}}{{if .Notas}}<p class="tabla__texto"><b>{{$.T "programacion.notas"}}:</b> {{.Notas}}</p>{{end}}</td>
+      <td>{{.Responsable}}{{if .Email}}<span class="tabla__detalle"><a href="mailto:{{.Email}}">{{.Email}}</a></span>{{end}}{{if .Telefono}}<span class="tabla__detalle">{{.Telefono}}</span>{{end}}</td>
+    </tr>
+    {{- end}}
+  </tbody>
+  {{- end}}
+</table>
+</div>
+{{- else}}
+<p class="vacio">{{.T "programacion.sin_conciertos"}}</p>
+{{- end}}
+{{end}}

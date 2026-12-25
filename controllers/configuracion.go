@@ -168,11 +168,15 @@ type entradaEdicion struct {
 	Anio     int    `json:"anio"`
 	NombreES string `json:"nombre_es"`
 	NombreEN string `json:"nombre_en"`
+	// Primer y último día del foro, «AAAA-MM-DD»; vacíos, sin definir.
+	ForoInicia  string `json:"foro_inicia"`
+	ForoTermina string `json:"foro_termina"`
 }
 
 func (e entradaEdicion) entidad(id int64) models.Edicion {
 	return models.Edicion{ID: id, Numero: e.Numero, Anio: e.Anio,
-		NombreES: strings.TrimSpace(e.NombreES), NombreEN: strings.TrimSpace(e.NombreEN)}
+		NombreES: strings.TrimSpace(e.NombreES), NombreEN: strings.TrimSpace(e.NombreEN),
+		ForoInicia: e.ForoInicia, ForoTermina: e.ForoTermina}
 }
 
 // GET /api/v1/ediciones

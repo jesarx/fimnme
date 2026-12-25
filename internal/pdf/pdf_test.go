@@ -28,6 +28,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jesarx/fimnme/internal/formato"
 )
 
 // fechaDePrueba es la fecha de creación de los documentos de prueba.
@@ -343,5 +345,53 @@ func TestImagenesMarcadoresEIndice(t *testing.T) {
 	d.QuitarMarcadores()
 	if archivo, err = d.Bytes(); err != nil || bytes.Contains(archivo, []byte("/Outlines")) {
 		t.Errorf("QuitarMarcadores: %v", err)
+	}
+}
+
+// Las cursivas añaden sus dos fuentes sólo al documento que las usa: los
+// demás salen byte por byte como un Campo cualquiera.
+func TestCampoConFormato(t *testing.T) {
+	fecha := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
+	componer := func(escribir func(d *Documento)) []byte {
+		d := Nuevo("Prueba", "pie", "%d de %d", fecha)
+		d.Marcador("Inicio")
+		escribir(d)
+		archivo, err := d.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return archivo
+	}
+	simple := componer(func(d *Documento) { d.Campo("Semblanza", "Sin formato, 5*3.") })
+	if !bytes.Equal(simple, componer(func(d *Documento) { d.CampoConFormato("Semblanza", "Sin formato, 5*3.") })) {
+		t.Error("un texto sin formato debe salir igual que en Campo")
+	}
+	if bytes.Contains(simple, []byte("Oblique")) {
+		t.Error("un documento sin cursivas no lleva sus fuentes")
+	}
+	// 1 a 4 fijos, 5 y 6 la página, 7 y 8 los marcadores, 9 y 10 las cursivas.
+	con := componer(func(d *Documento) { d.CampoConFormato("Semblanza", "Estrenó *Canto roto* y **ganó**.") })
+	for _, fragmento := range []string{"/F3 9 0 R /F4 10 0 R", "9 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique ", "/Size 12 "} {
+		if !bytes.Contains(con, []byte(fragmento)) {
+			t.Errorf("falta %q", fragmento)
+		}
+	}
+
+	// Ningún renglón pasa del ancho, y nada se pierde ni se duplica.
+	texto := strings.Repeat("Estrenó *Canto roto* con **la Orquesta**, ", 12) + "\n\n*" + strings.Repeat("x", 300) + "* fin"
+	var junto strings.Builder
+	for _, renglon := range envolverTramos(formato.Tramos(texto), 10, 200) {
+		ancho := 0.0
+		for _, tramo := range renglon {
+			ancho += Ancho(tramo.Texto, tramo.Negrita, 10)
+			junto.WriteString(tramo.Texto)
+		}
+		if ancho > 200.01 {
+			t.Errorf("renglón de %.1f puntos: %v", ancho, renglon)
+		}
+	}
+	quitar := func(s string) string { return strings.Join(strings.Fields(s), "") }
+	if quitar(junto.String()) != quitar(formato.SinMarcas(texto)) {
+		t.Errorf("se perdió texto: %q", junto.String())
 	}
 }

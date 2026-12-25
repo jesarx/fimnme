@@ -146,8 +146,11 @@ func TestFichasDeLasSeleccionadas(t *testing.T) {
 	x.observador.exige(http.StatusNotFound, "GET", x.rutaLuis+"/ficha", nil)
 
 	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": true})
-	esperar(t, x.observador.get(base+"/seleccionadas"), http.StatusOK, "Preludio a Colón", "luis@ejemplo.mx", ficha, x.rutaLuis+"/ficha?contenido=programa&amp;formato=docx")
-	esperar(t, x.observador.get(ficha), http.StatusOK, "Programa de mano", "Semblanza de Ana.", "Producción", "$12,000", "Piano de cola", "1 de 1")
+	// La ficha de una seleccionada en Intérpretes es la de su concierto.
+	esperar(t, x.observador.get(base+"/seleccionadas"), http.StatusOK, "Preludio a Colón", "luis@ejemplo.mx", "/programacion/conciertos/1",
+		"/api/v1/conciertos/1/ficha?contenido=programa&amp;formato=docx", "Sin programar")
+	redirige(t, x.observador.get(ficha), "/programacion/conciertos/1")
+	esperar(t, x.observador.get("/programacion/conciertos/1"), http.StatusOK, "Programa de mano", "Semblanza de Ana.", "Producción", "$12,000", "Piano de cola", "1 de 1")
 
 	// El programa de mano: lo que se imprime, sin contacto ni pago.
 	w := x.observador.get(x.rutaLuis + "/ficha")

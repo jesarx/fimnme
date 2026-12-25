@@ -40,6 +40,8 @@ func ejemplo() *Documento {
 	d.Campo("Domicilio", "Calle 1\nColonia 2")
 	d.Campo("Correo", "")
 	d.Parrafo("Uno.\r\n\r\nDos\x01.")
+	d.Parrafo("Estrenó *Canto & roto* y **ganó**.")
+	d.CampoConFormato("Semblanza", "*Sones*\nFin")
 	d.SaltoDePagina()
 	d.Titulo("Otra")
 	return d
@@ -86,7 +88,7 @@ func TestDocxEsUnZipConXMLValido(t *testing.T) {
 			t.Errorf("falta %q en el documento:\n%s", esperado, cuerpo)
 		}
 	}
-	if n := strings.Count(cuerpo, `"BodyText"`); n != 2 {
+	if n := strings.Count(cuerpo, `"BodyText"`); n != 3 {
 		t.Errorf("los renglones vacíos no son párrafos: %d", n)
 	}
 	// Mismo contenido y misma fecha, mismo archivo.
@@ -107,5 +109,23 @@ func TestTextoPlano(t *testing.T) {
 	}
 	if strings.Contains(strings.ReplaceAll(texto, "\r\n", ""), "\n") {
 		t.Error("quedaron saltos de línea sin retorno de carro")
+	}
+}
+
+// Las cursivas y las negritas van a Word como tales y desaparecen del texto
+// plano, que no puede mostrarlas.
+func TestFormatoDelTexto(t *testing.T) {
+	cuerpo := ejemplo().cuerpo()
+	for _, fragmento := range []string{
+		`<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">Canto &amp; roto</w:t></w:r>`,
+		`<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">ganó</w:t></w:r>`,
+		`<w:t xml:space="preserve">Sones</w:t></w:r><w:r><w:t xml:space="preserve"></w:t><w:br/>`,
+	} {
+		if !strings.Contains(cuerpo, fragmento) {
+			t.Errorf("falta %q en %q", fragmento, cuerpo)
+		}
+	}
+	if texto := string(ejemplo().Texto()); !strings.Contains(texto, "Estrenó Canto & roto y ganó.") || !strings.Contains(texto, "Semblanza: Sones\r\n") {
+		t.Errorf("texto plano: %q", texto)
 	}
 }

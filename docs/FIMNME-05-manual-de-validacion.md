@@ -142,6 +142,16 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-EVA-08 | ADR 0037 | A+M | `TestPresupuestoYTabulador`, `TestPresupuestoYNomina`; a mano, definir un presupuesto y seleccionar hasta agotarlo | No se selecciona lo que ya no alcanza; la nómina cuadra con lo seleccionado; quitar siempre se puede. Jurado, revisión y postulante no ven nada de esto. |
 | V-EVA-09 | ADR 0037 | A+M | `TestFichasDeLasSeleccionadas`; a mano, con el observador, descargar un programa de mano y abrirlo en Word | Lleva integrantes, obras, notas y semblanzas, sin contacto ni pago. En Compositores, sólo las obras elegidas. |
 
+### 3.6 bis Programación del foro
+
+| Id | Requisito | Tipo | Procedimiento | Aceptación |
+|---|---|---|---|---|
+| V-PRO-01 | RF-PROG-01 a 03 | A+M | `TestProgramarUnConcierto`, `TestReglasDeLaProgramacion`; a mano, arrastrar un concierto a su día y ponerle hora y sede | Aparece en el calendario y en la tabla, en orden. Fuera de los días del foro se rechaza; un empalme se señala. |
+| V-PRO-02 | RF-PROG-04, 05 | A+M | `TestEditarElPrograma`, `TestConciertoDeUnaSeleccionada`; a mano, quitar una obra y añadir una de Compositores | Cambian el programa y sus documentos; la postulación y su acuse, no. |
+| V-PRO-03 | RF-PROG-06, 07 | A+M | `TestAgregarConciertosDesdeUnArchivo`, `TestLeerConciertos`, `TestSedesDeLaProgramacion`; a mano, llenar el ejemplo y subirlo | Muestra lo que entendió antes de agregar; un error dice su línea y no entra nada. |
+| V-PRO-04 | RF-PROG-09 | A | `TestAccesoALaProgramacion` | El observador sólo consulta; jurado, revisión y postulante no la ven. Archivada, nadie la edita. |
+| V-PRO-05 | ADR 0038 §7 | A+M | `TestHTML`, `TestCampoConFormato`, `TestFormatoDelTexto`; a mano, pegar desde Word un párrafo con cursivas en la semblanza | Se ve igual en la pantalla, el PDF y Word. |
+
 ### 3.7 Archivo, búsqueda, descargas y expediente
 
 | Id | Requisito | Tipo | Procedimiento | Aceptación |
@@ -227,7 +237,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **257 pruebas, 0 fallas** (versión 1.0.0-beta.6). |
+| V-ENT-01 | `make verificar` en verde: **270 pruebas, 0 fallas** (versión 1.0.0-beta.7). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.6
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.7
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -64,6 +64,7 @@ postulación no puede enviarse: cada uno dice qué falta y en qué paso.
 | Revisión documental | `/revision`, `/revision/convocatorias/{id}`, `/revision/postulaciones/{id}` | Revisor, Admin, Observador |
 | Evaluación | `/evaluacion`, `/evaluacion/convocatorias/{id}`, `/evaluacion/postulaciones/{id}` | Jurado |
 | Supervisión | `/supervision`, `/supervision/convocatorias/{id}` (tablero), `…/resultados`, `…/nomina`, `…/seleccionadas`, `…/reporte`, `/supervision/postulaciones/{id}` (ficha), `/supervision/ediciones/{id}/estadisticas` | Admin, Observador |
+| Programación | `/programacion`, `/programacion/ediciones/{id}` (calendario), `…/tabla`, `…/sedes`, `…/agregar`, `/programacion/conciertos/{id}` (ficha) | Admin, Observador en lectura |
 | Administración | `/administracion`, ediciones, `/administracion/convocatorias/{id}`, `/administracion/usuarios`, `…/correos`, `…/bitacora`, `…/importaciones`, `…/arco` | Admin (Observador en lectura, §II.7 del diccionario) |
 | Archivo | `/archivo`, `/archivo/descargas` | Personal, según su alcance |
 | Preferencias | `POST /idioma`, `POST /tema` | Todos |
@@ -397,7 +398,7 @@ Decisiones de este módulo: [ADR 0012](adr/0012-archivo-busqueda-y-descargas-mas
 |---|---|---|
 | `GET /api/v1/postulaciones/{id}/expediente` | Quien pueda ver la postulación | Expediente en PDF. `idioma=es|en`, `fotografia=no`, `hoja=si` |
 | `GET /api/v1/postulaciones/{id}/ficha` | `admin_sistema`, `coordinacion_nacional` | De una seleccionada: `contenido=programa` (de mano) o `completo`, en `formato=docx` o `txt` |
-| `GET /api/v1/convocatorias/{id}/fichas` | `admin_sistema`, `coordinacion_nacional` | Lo mismo, de todas las seleccionadas en un solo archivo |
+| `GET /api/v1/convocatorias/{id}/fichas` | `admin_sistema`, `coordinacion_nacional` | Lo mismo, de todas las seleccionadas en un solo archivo. En Intérpretes, `programa` sale del concierto ya editado (§6.12) |
 | `POST /api/v1/expedientes` | Supervisión, revisores y jurados (sólo lo suyo) | Expediente de una convocatoria en un solo PDF. `convocatoria` obligatorio; admite los filtros del archivo. Responde `202`; se consulta y se baja en `/api/v1/exportaciones/{id}` |
 | `GET /api/v1/convocatorias/{id}/reporte/campos` | `admin_sistema`, `coordinacion_nacional` | Catálogo de campos para armar un reporte |
 | `GET /api/v1/convocatorias/{id}/reporte` | `admin_sistema`, `coordinacion_nacional` | Reporte CSV |
@@ -520,6 +521,36 @@ curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -F tipo=dotaciones -F convo
 ```
 
 Decisiones de este módulo: [ADR 0015](adr/0015-extension-dinamica-e-importacion-asistida.md).
+
+### 6.12 Programación del foro
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/v1/ediciones/{id}/conciertos` | `admin_sistema`, `coordinacion_nacional` | La programación completa, en orden cronológico. Con `formato=csv`, un renglón por concierto |
+| `POST /api/v1/ediciones/{id}/conciertos` | `admin_sistema` | Agrega de 1 a 50 conciertos de asignación directa: entran todos o ninguno |
+| `GET /api/v1/ediciones/{id}/programas` | `admin_sistema`, `coordinacion_nacional` | Programas de mano (`contenido=programa`) o fichas de producción (`completo`) de todos, en `formato=docx` o `txt` |
+| `GET /api/v1/conciertos/{id}` | `admin_sistema`, `coordinacion_nacional` | Un concierto con su programa, lo que le falta y sus empalmes |
+| `PUT` · `DELETE /api/v1/conciertos/{id}` | `admin_sistema` | Edita o borra uno de **asignación directa**. Los datos de una postulación no se editan aquí |
+| `PUT /api/v1/conciertos/{id}/programacion` | `admin_sistema` | Fecha, hora, sede y notas de producción |
+| `PUT /api/v1/conciertos/{id}/programa` | `admin_sistema` | El programa completo, en orden. La postulación no cambia |
+| `GET /api/v1/conciertos/{id}/ficha` | `admin_sistema`, `coordinacion_nacional` | Programa de mano o ficha de producción de un concierto |
+| `GET /api/v1/sedes` | `admin_sistema`, `coordinacion_nacional` | Catálogo de sedes, común a todas las ediciones |
+| `POST /api/v1/sedes` · `PUT` · `DELETE /api/v1/sedes/{id}` | `admin_sistema` | Agrega, edita o borra una sede. No se borra la que tiene conciertos |
+
+Los `PUT` sustituyen: lo que no se envía queda vacío. Sólo se escribe con la convocatoria
+de Intérpretes **cerrada y sin archivar**. Un empalme no se rechaza: se señala en `choques`.
+
+```bash
+curl -b cookies.txt -H 'Sec-Fetch-Site: same-origin' -X PUT -d '{"fecha":"2027-11-12","hora":"19:30","sede_id":1}' http://127.0.0.1:8080/api/v1/conciertos/1/programacion
+```
+
+En la pantalla, los conciertos directos se agregan desde un archivo Markdown; por la API,
+en JSON.
+
+**Cursivas y negritas.** Las semblanzas y las notas de las obras llevan `*cursivas*` y
+`**negritas**` como texto. La API las entrega tal cual y el CSV las omite.
+
+Decisiones de este módulo: [ADR 0038](adr/0038-programacion-del-foro.md).
 
 Los errores de la API son JSON: `{"error": {"codigo": "sin_permiso", "mensaje": "…"}}`.
 Cuando una regla no se cumple, la respuesta es `422` con código `validacion` y la lista

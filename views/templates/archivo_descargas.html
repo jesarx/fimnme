@@ -22,7 +22,7 @@
 <section id="descargas"{{if $v.Pendientes}} hx-get="/archivo/descargas" hx-trigger="every 5s" hx-select="#descargas" hx-target="this" hx-swap="outerHTML"{{end}}>
   {{- if $v.Pendientes}}<p class="nota">{{.T "archivo.en_proceso"}} <a href="/archivo/descargas">{{.T "archivo.actualizar"}}</a></p>{{end}}
   {{- if $v.Descargas}}
-  <div class="tabla-contenedor">
+  <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
   <table class="tabla tabla--compacta">
     <thead><tr><th scope="col">{{.T "archivo.pedida"}}</th><th scope="col">{{.T "archivo.que"}}</th><th scope="col">{{.T "revision.columna_estado"}}</th><th scope="col">{{.T "archivo.contenido"}}</th><th scope="col">{{.T "archivo.disponible_hasta"}}</th><th scope="col"><span class="oculto">{{.T "archivo.bajar"}}</span></th></tr></thead>
     <tbody>

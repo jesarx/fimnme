@@ -36,13 +36,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jesarx/fimnme/internal/formato"
 	"github.com/jesarx/fimnme/models"
 )
 
 // contenido es todo el frontal, incrustado en el binario al compilar. No hay
 // node_modules, empaquetador ni archivos sueltos que desplegar.
 //
-//go:embed templates static i18n api
+//go:embed templates static i18n api textos
 var contenido embed.FS
 
 // OpenAPI devuelve la descripción de la API REST en formato OpenAPI 3.1. Es el
@@ -89,6 +90,8 @@ func Nuevo() (*Motor, error) {
 	funciones := template.FuncMap{
 		"estatico": m.URLEstatico,
 		"dict":     dict,
+		// formato: un texto con sus cursivas y negritas.
+		"formato": formato.HTML,
 		// suma: para numerar desde 1 los renglones de una lista.
 		"suma": func(a, b int) int { return a + b },
 		// anio: el año en curso en la Ciudad de México, para el aviso de derechos.

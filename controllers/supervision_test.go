@@ -104,7 +104,7 @@ func TestTableroYResultadosDesdeLasPantallas(t *testing.T) {
 	// La matriz: lo de cada jurado en columnas angostas con su clave, la
 	// excusa y el puntaje, que dice de dónde sale si faltó un jurado.
 	w = x.observador.get(base + "/resultados")
-	esperar(t, w, http.StatusOK, "FIM50-INT-0001", "OBS-J1", "OBS-J2", "Excusa", `<b class="matriz__puntaje">21</b>`, "14 de 2 jurados",
+	esperar(t, w, http.StatusOK, "FIM50-INT-0001", "OBS-J1", "OBS-J2", "Excusa", `<b class="matriz__puntaje">21</b>`, "suma de 2 jurados: 14",
 		"<b>R</b> Puntaje de realización", "<b>A</b> Puntaje artístico", `<abbr title="Persona Interna">Persona I.</abbr>`, "$12,000", "Solista",
 		fmt.Sprintf("/api/v1/convocatorias/%d/resultados?formato=csv", x.interpretes))
 	// El observador no selecciona, y la descartada no está en la matriz.

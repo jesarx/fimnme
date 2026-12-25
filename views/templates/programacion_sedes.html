@@ -1,0 +1,59 @@
+{{- /*
+  Catálogo de sedes, común a todas las ediciones. Cada sede se edita en su
+  propio renglón. Recibe en .Datos una vistaSedes.
+*/ -}}
+{{define "banda"}}{{template "banda_programacion" .}}{{end}}
+
+{{define "campos_sede"}}
+{{- $p := .P}}{{$s := .S}}
+<div class="admin__fila">
+  <div class="campo"><label for="s{{$s.ID}}-nombre">{{$p.T "programacion.nombre"}}</label><input id="s{{$s.ID}}-nombre" name="nombre" type="text" maxlength="200" required value="{{$s.Nombre}}"></div>
+  <div class="campo"><label for="s{{$s.ID}}-entidad">{{$p.T "ficha.entidad"}}</label>
+    <select id="s{{$s.ID}}-entidad" name="entidad"><option value="">—</option>{{range $s.Entidades}}<option value="{{.Valor}}"{{if .Elegida}} selected{{end}}>{{.Texto}}</option>{{end}}</select></div>
+</div>
+<div class="campo"><label for="s{{$s.ID}}-domicilio">{{$p.T "programacion.domicilio"}}</label><input id="s{{$s.ID}}-domicilio" name="domicilio" type="text" maxlength="500" value="{{$s.Domicilio}}"></div>
+<div class="campo"><label for="s{{$s.ID}}-contacto">{{$p.T "programacion.sede_contacto"}}</label><textarea id="s{{$s.ID}}-contacto" name="contacto" rows="2">{{$s.Contacto}}</textarea></div>
+<div class="campo"><label for="s{{$s.ID}}-notas">{{$p.T "programacion.sede_notas"}}</label><textarea id="s{{$s.ID}}-notas" name="notas" rows="2" aria-describedby="s{{$s.ID}}-notas-ayuda">{{$s.Notas}}</textarea>
+  <p class="campo__ayuda" id="s{{$s.ID}}-notas-ayuda">{{$p.T "programacion.sede_notas_ayuda"}}</p></div>
+{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}
+{{template "pestanas_programacion" .}}
+<section class="grupo" aria-labelledby="t-sedes">
+  <h2 class="titulo-seccion" id="t-sedes">{{.T "programacion.sedes"}}</h2>
+  <p class="campo__ayuda">{{.T "programacion.sedes_ayuda"}}</p>
+  {{- if $v.Error}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
+  {{- range $v.Sedes}}
+  <details class="admin__elemento"{{if .Abierta}} open{{end}}>
+    <summary>{{.Nombre}} <span class="nota">{{.NombreEntidad}}{{if .Usos}} · {{$.T "programacion.conciertos_n" .Usos}}{{end}}</span></summary>
+    {{- if $v.Edita}}
+    <form method="post" action="{{.Accion}}" class="admin__form">
+      {{template "campos_sede" (dict "P" $ "S" .)}}
+      <p><button class="boton boton--menor" type="submit">{{$.T "admin.guardar"}}</button></p>
+    </form>
+    {{- if not .Usos}}
+    <form method="post" action="{{.Accion}}/borrar"><p><button class="boton boton--menor boton--peligro" type="submit">{{$.T "programacion.borrar_sede"}}<span class="oculto">: {{.Nombre}}</span></button></p></form>
+    {{- end}}
+    {{- else}}
+    <dl class="ficha-datos">
+      {{- if .Domicilio}}<div><dt>{{$.T "programacion.domicilio"}}</dt><dd>{{.Domicilio}}</dd></div>{{end}}
+      {{- if .Contacto}}<div><dt>{{$.T "programacion.sede_contacto"}}</dt><dd class="ficha__texto">{{.Contacto}}</dd></div>{{end}}
+      {{- if .Notas}}<div><dt>{{$.T "programacion.sede_notas"}}</dt><dd class="ficha__texto">{{.Notas}}</dd></div>{{end}}
+    </dl>
+    {{- end}}
+  </details>
+  {{- else}}
+  <p class="vacio">{{.T "programacion.sin_sedes"}}</p>
+  {{- end}}
+</section>
+{{- if $v.Edita}}
+<section class="grupo" aria-labelledby="t-nueva">
+  <h2 class="titulo-seccion" id="t-nueva">{{.T "programacion.agregar_sede"}}</h2>
+  <form method="post" action="{{$v.Nueva.Accion}}" class="admin__form">
+    {{template "campos_sede" (dict "P" . "S" $v.Nueva)}}
+    <p><button class="boton" type="submit">{{.T "programacion.agregar_sede"}}</button></p>
+  </form>
+</section>
+{{- end}}
+{{end}}

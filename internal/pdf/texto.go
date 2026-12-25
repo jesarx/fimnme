@@ -18,7 +18,12 @@
 
 package pdf
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+
+	"github.com/jesarx/fimnme/internal/formato"
+)
 
 // Este archivo se ocupa del texto: convertirlo a la codificación de las
 // fuentes base (WinAnsiEncoding), medirlo y partirlo en renglones.
@@ -159,6 +164,76 @@ func Envolver(texto string, negrita bool, cuerpo, anchoMax float64) []string {
 	}
 	// Sin renglones en blanco al final.
 	for len(renglones) > 1 && renglones[len(renglones)-1] == "" {
+		renglones = renglones[:len(renglones)-1]
+	}
+	return renglones
+}
+
+// envolverTramos es Envolver para un texto con cursivas y negritas: devuelve,
+// por cada renglón, sus tramos. Mide letra por letra, porque una misma palabra
+// puede tener dos formatos y las negritas ocupan más.
+func envolverTramos(tramos []formato.Tramo, cuerpo, anchoMax float64) [][]formato.Tramo {
+	var renglones [][]formato.Tramo
+	var renglon, palabra []formato.Tramo
+	anchoRenglon, anchoPalabra := 0.0, 0.0
+	// anadir pone una letra al final de una lista, en su último tramo si tiene
+	// el mismo formato.
+	anadir := func(lista []formato.Tramo, texto string, t formato.Tramo) []formato.Tramo {
+		if n := len(lista); n > 0 && lista[n-1].Negrita == t.Negrita && lista[n-1].Cursiva == t.Cursiva {
+			lista[n-1].Texto += texto
+			return lista
+		}
+		return append(lista, formato.Tramo{Texto: texto, Negrita: t.Negrita, Cursiva: t.Cursiva})
+	}
+	cerrarRenglon := func() { renglones, renglon, anchoRenglon = append(renglones, renglon), nil, 0 }
+	cerrarPalabra := func() {
+		if len(palabra) == 0 {
+			return
+		}
+		if len(renglon) > 0 {
+			// El espacio lleva el formato de lo que le antecede, si sigue igual.
+			espacio := formato.Tramo{}
+			if ultimo := renglon[len(renglon)-1]; ultimo.Negrita == palabra[0].Negrita && ultimo.Cursiva == palabra[0].Cursiva {
+				espacio = ultimo
+			}
+			ancho := Ancho(" ", espacio.Negrita, cuerpo)
+			if anchoRenglon+ancho+anchoPalabra > anchoMax {
+				cerrarRenglon()
+			} else {
+				renglon, anchoRenglon = anadir(renglon, " ", espacio), anchoRenglon+ancho
+			}
+		}
+		for _, t := range palabra {
+			renglon = anadir(renglon, t.Texto, t)
+		}
+		anchoRenglon += anchoPalabra
+		palabra, anchoPalabra = nil, 0
+	}
+	for _, t := range tramos {
+		for _, r := range t.Texto {
+			if unicode.IsSpace(r) {
+				cerrarPalabra()
+				if r == '\n' {
+					cerrarRenglon()
+				}
+				continue
+			}
+			ancho := Ancho(string(r), t.Negrita, cuerpo)
+			// Una palabra más larga que el renglón se parte donde haga falta.
+			if anchoPalabra+ancho > anchoMax && len(palabra) > 0 {
+				if len(renglon) > 0 {
+					cerrarRenglon()
+				}
+				cerrarPalabra()
+				cerrarRenglon()
+			}
+			palabra, anchoPalabra = anadir(palabra, string(r), t), anchoPalabra+ancho
+		}
+	}
+	cerrarPalabra()
+	cerrarRenglon()
+	// Sin renglones en blanco al final.
+	for len(renglones) > 1 && len(renglones[len(renglones)-1]) == 0 {
 		renglones = renglones[:len(renglones)-1]
 	}
 	return renglones

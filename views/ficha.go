@@ -112,6 +112,12 @@ func (m *Motor) Fichas(idioma, contenido, formato string, generado time.Time, cf
 			m.escribirPrograma(d, idioma, cfg, ficha.Postulacion)
 		}
 	}
+	return terminarDocumento(d, formato)
+}
+
+// terminarDocumento entrega un documento en el formato pedido, con su tipo de
+// contenido.
+func terminarDocumento(d *docx.Documento, formato string) ([]byte, string, error) {
 	if formato == FormatoTexto {
 		return d.Texto(), mimeDeFicha[FormatoTexto], nil
 	}
@@ -122,24 +128,17 @@ func (m *Motor) Fichas(idioma, contenido, formato string, generado time.Time, cf
 	return archivo, mimeDeFicha[FormatoDocx], nil
 }
 
-// escribirPrograma escribe lo que va en un programa de mano, en el orden en
-// que suele imprimirse: quién toca, qué toca, las notas y las semblanzas.
+// escribirPrograma escribe lo que va en un programa de mano de las obras
+// elegidas en Compositores: qué son, sus notas y la semblanza de quien las
+// compuso. El de un concierto lo escribe escribirConcierto.
 func (m *Motor) escribirPrograma(d *docx.Documento, idioma string, cfg models.ConfiguracionConvocatoria, p models.Postulacion) {
 	t := func(clave string, args ...any) string { return m.T(idioma, clave, args...) }
 	d.Titulo(models.NombreEnPrograma(p))
 	d.Entrada(p.Folio + " · " + cfg.Convocatoria.Titulo(idioma) + " · " + cfg.Convocatoria.Edicion.Nombre(idioma))
 
-	if len(p.Integrantes) > 0 {
-		d.Seccion(t("campo.integrantes"))
-		for _, i := range p.Integrantes {
-			d.Renglon(i.Nombre + ", " + i.Instrumento)
-		}
-	}
-
 	d.Seccion(t("ficha.programa"))
 	for _, obra := range p.Obras {
 		d.Subtitulo(obra.Campos["obra.titulo"])
-		d.Renglon(obra.Campos["obra.compositor"])
 		d.Renglon(m.DetalleDeObra(idioma, cfg, obra))
 	}
 	if total := models.DuracionDelPrograma(p); total > 0 {
@@ -154,14 +153,6 @@ func (m *Motor) escribirPrograma(d *docx.Documento, idioma string, cfg models.Co
 
 	d.Seccion(t("ficha.semblanza"))
 	d.Parrafo(p.Campos["datos.semblanza"])
-
-	if len(p.Compositores) > 0 {
-		d.Seccion(t("ficha.semblanzas_compositores"))
-		for _, compositor := range p.Compositores {
-			d.Subtitulo(compositor.Nombre)
-			d.Parrafo(compositor.Campos["compositor.semblanza"])
-		}
-	}
 }
 
 // escribirFichaCompleta escribe todo lo capturado, igual que en el acuse,
@@ -207,27 +198,10 @@ func NominaDe(cfg models.ConfiguracionConvocatoria, fichas []FichaDePostulacion)
 		agrupacion := models.AgrupacionDe(p.Subcategoria, len(p.Integrantes))
 		renglones = append(renglones, RenglonDeNomina{PostulacionID: p.ID, Folio: p.Folio, Nombre: models.NombreEnPrograma(p),
 			Agrupacion: agrupacion, Integrantes: max(len(p.Integrantes), 1), Monto: cfg.Presupuesto.Tabulador[agrupacion],
-			Responsable: ResponsableDe(p), Email: CorreoDeContacto(ficha), Telefono: p.Campos["datos.telefono"],
+			Responsable: models.ResponsableDe(p), Email: models.CorreoDeContacto(p, ficha.Titular), Telefono: p.Campos["datos.telefono"],
 			Residencia: NombreDeEntidad(p.Campos["datos.entidad_residencia"])})
 	}
 	return renglones
-}
-
-// ResponsableDe es con quién se trata: quien representa al ensamble o, en los
-// demás casos, la propia persona con su nombre completo.
-func ResponsableDe(p models.Postulacion) string {
-	if representante := p.Campos["datos.representante"]; representante != "" {
-		return representante
-	}
-	return p.Campos["datos.nombre_completo"]
-}
-
-// CorreoDeContacto es el correo del ensamble si lo dio; si no, el de la cuenta.
-func CorreoDeContacto(ficha FichaDePostulacion) string {
-	if correo := ficha.Postulacion.Campos["datos.email_contacto"]; correo != "" {
-		return correo
-	}
-	return models.TitularParaMostrar(ficha.Postulacion, ficha.Titular).Email
 }
 
 // NombreDeEntidad traduce la clave de una entidad federativa a su nombre. En

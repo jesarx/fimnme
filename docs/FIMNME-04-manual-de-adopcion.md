@@ -234,8 +234,8 @@ el tablero lo señala.
 
 ### 5.2 Antes de abrir (cuatro a seis semanas antes)
 
-1. **Crear la edición** (*Administración › Ediciones*): número, año y nombre en español
-   e inglés.
+1. **Crear la edición** (*Administración › Ediciones*): número, año, nombre en español
+   e inglés y **días del foro** (pueden definirse después).
 2. **Crear las dos convocatorias**, o **duplicar** las del año anterior. Duplicar copia
    textos, bases, límites, dotaciones, requisitos y criterios; **no** copia el calendario
    ni las asignaciones, que son de cada año, ni las postulaciones.
@@ -318,13 +318,33 @@ comunican fuera del sistema.
    *Supervisión › Nómina* dice cuánto queda y a quién se paga.
 4. **Producción** (*Supervisión › Seleccionadas*): programa, concierto, contacto, pago y
    documentos de cada una, con sus programas de mano y fichas en Word o texto. La ven
-   también las cuentas `coordinacion_nacional`.
+   también las cuentas `coordinacion_nacional`. Las fechas y sedes se asignan en
+   *Programación* (§5.7).
 5. **Reportes CSV** a la medida, desde el generador de reportes. Las plantillas se
    guardan para los años siguientes. Programables con `fimnme-cli export-csv`.
 6. **Comunicar los resultados fuera del sistema.** Ninguna pantalla los publica. La
    exportación de datos para un sitio externo se maneja por la API (FIMNME-06 §4).
 
-### 5.7 Archivo
+### 5.7 Programación
+
+Con la convocatoria de Intérpretes cerrada, en *Programación*:
+
+1. **Días del foro**: en *Administración ›* la edición. Sin ellos no hay calendario.
+2. **Asignar**: los conciertos seleccionados aparecen en «Sin fecha». Se arrastran a su día
+   o se abren para poner fecha, hora y sede. «Se empalman» y «Les falta algo» filtran lo que
+   hay que resolver.
+3. **Programa**: en la ficha de cada concierto se agregan, quitan, ordenan y corrigen obras.
+   Las elegidas en Compositores se añaden ahí. La postulación no cambia.
+4. **Conciertos de asignación directa** (*Agregar conciertos*): se descarga el ejemplo, se
+   llena y se sube. Primero muestra lo que entendió; después se agrega. Pueden ir varios en
+   un archivo.
+5. **Para producción**: la *Tabla* se imprime y se baja en CSV. Los programas de mano y las
+   fichas de producción, en Word o texto, uno por uno o todos juntos.
+
+Archivar la convocatoria de Intérpretes deja la programación sólo para consulta: se hace
+cuando el Foro terminó.
+
+### 5.8 Archivo
 
 Archivar la convocatoria (CERRADA → ARCHIVADA) sólo le pone una etiqueta: no borra ni
 exporta nada.
@@ -382,7 +402,7 @@ nueva.
 |---|---|---|
 | Teléfono perdido de un administrador u observador | Si conserva sus códigos de recuperación, entra con uno y genera nuevos en «Mi cuenta». Si no: `fimnme-cli segundo-factor restablecer --email …`; en su siguiente ingreso se da de alta otra vez. | `man fimnme-cli`; ADR 0032 |
 | Cuenta interna sin activar y sin correo | `fimnme-cli enlace-activacion --email …` imprime un enlace nuevo. | `man fimnme-cli` |
-| Solicitud ARCO (anonimizar) | *Administración › ARCO*, con doble confirmación y el fundamento de la solicitud. Es la **única operación destructiva**: borra datos de contacto y conserva obra, dictamen y estadísticas. | README; ADR 0014 |
+| Solicitud ARCO (anonimizar) | *Administración › ARCO*, con doble confirmación y el fundamento de la solicitud. No se puede deshacer: borra datos de contacto y conserva obra, dictamen y estadísticas. | README; ADR 0014 |
 | Añadir un campo sin recompilar | `fimnme-cli schema add`. Nunca sobre las tablas del proceso evaluatorio, acuses, descargas ni bitácora. | `man fimnme-cli`; ADR 0015 |
 | Importar dotaciones o cuentas | *Administración › Importaciones*, en dos fases: análisis y confirmación. Nada entra sin que una persona resuelva cada conflicto. | ADR 0015 |
 | Migrar a MariaDB | `verify_and_migrate_mariadb.sh`. Muda los datos con verificación; la aplicación sobre MariaDB es un paso posterior. | README; ADR 0029 |

@@ -344,6 +344,8 @@ func descargasDeFicha(base, idioma string) vistaDescargaFicha {
 // vistaObraDeFicha es una obra del programa.
 type vistaObraDeFicha struct {
 	Titulo, Compositor, Detalle, Nota, Requerimientos, Liga string
+	// Conciertos en que se toca una obra elegida en Compositores.
+	Conciertos []vistaDato
 }
 
 // vistaSeleccionada es una postulación en la lista de seleccionadas.
@@ -352,7 +354,8 @@ type vistaSeleccionada struct {
 	Agrupacion         string // clave de traducción; vacía en Compositores
 	Obras              []vistaObraDeFicha
 	Duracion           int
-	Lugar, Fecha       string // dónde y cuándo; sólo Intérpretes
+	Cuando, Lugar      string // lo programado; sólo Intérpretes
+	Propuesta          string // el lugar que propuso, si aún no tiene sede
 	Responsable        string
 	Email, Telefono    string
 	Descargas          vistaDescargaFicha
@@ -367,6 +370,7 @@ type vistaSeleccionadas struct {
 	Duracion      int
 	Descargas     vistaDescargaFicha
 	Consulta      string // el filtro de estas mismas postulaciones en el archivo
+	Programacion  string // el calendario de la edición
 	// Publicada: cuándo se publicó la nómina en la exportación para el portal
 	// externo, si sigue ahí. Sólo se le dice al administrador.
 	Publicada  time.Time
@@ -374,13 +378,20 @@ type vistaSeleccionadas struct {
 	Error      string
 }
 
-// obrasDeFicha convierte las obras de una postulación para mostrarlas.
-func (a *App) obrasDeFicha(idioma string, cfg models.ConfiguracionConvocatoria, p models.Postulacion) []vistaObraDeFicha {
+// obrasDeFicha convierte las obras elegidas de una postulación de
+// Compositores para mostrarlas, con los conciertos en que se tocan.
+func (a *App) obrasDeFicha(idioma string, cfg models.ConfiguracionConvocatoria, p models.Postulacion, l programacionLeida) []vistaObraDeFicha {
 	var obras []vistaObraDeFicha
 	for _, o := range p.Obras {
-		obras = append(obras, vistaObraDeFicha{Titulo: o.Campos["obra.titulo"], Compositor: o.Campos["obra.compositor"],
+		vista := vistaObraDeFicha{Titulo: o.Campos["obra.titulo"],
 			Detalle: a.vistas.DetalleDeObra(idioma, cfg, o), Nota: o.Campos["obra.nota_obra"],
-			Requerimientos: o.Campos["obra.requerimientos_tecnicos"], Liga: o.Campos["obra.liga_media"]})
+			Requerimientos: o.Campos["obra.requerimientos_tecnicos"], Liga: o.Campos["obra.liga_media"]}
+		for _, c := range l.conciertos {
+			if slices.ContainsFunc(c.Obras, func(k models.ObraDeConcierto) bool { return k.ObraID == o.ID }) {
+				vista.Conciertos = append(vista.Conciertos, vistaDato{Etiqueta: c.Nombre, Texto: a.vistas.CuandoEs(idioma, c.Programacion), Enlace: rutaDeConcierto(c.ID)})
+			}
+		}
+		obras = append(obras, vista)
 	}
 	return obras
 }
@@ -398,10 +409,49 @@ func (a *App) lugarYFecha(idioma string, p models.Postulacion) (lugar, fecha str
 	return lugar, fecha
 }
 
-// GET /supervision/convocatorias/{id}/seleccionadas   — lo que se va a producir
+// seleccionadasEnInterpretes son los conciertos que salieron de la
+// convocatoria, por folio, con su programa ya editado y lo que se les asignó.
+func (a *App) seleccionadasEnInterpretes(idioma string, convocatoriaID int64, l programacionLeida) []vistaSeleccionada {
+	var lista []vistaSeleccionada
+	for _, c := range l.conciertos {
+		if c.Directo() || c.Postulacion.ConvocatoriaID != convocatoriaID {
+			continue
+		}
+		vc := a.vistaDeConcierto(idioma, l, c)
+		s := vistaSeleccionada{Folio: c.Postulacion.Folio, Nombre: c.Nombre, URL: vc.URL, Agrupacion: vc.Agrupacion, Obras: vc.Obras, Duracion: vc.Duracion,
+			Cuando: vc.Cuando, Lugar: vc.Sede, Responsable: c.Responsable, Email: c.Email, Telefono: c.Telefono, Descargas: vc.Descargas}
+		if c.Sede == nil && c.Postulacion.Campos["concierto.sede_nombre"] != "" {
+			lugar, fecha := a.lugarYFecha(idioma, *c.Postulacion)
+			s.Propuesta = strings.TrimSuffix(lugar+", "+fecha, ", ")
+		}
+		lista = append(lista, s)
+	}
+	slices.SortStableFunc(lista, func(x, y vistaSeleccionada) int { return cmp.Compare(x.Folio, y.Folio) })
+	return lista
+}
+
+// seleccionadasEnCompositores son las postulaciones con sus obras elegidas, y
+// en qué concierto se toca cada una.
+func (a *App) seleccionadasEnCompositores(ctx context.Context, idioma string, cfg models.ConfiguracionConvocatoria, l programacionLeida) ([]vistaSeleccionada, error) {
+	fichas, err := a.fichasSeleccionadas(ctx, cfg.Convocatoria.ID)
+	if err != nil {
+		return nil, err
+	}
+	var lista []vistaSeleccionada
+	for _, ficha := range fichas {
+		p := ficha.Postulacion
+		lista = append(lista, vistaSeleccionada{Folio: p.Folio, Nombre: models.NombreEnPrograma(p), URL: rutaDeFicha(p.ID), Obras: a.obrasDeFicha(idioma, cfg, p, l),
+			Duracion: models.DuracionDelPrograma(p), Responsable: models.ResponsableDe(p), Email: models.CorreoDeContacto(p, ficha.Titular),
+			Telefono: p.Campos["datos.telefono"], Descargas: descargasDeFicha(fmt.Sprintf("/api/v1/postulaciones/%d/ficha", p.ID), idioma)})
+	}
+	return lista, nil
+}
+
+// GET /supervision/convocatorias/{id}/seleccionadas   — lo que se eligió
 //
 // Las postulaciones seleccionadas (en Compositores, con las obras elegidas),
-// con su programa, su contacto y sus documentos para editar.
+// con su programa, su contacto, sus documentos para editar y lo que ya se les
+// asignó en la programación.
 func (a *App) seleccionadasDeSupervision(w http.ResponseWriter, r *http.Request) {
 	a.pintarSeleccionadas(w, r, http.StatusOK, "")
 }
@@ -413,26 +463,27 @@ func (a *App) pintarSeleccionadas(w http.ResponseWriter, r *http.Request, estado
 		return
 	}
 	c, idioma := cfg.Convocatoria, idiomaDe(r)
-	fichas, err := a.fichasSeleccionadas(r.Context(), c.ID)
+	l, err := a.leerProgramacion(r.Context(), c.Edicion.ID)
+	if err != nil {
+		a.errorInterno(w, r, "leer la programación", err)
+		return
+	}
+	v := vistaSeleccionadas{vistaPestanasSupervision: pestanas, PorObra: c.Tipo == models.TipoCompositores, Error: mensaje,
+		Programacion: rutaDeProgramacion(c.Edicion.ID),
+		Descargas:    descargasDeFicha(fmt.Sprintf("/api/v1/convocatorias/%d/fichas", c.ID), idioma),
+		Consulta:     fmt.Sprintf("convocatoria=%d&dictamen=%s", c.ID, models.DictamenSeleccionada)}
+	if v.PorObra {
+		v.Seleccionadas, err = a.seleccionadasEnCompositores(r.Context(), idioma, cfg, l)
+	} else {
+		v.Seleccionadas = a.seleccionadasEnInterpretes(idioma, c.ID, l)
+	}
 	if err != nil {
 		a.errorInterno(w, r, "seleccionadas", err)
 		return
 	}
-	v := vistaSeleccionadas{vistaPestanasSupervision: pestanas, PorObra: c.Tipo == models.TipoCompositores, Error: mensaje,
-		Descargas: descargasDeFicha(fmt.Sprintf("/api/v1/convocatorias/%d/fichas", c.ID), idioma),
-		Consulta:  fmt.Sprintf("convocatoria=%d&dictamen=%s", c.ID, models.DictamenSeleccionada)}
-	for _, ficha := range fichas {
-		p := ficha.Postulacion
-		s := vistaSeleccionada{Folio: p.Folio, Nombre: models.NombreEnPrograma(p), URL: rutaDeFicha(p.ID), Obras: a.obrasDeFicha(idioma, cfg, p),
-			Duracion: models.DuracionDelPrograma(p), Responsable: views.ResponsableDe(p), Email: views.CorreoDeContacto(ficha), Telefono: p.Campos["datos.telefono"],
-			Descargas: descargasDeFicha(fmt.Sprintf("/api/v1/postulaciones/%d/ficha", p.ID), idioma)}
-		if !v.PorObra {
-			s.Agrupacion = "agrupacion." + string(models.AgrupacionDe(p.Subcategoria, len(p.Integrantes)))
-			s.Lugar, s.Fecha = a.lugarYFecha(idioma, p)
-		}
+	for _, s := range v.Seleccionadas {
 		v.Obras += len(s.Obras)
 		v.Duracion += s.Duracion
-		v.Seleccionadas = append(v.Seleccionadas, s)
 	}
 	if models.PuedeAdministrar(sesionDe(r)) {
 		publicada, err := a.datos.NominaPublicada(r.Context(), a.almacen, c)
@@ -491,30 +542,48 @@ type vistaSemblanza struct {
 	Nombre, Texto string
 }
 
-// vistaFichaSeleccionada es la ficha de una postulación seleccionada, por
-// área: el programa, la producción, el pago y los documentos.
+// agregarDato añade un dato a una lista si tiene valor. enlace es el esquema
+// que lo vuelve un enlace («mailto:», «tel:»), o vacío.
+func agregarDato(lista *[]vistaDato, etiqueta, texto, enlace string) {
+	if texto = strings.TrimSpace(texto); texto == "" {
+		return
+	}
+	if enlace != "" {
+		enlace += strings.ReplaceAll(texto, " ", "")
+	}
+	*lista = append(*lista, vistaDato{Etiqueta: etiqueta, Texto: texto, Enlace: enlace})
+}
+
+// agregarResidencia añade dónde vive quien postuló: importa para los viáticos.
+func agregarResidencia(lista *[]vistaDato, t func(clave string, args ...any) string, p models.Postulacion) {
+	agregarDato(lista, t("campo.datos.entidad_residencia"), views.NombreDeEntidad(p.Campos["datos.entidad_residencia"]), "")
+	if pais := p.Campos["datos.pais_residencia"]; pais != "" {
+		agregarDato(lista, t("campo.datos.pais_residencia"), t("pais."+pais), "")
+	}
+}
+
+// vistaFichaSeleccionada es la ficha de una postulación seleccionada en
+// Compositores, por área: el programa, la producción y los documentos. En
+// Intérpretes, la ficha es la de su concierto.
 type vistaFichaSeleccionada struct {
 	vistaPestanasSupervision
-	Folio, Nombre, Agrupacion string
-	Posicion, Total           int
-	Anterior, Siguiente       string
-	Descargas                 vistaDescargaFicha
-	Expediente, Revision      string
-	Integrantes               []models.Integrante
-	Obras                     []vistaObraDeFicha
-	Duracion                  int
-	Semblanza                 string
-	Compositores              []vistaSemblanza
-	Contacto, Concierto, Pago []vistaDato
-	Requerimientos            string
-	Videos                    []string
-	Documentos                []vistaGrupoDocumentos
+	Folio, Nombre        string
+	Posicion, Total      int
+	Anterior, Siguiente  string
+	Descargas            vistaDescargaFicha
+	Expediente, Revision string
+	Obras                []vistaObraDeFicha
+	Duracion             int
+	Semblanza            string
+	Contacto             []vistaDato
+	Documentos           []vistaGrupoDocumentos
 }
 
 // GET /supervision/postulaciones/{id}   — ficha de una postulación seleccionada
 //
-// Lo que cada área necesita, en un solo lugar. Si la postulación ya no está
-// seleccionada, el enlace lleva a su revisión, donde está todo lo capturado.
+// Lo que cada área necesita, en un solo lugar. En Intérpretes lleva a la ficha
+// de su concierto. Si la postulación ya no está seleccionada, el enlace lleva
+// a su revisión, donde está todo lo capturado.
 func (a *App) fichaDeSeleccionada(w http.ResponseWriter, r *http.Request) {
 	if !a.exigirSupervision(w, r) {
 		return
@@ -537,6 +606,15 @@ func (a *App) fichaDeSeleccionada(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, fmt.Sprintf("/revision/postulaciones/%d", id), http.StatusSeeOther)
 		return
 	}
+	concierto, err := a.datos.ConciertoDePostulacion(r.Context(), id)
+	if err == nil {
+		http.Redirect(w, r, rutaDeConcierto(concierto), http.StatusSeeOther)
+		return
+	}
+	if !errors.Is(err, models.ErrNoEncontrado) {
+		a.errorInterno(w, r, "buscar el concierto", err)
+		return
+	}
 	r.SetPathValue("id", strconv.FormatInt(p.ConvocatoriaID, 10))
 	cfg, pestanas, ok := a.convocatoriaEnSupervision(w, r, "seleccionadas")
 	if !ok {
@@ -549,54 +627,24 @@ func (a *App) fichaDeSeleccionada(w http.ResponseWriter, r *http.Request) {
 		a.errorInterno(w, r, "leer la postulación", err)
 		return
 	}
+	l, err := a.leerProgramacion(r.Context(), c.Edicion.ID)
+	if err != nil {
+		a.errorInterno(w, r, "leer la programación", err)
+		return
+	}
 	p = ficha.Postulacion
 	v := vistaFichaSeleccionada{vistaPestanasSupervision: pestanas, Folio: p.Folio, Nombre: models.NombreEnPrograma(p),
 		Descargas:  descargasDeFicha(fmt.Sprintf("/api/v1/postulaciones/%d/ficha", p.ID), idioma),
 		Expediente: fmt.Sprintf("/api/v1/postulaciones/%d/expediente", p.ID), Revision: fmt.Sprintf("/revision/postulaciones/%d", p.ID),
-		Integrantes: p.Integrantes, Obras: a.obrasDeFicha(idioma, cfg, p), Duracion: models.DuracionDelPrograma(p),
-		Semblanza: p.Campos["datos.semblanza"], Requerimientos: p.Campos["concierto.requerimientos_tecnicos"]}
-	for _, compositor := range p.Compositores {
-		v.Compositores = append(v.Compositores, vistaSemblanza{Nombre: compositor.Nombre, Texto: compositor.Campos["compositor.semblanza"]})
+		Obras: a.obrasDeFicha(idioma, cfg, p, l), Duracion: models.DuracionDelPrograma(p), Semblanza: p.Campos["datos.semblanza"]}
+	correo := models.CorreoDeContacto(p, ficha.Titular)
+	agregarDato(&v.Contacto, t("nomina.responsable"), models.ResponsableDe(p), "")
+	agregarDato(&v.Contacto, t("cuenta.email"), correo, "mailto:")
+	agregarDato(&v.Contacto, t("campo.datos.telefono"), p.Campos["datos.telefono"], "tel:")
+	if titular := models.TitularParaMostrar(p, ficha.Titular); titular.Email != correo {
+		agregarDato(&v.Contacto, t("acuse.cuenta"), titular.Email, "mailto:")
 	}
-	for _, video := range p.Videos {
-		v.Videos = append(v.Videos, video.URL)
-	}
-
-	// dato añade un dato a una lista si tiene valor.
-	dato := func(lista *[]vistaDato, etiqueta, texto, enlace string) {
-		if texto = strings.TrimSpace(texto); texto != "" {
-			if enlace != "" {
-				enlace += strings.ReplaceAll(texto, " ", "")
-			}
-			*lista = append(*lista, vistaDato{Etiqueta: etiqueta, Texto: texto, Enlace: enlace})
-		}
-	}
-	dato(&v.Contacto, t("nomina.responsable"), views.ResponsableDe(p), "")
-	dato(&v.Contacto, t("cuenta.email"), views.CorreoDeContacto(ficha), "mailto:")
-	dato(&v.Contacto, t("campo.datos.telefono"), p.Campos["datos.telefono"], "tel:")
-	if titular := models.TitularParaMostrar(p, ficha.Titular); titular.Email != views.CorreoDeContacto(ficha) {
-		dato(&v.Contacto, t("acuse.cuenta"), titular.Email, "mailto:")
-	}
-	dato(&v.Contacto, t("campo.datos.entidad_residencia"), views.NombreDeEntidad(p.Campos["datos.entidad_residencia"]), "")
-	if pais := p.Campos["datos.pais_residencia"]; pais != "" {
-		dato(&v.Contacto, t("campo.datos.pais_residencia"), t("pais."+pais), "")
-	}
-	if c.Tipo == models.TipoInterpretes {
-		dato(&v.Concierto, t("ficha.entidad"), views.NombreDeEntidad(p.Campos["concierto.entidad"]), "")
-		dato(&v.Concierto, t("campo.concierto.sede_nombre"), p.Campos["concierto.sede_nombre"], "")
-		dato(&v.Concierto, t("campo.concierto.sede_domicilio"), p.Campos["concierto.sede_domicilio"], "")
-		_, fecha := a.lugarYFecha(idioma, p)
-		dato(&v.Concierto, t("ficha.fecha_y_hora"), fecha, "")
-		dato(&v.Concierto, t("campo.concierto.sede_contacto"), p.Campos["concierto.sede_contacto"], "mailto:")
-		dato(&v.Concierto, t("campo.datos.dotacion_texto"), p.Campos["datos.dotacion_texto"], "")
-
-		renglon := views.NominaDe(cfg, []views.FichaDePostulacion{ficha})[0]
-		v.Agrupacion = "agrupacion." + string(renglon.Agrupacion)
-		dato(&v.Pago, t("nomina.agrupacion"), t(v.Agrupacion), "")
-		dato(&v.Pago, t("campo.integrantes"), strconv.Itoa(renglon.Integrantes), "")
-		dato(&v.Pago, t("nomina.pago"), views.Pesos(renglon.Monto), "")
-		dato(&v.Pago, t("nomina.responsable"), renglon.Responsable, "")
-	}
+	agregarResidencia(&v.Contacto, t, p)
 	v.Documentos = a.documentosDeVista(idioma, &postulacionAbierta{p: p, cfg: cfg, formulario: models.FormularioDe(c.Tipo, p.Subcategoria),
 		motivo: "error.postulacion_enviada", senalados: map[string]string{}})
 
@@ -626,6 +674,9 @@ func (a *App) fichaDeSeleccionada(w http.ResponseWriter, r *http.Request) {
 // contenido=programa (por omisión) o completo; formato=docx (por omisión) o
 // txt; idioma=es o en. Sólo la supervisión, y sólo postulaciones
 // seleccionadas. Queda registrada como descarga.
+//
+// En Intérpretes el programa de mano es el de su concierto, ya editado; la
+// ficha completa es siempre lo que se capturó al postular.
 func (a *App) apiFicha(w http.ResponseWriter, r *http.Request) {
 	id, ok := a.idDeRuta(w, r)
 	if !ok {
@@ -640,6 +691,15 @@ func (a *App) apiFicha(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := a.datos.ConfiguracionDeConvocatoria(r.Context(), p.ConvocatoriaID)
 	if a.falloDatos(w, r, err) {
+		return
+	}
+	if cfg.Convocatoria.Tipo == models.TipoInterpretes && r.URL.Query().Get("contenido") != views.FichaCompleta {
+		conciertoID, err := a.datos.ConciertoDePostulacion(r.Context(), id)
+		if a.falloDatos(w, r, err) {
+			return
+		}
+		r.SetPathValue("id", strconv.FormatInt(conciertoID, 10))
+		a.apiFichaDeConcierto(w, r)
 		return
 	}
 	ficha, err := a.fichaDe(r.Context(), models.SoloElegidas(cfg.Convocatoria.Tipo, p))
@@ -659,25 +719,27 @@ func (a *App) apiFichas(w http.ResponseWriter, r *http.Request) {
 	if a.falloDatos(w, r, err) {
 		return
 	}
+	nombre := fmt.Sprintf("%s_%d", cfg.Convocatoria.Tipo, cfg.Convocatoria.Edicion.Numero)
+	if cfg.Convocatoria.Tipo == models.TipoInterpretes && r.URL.Query().Get("contenido") != views.FichaCompleta {
+		conciertos, err := a.datos.ConciertosDeEdicion(r.Context(), cfg.Convocatoria.Edicion.ID)
+		if a.falloDatos(w, r, err) {
+			return
+		}
+		conciertos = slices.DeleteFunc(conciertos, func(c models.Concierto) bool { return c.Directo() || c.Postulacion.ConvocatoriaID != id })
+		a.enviarProgramas(w, r, cfg.Convocatoria.Edicion.ID, "convocatoria", id, conciertos, nombre)
+		return
+	}
 	fichas, err := a.fichasSeleccionadas(r.Context(), id)
 	if a.falloDatos(w, r, err) {
 		return
 	}
-	a.enviarFichas(w, r, cfg, fichas, fmt.Sprintf("%s_%d", cfg.Convocatoria.Tipo, cfg.Convocatoria.Edicion.Numero))
+	a.enviarFichas(w, r, cfg, fichas, nombre)
 }
 
 // enviarFichas compone el archivo pedido, lo registra y lo envía.
 func (a *App) enviarFichas(w http.ResponseWriter, r *http.Request, cfg models.ConfiguracionConvocatoria, fichas []views.FichaDePostulacion, nombre string) {
-	consulta := r.URL.Query()
-	contenido, formato := cmp.Or(consulta.Get("contenido"), views.FichaPrograma), cmp.Or(consulta.Get("formato"), views.FormatoDocx)
-	var errores []models.ErrorCampo
-	if contenido != views.FichaPrograma && contenido != views.FichaCompleta {
-		errores = append(errores, models.ErrorCampo{Campo: "contenido", Clave: "error.opcion_invalida"})
-	}
-	if formato != views.FormatoDocx && formato != views.FormatoTexto {
-		errores = append(errores, models.ErrorCampo{Campo: "formato", Clave: "error.opcion_invalida"})
-	}
-	if a.falloDatos(w, r, erroresDe(errores)) {
+	contenido, formato, ok := a.opcionesDeFicha(w, r)
+	if !ok {
 		return
 	}
 	archivo, mime, err := a.vistas.Fichas(idiomaDelReporte(r), contenido, formato, a.ahora(), cfg, fichas)
@@ -688,14 +750,8 @@ func (a *App) enviarFichas(w http.ResponseWriter, r *http.Request, cfg models.Co
 	for _, ficha := range fichas {
 		ids = append(ids, ficha.Postulacion.ID)
 	}
-	if a.falloDatos(w, r, a.datos.RegistrarFichas(r.Context(), a.actorDe(r), cfg.Convocatoria.ID, ids, contenido)) {
+	if a.falloDatos(w, r, a.datos.RegistrarFichas(r.Context(), a.actorDe(r), "convocatoria", cfg.Convocatoria.ID, ids, contenido)) {
 		return
 	}
-	cabeceras := w.Header()
-	cabeceras.Set("Content-Type", mime)
-	cabeceras.Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_%s.%s"`, contenido, nombre, formato))
-	cabeceras.Set("Cache-Control", "private, no-store")
-	if _, err := w.Write(archivo); err != nil {
-		a.log.Warn("no se terminó de enviar la ficha", "convocatoria", cfg.Convocatoria.ID, "error", err)
-	}
+	a.entregarDocumento(w, archivo, mime, fmt.Sprintf("%s_%s.%s", contenido, nombre, formato))
 }

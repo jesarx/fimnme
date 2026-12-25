@@ -52,3 +52,45 @@
   </tbody>
 </table>
 {{end}}
+
+{{- /*
+  "datos_de_ficha": una lista de datos con su etiqueta. Recibe []vistaDato.
+*/ -}}
+{{define "datos_de_ficha"}}
+<dl class="ficha-datos">
+  {{- range .}}
+  <div><dt>{{.Etiqueta}}</dt><dd>{{if .Enlace}}<a href="{{.Enlace}}">{{.Texto}}</a>{{else}}{{.Texto}}{{end}}</dd></div>
+  {{- end}}
+</dl>
+{{end}}
+
+{{- /*
+  "se_toca_en": en qué conciertos está una obra elegida en Compositores.
+  Argumentos (con dict): P *views.Pagina, O vistaObraDeFicha.
+*/ -}}
+{{define "se_toca_en"}}
+{{- $p := .P}}
+<p class="tabla__detalle">{{range $i, $c := .O.Conciertos}}{{if $i}} · {{end}}{{$p.T "programacion.se_toca_en"}} <a href="{{.Enlace}}">{{.Etiqueta}}</a>{{if .Texto}}, {{.Texto}}{{end}}{{else}}{{$p.T "programacion.sin_concierto"}}{{end}}</p>
+{{end}}
+
+{{- /*
+  "documentos_de_ficha": los documentos entregados, con su visor. Argumentos
+  (con dict): P *views.Pagina, Documentos []vistaGrupoDocumentos.
+*/ -}}
+{{define "documentos_de_ficha"}}
+{{- $p := .P}}
+{{- range .Documentos}}
+<h3 class="documentos__grupo">{{.Titulo}}</h3>
+{{- range .Requisitos}}{{if .Documentos}}
+<div class="requisito">
+  <h4 class="requisito__titulo">{{.Etiqueta}}</h4>
+  {{- range .Documentos}}
+  <div class="documento-revision documento-revision--entregado">
+    <p class="documento-revision__cabeza"><span class="documento-revision__nombre">{{.Nombre}}</span> <span class="entregado__detalle">{{.Tamano}}</span></p>
+    {{template "visor" (dict "P" $p "D" .)}}
+  </div>
+  {{- end}}
+</div>
+{{- end}}{{end}}
+{{- end}}
+{{end}}

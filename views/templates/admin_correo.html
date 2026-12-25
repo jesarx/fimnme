@@ -67,7 +67,7 @@
     </div>
     <details class="correo__texto">
       <summary>{{.T "correo.version_texto"}}</summary>
-      <pre>{{$v.PrevTexto}}</pre>
+      <pre tabindex="0">{{$v.PrevTexto}}</pre>
     </details>
   </section>
 </div>
@@ -75,7 +75,7 @@
 <section class="grupo" id="historial" aria-labelledby="t-historial">
   <h2 class="titulo-seccion" id="t-historial">{{.T "correo.historial"}}</h2>
   {{- if $v.Versiones}}
-  <div class="tabla-contenedor">
+  <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
   <table class="tabla tabla--compacta">
     <thead><tr><th scope="col">{{.T "correo.version"}}</th><th scope="col">{{.T "correo.asunto"}}</th><th scope="col">{{.T "correo.guardada"}}</th><th scope="col"><span class="oculto">{{.T "admin.acciones"}}</span></th></tr></thead>
     <tbody>

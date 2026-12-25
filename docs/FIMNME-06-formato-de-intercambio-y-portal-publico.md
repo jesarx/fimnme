@@ -1,6 +1,6 @@
 # FIMNME-06 · Formato de intercambio y portal público
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.6
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.7
 
 El portal público del Foro es un sitio estático (Hugo) que **no se conecta** a la
 plataforma de postulaciones. Se alimenta de un JSON **sanitizado** que la plataforma
@@ -111,7 +111,7 @@ exige añadir un campo ahí, y debe pensarse como tal.
 | `…nomina` | objeto o `null` | `null` mientras no se publique, o si se retiró. |
 | `…seleccionados[].nombre` | texto | Nombre artístico; si no tiene, el nombre completo o el del ensamble. |
 | `…seleccionados[].subcategoria` | texto, opcional | `solista` o `ensamble`; sólo en Intérpretes. |
-| `…seleccionados[].obras[].titulo` | texto | Títulos tal como se capturaron. |
+| `…seleccionados[].obras[].titulo` | texto | Títulos tal como se capturaron. La programación (fechas, sedes, cambios al programa) no se exporta. |
 
 Los PDF de las bases y la imagen de cabecera no van en el JSON: son públicos en la
 propia plataforma, en `/convocatorias/{edición}/{tipo}/bases.pdf` y `…/imagen`.

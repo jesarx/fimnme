@@ -212,6 +212,11 @@
         {{- else}}
         <p class="nota">{{.T "admin.listo_para_avanzar"}}</p>
         {{- end}}
+        {{- /* La programación del foro sólo se edita entre el cierre y el archivo de Intérpretes. */}}
+        {{- if not $v.EsCompositores}}
+        {{- if eq $v.SiguienteValor "cerrada"}}<p class="nota">{{.T "admin.al_cerrar"}}</p>{{end}}
+        {{- if eq $v.SiguienteValor "archivada"}}<p class="nota">{{.T "admin.al_archivar"}}</p>{{end}}
+        {{- end}}
         {{- if .Administra}}
         <form method="post" action="{{$v.Base}}/estado">
           <input type="hidden" name="destino" value="{{$v.SiguienteValor}}">
@@ -453,7 +458,7 @@
       <p class="campo__ayuda">{{.T "admin.asignaciones_ayuda" $v.Jurados $v.CuotaJurados $v.Revisores}}</p>
       {{template "error_admin" (dict "P" . "En" "asignaciones")}}
       {{- if $v.Asignaciones}}
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
       <table class="tabla tabla--compacta admin__tabla">
         <thead><tr><th scope="col">{{.T "admin.persona"}}</th><th scope="col">{{.T "admin.perfil"}}</th><th scope="col">{{.T "admin.cuenta"}}</th>{{if .Administra}}<th scope="col"><span class="oculto">{{.T "admin.acciones"}}</span></th>{{end}}</tr></thead>
         <tbody>

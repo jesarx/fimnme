@@ -127,7 +127,7 @@
       </ul>
       {{- end}}
       {{- if $v.Cambios}}
-      <div class="tabla-contenedor">
+      <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
       <table class="tabla tabla--compacta">
         <thead><tr><th scope="col">{{.T "revision.cambio_elemento"}}</th><th scope="col">{{.T "revision.cambio_antes"}}</th><th scope="col">{{.T "revision.cambio_despues"}}</th></tr></thead>
         <tbody>

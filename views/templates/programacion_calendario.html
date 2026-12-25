@@ -1,0 +1,131 @@
+{{- /*
+  Calendario del foro: semanas completas de lunes a domingo, con los
+  conciertos de cada día por hora y con el color de su sede. Arriba, los que
+  aún no tienen fecha. Al pulsar un concierto se abre su panel, con lo
+  esencial y su fecha y sede. En el teléfono es una agenda. Recibe en .Datos
+  una vistaCalendario.
+*/ -}}
+{{define "banda"}}{{template "banda_programacion" .}}{{end}}
+
+{{- /* "panel": el panel solo, para pedirlo sin recargar la página. .Datos es un *vistaPanelConcierto. */ -}}
+{{define "panel"}}{{template "panel_concierto" (dict "P" . "V" .Datos)}}{{end}}
+
+{{define "panel_concierto"}}
+{{- $p := .P}}{{$c := .V.Concierto}}
+<div class="panel-concierto__cabeza">
+  <h2 class="panel-concierto__nombre" id="t-panel">{{$c.Nombre}}</h2>
+  <a class="panel-concierto__cerrar" href="{{.V.Cerrar}}" data-cerrar-panel>{{$p.T "programacion.cerrar"}}</a>
+</div>
+<p class="panel-concierto__cuando"><b>{{if $c.Cuando}}{{$c.Cuando}}{{if $c.Termina}}–{{$c.Termina}}{{end}}{{else}}{{$p.T "programacion.sin_fecha"}}{{end}}</b><br>
+  {{- if $c.Sede}}<span class="punto sede--{{$c.Color}}" aria-hidden="true"></span>{{$c.Sede}}{{if $c.Lugar}}<span class="tabla__detalle">{{$c.Lugar}}</span>{{end}}{{else}}{{$p.T "programacion.sin_sede"}}{{end}}</p>
+{{template "alertas_concierto" (dict "P" $p "C" $c)}}
+<p class="nota">{{$c.Origen}}{{if $c.Agrupacion}} · {{$p.T $c.Agrupacion}}{{end}}{{if $c.Duracion}} · {{$p.T "supervision.minutos" (printf "%d" $c.Duracion)}}{{end}}{{if $c.Pago}} · {{$c.Pago}}{{end}}</p>
+<p class="descargas__botones"><a class="boton boton--menor" href="{{$c.URL}}">{{$p.T "programacion.abrir_ficha"}}</a> <a class="boton boton--menor boton--secundario" href="{{$c.Descargas.ProgramaDocx}}">{{$p.T "ficha.programa_de_mano"}} (Word)</a></p>
+
+{{- if .V.Programar}}
+<section class="panel-concierto__parte" aria-labelledby="t-asignar">
+  <h3 class="panel-concierto__titulo" id="t-asignar">{{$p.T "programacion.asignar"}}</h3>
+  {{template "formulario_programar" (dict "P" $p "V" .V.Programar)}}
+</section>
+{{- end}}
+
+<section class="panel-concierto__parte" aria-labelledby="t-panel-programa">
+  <h3 class="panel-concierto__titulo" id="t-panel-programa">{{$p.T "ficha.programa"}}</h3>
+  <ol class="panel-concierto__obras">{{range $c.Obras}}<li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}{{if .Detalle}}<span class="tabla__detalle">{{.Detalle}}</span>{{end}}</li>{{end}}</ol>
+  {{- if $c.Integrantes}}<p class="nota">{{range $i, $x := $c.Integrantes}}{{if $i}}; {{end}}{{$x.Nombre}}, {{$x.Instrumento}}{{end}}</p>{{end}}
+</section>
+
+<section class="panel-concierto__parte" aria-labelledby="t-panel-produccion">
+  <h3 class="panel-concierto__titulo" id="t-panel-produccion">{{$p.T "ficha.produccion"}}</h3>
+  <dl class="ficha-datos ficha-datos--angosta">
+    {{- if or $c.Responsable $c.Email $c.Telefono}}
+    <div><dt>{{$p.T "ficha.contacto"}}</dt><dd>{{$c.Responsable}}{{if $c.Email}}<br><a href="mailto:{{$c.Email}}">{{$c.Email}}</a>{{end}}{{if $c.Telefono}}<br>{{$c.Telefono}}{{end}}</dd></div>
+    {{- end}}
+    {{- range $c.Requerimientos}}
+    <div><dt>{{$p.T "campo.obra.requerimientos_tecnicos"}}{{if .Nombre}} · {{.Nombre}}{{end}}</dt><dd class="ficha__texto">{{.Texto}}</dd></div>
+    {{- end}}
+    {{- if $c.SedeContacto}}<div><dt>{{$p.T "programacion.sede_contacto"}}</dt><dd class="ficha__texto">{{$c.SedeContacto}}</dd></div>{{end}}
+    {{- if $c.SedeNotas}}<div><dt>{{$p.T "programacion.sede_notas"}}</dt><dd class="ficha__texto">{{$c.SedeNotas}}</dd></div>{{end}}
+    {{- if and $c.Notas (not .V.Programar)}}<div><dt>{{$p.T "programacion.notas"}}</dt><dd class="ficha__texto">{{$c.Notas}}</dd></div>{{end}}
+  </dl>
+</section>
+{{end}}
+
+{{- /* "concierto_en_dia": un concierto en la cuadrícula. Argumentos: P, C vistaConcierto, Mueve bool. */ -}}
+{{define "concierto_en_dia"}}
+{{- $p := .P}}{{$c := .C}}
+<li class="concierto sede--{{$c.Color}}{{if $c.Choques}} concierto--choque{{end}}" id="concierto-{{$c.ID}}"{{if .Mueve}} draggable="true" data-concierto="{{$c.ID}}"{{end}}>
+  <a class="concierto__enlace" href="{{$c.Abrir}}" data-panel="{{$c.Panel}}">
+    {{- if $c.Hora}}<span class="concierto__hora">{{$c.Hora}}{{if $c.Termina}}–{{$c.Termina}}{{end}}</span>{{end}}
+    <span class="concierto__nombre">{{$c.Nombre}}</span>
+    {{- if $c.Sede}}<span class="concierto__sede">{{$c.Sede}}</span>{{end}}
+    {{- if and (not $c.Fecha) $c.Duracion}}<span class="concierto__sede">{{if $c.Agrupacion}}{{$p.T $c.Agrupacion}} · {{end}}{{$p.T "supervision.minutos" (printf "%d" $c.Duracion)}}</span>{{end}}
+  </a>
+  {{- if $c.Fecha}}{{template "alertas_concierto" (dict "P" $p "C" $c)}}{{end}}
+</li>
+{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}
+{{template "pestanas_programacion" .}}
+
+{{- if not $v.Total}}
+<p class="vacio">{{.T "programacion.sin_conciertos"}}</p>
+{{- else}}
+<p class="programacion__resumen">{{.T "programacion.resumen" $v.Programados $v.Total}}</p>
+{{template "filtros_programacion" (dict "P" . "Filtros" $v.Filtros)}}
+{{- end}}
+
+{{- if or $v.SinFecha $v.Edita}}
+<section class="bandeja-foro{{if not $v.SinFecha}} bandeja-foro--vacia{{end}}" aria-labelledby="t-sin-fecha" data-dia="">
+  <h2 class="bandeja-foro__titulo" id="t-sin-fecha">{{.T "programacion.por_programar"}} <span class="nota">{{len $v.SinFecha}}</span></h2>
+  {{- if $v.Edita}}<p class="campo__ayuda solo-con-raton">{{.T "programacion.arrastrar"}}</p>{{end}}
+  {{- if $v.SinFecha}}
+  <ul class="conciertos conciertos--fila">
+    {{- range $v.SinFecha}}{{template "concierto_en_dia" (dict "P" $ "C" . "Mueve" $v.Edita)}}{{end}}
+  </ul>
+  {{- else}}
+  <p class="nota">{{.T "programacion.todos_con_fecha"}}</p>
+  {{- end}}
+</section>
+{{- end}}
+
+{{- if $v.Semanas}}
+<table class="foro">
+  <caption class="oculto">{{.T "programacion.calendario"}} · {{$v.Rango}}</caption>
+  <thead><tr>{{range $v.DiasSemana}}<th scope="col">{{.}}</th>{{end}}</tr></thead>
+  <tbody>
+    {{- range $v.Semanas}}
+    <tr>
+      {{- range .}}
+      <td class="dia{{if not .Dentro}} dia--fuera{{end}}{{if .Hoy}} dia--hoy{{end}}{{if and .Dentro (not .Conciertos)}} dia--libre{{end}}" id="dia-{{.Fecha}}"{{if and .Dentro $v.Edita}} data-dia="{{.Fecha}}"{{end}}>
+        <p class="dia__fecha"><time datetime="{{.Fecha}}"><span class="dia__numero" aria-hidden="true">{{.Numero}}{{if .Mes}} {{.Mes}}{{end}}</span><span class="dia__nombre">{{.Nombre}}</span></time></p>
+        {{- if .Conciertos}}
+        <ul class="conciertos">
+          {{- range .Conciertos}}{{template "concierto_en_dia" (dict "P" $ "C" . "Mueve" $v.Edita)}}{{end}}
+        </ul>
+        {{- end}}
+      </td>
+      {{- end}}
+    </tr>
+    {{- end}}
+  </tbody>
+</table>
+{{- end}}
+
+{{- if $v.PorTocar}}
+<section class="grupo" aria-labelledby="t-por-tocar">
+  <h2 class="titulo-seccion" id="t-por-tocar">{{.T "programacion.por_tocar"}} <span class="nota">{{len $v.PorTocar}}</span></h2>
+  <p class="campo__ayuda">{{.T "programacion.por_tocar_ayuda"}}</p>
+  <ul class="lista-fija">{{range $v.PorTocar}}<li><a href="{{.Liga}}"><cite>{{.Titulo}}</cite></a>, {{.Compositor}} <span class="nota">{{.Detalle}}</span></li>{{end}}</ul>
+</section>
+{{- end}}
+
+{{- /* Con JavaScript, el panel se llena sin recargar; sin él, la página viene con el panel ya abierto. */}}
+<dialog class="panel-concierto" id="panel-concierto" aria-labelledby="t-panel"{{if $v.Panel}} open{{end}}>
+  {{- if $v.Panel}}{{template "panel_concierto" (dict "P" . "V" $v.Panel)}}{{end}}
+</dialog>
+{{- if $v.Edita}}
+<form method="post" id="mover-concierto" hidden><input type="hidden" name="fecha"><input type="hidden" name="volver" value="{{$v.Volver}}"></form>
+{{- end}}
+{{end}}

@@ -470,11 +470,11 @@ func existe(ctx context.Context, q consultor, consulta string, args ...any) (boo
 
 // --- Ediciones ----------------------------------------------------------------
 
-const sqlEdicion = "SELECT id, numero, anio, nombre_es, nombre_en FROM edicion"
+const sqlEdicion = "SELECT id, numero, anio, nombre_es, nombre_en, COALESCE(foro_inicia, ''), COALESCE(foro_termina, '') FROM edicion"
 
 func leerEdicion(f fila) (Edicion, error) {
 	var e Edicion
-	err := f.Scan(&e.ID, &e.Numero, &e.Anio, &e.NombreES, &e.NombreEN)
+	err := f.Scan(&e.ID, &e.Numero, &e.Anio, &e.NombreES, &e.NombreEN, &e.ForoInicia, &e.ForoTermina)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Edicion{}, ErrNoEncontrado
 	}
@@ -517,6 +517,12 @@ func (r *Repositorio) EdicionPorID(ctx context.Context, id int64) (Edicion, erro
 	return e, err
 }
 
+// datosDeEdicion es lo que queda en la bitácora de una edición.
+func datosDeEdicion(e Edicion) map[string]any {
+	return map[string]any{"numero": e.Numero, "anio": e.Anio, "nombre_es": e.NombreES, "nombre_en": e.NombreEN,
+		"foro_inicia": e.ForoInicia, "foro_termina": e.ForoTermina}
+}
+
 // CrearEdicion inserta una edición y devuelve su id (RF-CONV-01).
 func (r *Repositorio) CrearEdicion(ctx context.Context, actor Actor, e Edicion) (int64, error) {
 	var id int64
@@ -530,16 +536,15 @@ func (r *Repositorio) CrearEdicion(ctx context.Context, actor Actor, e Edicion) 
 			return ErrDuplicado
 		}
 		res, err := tx.ExecContext(ctx,
-			"INSERT INTO edicion (numero, anio, nombre_es, nombre_en, creado_at) VALUES (?, ?, ?, ?, ?)",
-			e.Numero, e.Anio, e.NombreES, e.NombreEN, r.marca())
+			"INSERT INTO edicion (numero, anio, nombre_es, nombre_en, foro_inicia, foro_termina, creado_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			e.Numero, e.Anio, e.NombreES, e.NombreEN, nuloSiVacio(e.ForoInicia), nuloSiVacio(e.ForoTermina), r.marca())
 		if err != nil {
 			return err
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return err
 		}
-		return r.auditar(ctx, tx, actor, "edicion.crear", "edicion", id, nil,
-			map[string]any{"numero": e.Numero, "anio": e.Anio, "nombre_es": e.NombreES, "nombre_en": e.NombreEN})
+		return r.auditar(ctx, tx, actor, "edicion.crear", "edicion", id, nil, datosDeEdicion(e))
 	})
 	return id, err
 }
@@ -569,15 +574,20 @@ func (r *Repositorio) ActualizarEdicion(ctx context.Context, actor Actor, e Edic
 				return ErrDuplicado
 			}
 		}
+		// Mover los días del foro no puede dejar un concierto fuera del
+		// calendario, donde nadie lo vería.
+		if fuera, err := existe(ctx, tx, "SELECT COUNT(*) FROM concierto WHERE edicion_id = ? AND fecha IS NOT NULL AND (fecha < ? OR fecha > ?)",
+			e.ID, cmp.Or(e.ForoInicia, "9999"), e.ForoTermina); err != nil {
+			return err
+		} else if fuera {
+			return validacion([]ErrorCampo{{Campo: "foro_inicia", Clave: "error.foro_con_conciertos"}})
+		}
 		if _, err := tx.ExecContext(ctx,
-			"UPDATE edicion SET numero = ?, anio = ?, nombre_es = ?, nombre_en = ? WHERE id = ?",
-			e.Numero, e.Anio, e.NombreES, e.NombreEN, e.ID); err != nil {
+			"UPDATE edicion SET numero = ?, anio = ?, nombre_es = ?, nombre_en = ?, foro_inicia = ?, foro_termina = ? WHERE id = ?",
+			e.Numero, e.Anio, e.NombreES, e.NombreEN, nuloSiVacio(e.ForoInicia), nuloSiVacio(e.ForoTermina), e.ID); err != nil {
 			return err
 		}
-		datos := func(x Edicion) map[string]any {
-			return map[string]any{"numero": x.Numero, "anio": x.Anio, "nombre_es": x.NombreES, "nombre_en": x.NombreEN}
-		}
-		return r.auditar(ctx, tx, actor, "edicion.actualizar", "edicion", e.ID, datos(antes), datos(e))
+		return r.auditar(ctx, tx, actor, "edicion.actualizar", "edicion", e.ID, datosDeEdicion(antes), datosDeEdicion(e))
 	})
 }
 
@@ -5766,9 +5776,10 @@ func agrupacionesSeleccionadas(ctx context.Context, q consultor, convocatoriaID 
 // RegistrarSeleccion selecciona una unidad —la postulación en Intérpretes
 // (obraID 0), una obra en Compositores— o retira la selección. Lo hace el
 // administrador (§2.2). El presupuesto se comprueba en la misma transacción
-// que escribe: dos selecciones a la vez no pueden gastarlo dos veces. No toca
-// ninguna evaluación ni se comunica al postulante: el resultado se da a
-// conocer fuera del sistema (D-09).
+// que escribe: dos selecciones a la vez no pueden gastarlo dos veces.
+// Seleccionar en Intérpretes crea su concierto; quitar algo que ya está
+// programado se rechaza (ADR 0038). No toca ninguna evaluación ni se comunica
+// al postulante: el resultado se da a conocer fuera del sistema (D-09).
 func (r *Repositorio) RegistrarSeleccion(ctx context.Context, actor Actor, postulacionID, obraID int64, seleccionar bool) error {
 	return r.operacion(ctx, "registrar selección", func(tx *sql.Tx) error {
 		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
@@ -5800,6 +5811,14 @@ func (r *Repositorio) RegistrarSeleccion(ctx context.Context, actor Actor, postu
 		}
 		if antes == seleccionar {
 			return nil // ya estaba así: un segundo clic no deja otro asiento
+		}
+		if seleccionar {
+			err = r.crearConciertoDe(ctx, tx, cfg.Convocatoria, p)
+		} else {
+			err = exigirSinProgramar(ctx, tx, p.ID, obraID)
+		}
+		if err != nil {
+			return err
 		}
 		dictamen := ""
 		if elegida {
@@ -6535,16 +6554,17 @@ func (r *Repositorio) RegistrarExpediente(ctx context.Context, actor Actor, post
 // datos de una o varias postulaciones de una convocatoria: contenido dice
 // cuáles («programa» o «completo»). Igual que el expediente, lleva datos
 // personales y material inédito, así que cada postulación queda en
-// «descarga».
-func (r *Repositorio) RegistrarFichas(ctx context.Context, actor Actor, convocatoriaID int64, postulaciones []int64, contenido string) error {
+// «descarga». entidad e id dicen de qué se pidieron: de una convocatoria, de
+// una edición o de un concierto.
+func (r *Repositorio) RegistrarFichas(ctx context.Context, actor Actor, entidad string, id int64, postulaciones []int64, contenido string) error {
 	return r.operacion(ctx, "registrar fichas", func(tx *sql.Tx) error {
-		for _, id := range postulaciones {
+		for _, postulacionID := range postulaciones {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO descarga (usuario_id, postulacion_id, ip, creado_at) VALUES (?, ?, ?, ?)",
-				actor.UsuarioID, id, nuloSiVacio(actor.IP), r.marca()); err != nil {
+				actor.UsuarioID, postulacionID, nuloSiVacio(actor.IP), r.marca()); err != nil {
 				return err
 			}
 		}
-		return r.auditar(ctx, tx, actor, "ficha.generar", "convocatoria", convocatoriaID, nil,
+		return r.auditar(ctx, tx, actor, "ficha.generar", entidad, id, nil,
 			map[string]any{"contenido": contenido, "postulaciones": postulaciones})
 	})
 }
@@ -7372,6 +7392,12 @@ func (r *Repositorio) AnonimizarPostulacion(ctx context.Context, actor Actor, po
 			{"DELETE FROM senalamiento WHERE postulacion_id = ?", []any{p.ID}},
 			{"UPDATE propuesta_concierto SET sede_contacto = NULL WHERE postulacion_id = ?", []any{p.ID}},
 			{"UPDATE obra SET liga_media = NULL, liga_media_estado = 'pendiente', campos_extra = '{}' WHERE postulacion_id = ?", []any{p.ID}},
+			// Lo que los programas del foro copiaron de sus obras (ADR 0038).
+			// Quien compone sólo es la persona anonimizada en Compositores.
+			{`UPDATE concierto_obra SET liga_media = NULL, semblanza_compositor = NULL
+			  WHERE obra_id IN (SELECT id FROM obra WHERE postulacion_id = ?)`, []any{p.ID}},
+			{`UPDATE concierto_obra SET compositor = ? WHERE obra_id IN (SELECT o.id FROM obra o
+			  JOIN datos_compositor dc ON dc.postulacion_id = o.postulacion_id WHERE o.postulacion_id = ?)`, []any{TextoAnonimizado, p.ID}},
 			// 4. Lo que repite sus datos: acuses, subsanaciones y correos.
 			{`UPDATE acuse SET snapshot = '{"anonimizado":true}' WHERE postulacion_id = ?`, []any{p.ID}},
 			{"UPDATE subsanacion SET mensaje = ? WHERE postulacion_id = ?", []any{TextoAnonimizado, p.ID}},
@@ -8360,4 +8386,627 @@ func (r *Repositorio) ExportarParaMigrar(ctx context.Context, escribir func(tabl
 		return resultado.Err()
 	}
 	return escribir(tablas, filas)
+}
+
+// =============================================================================
+// 19. Programación del foro (ADR 0038)
+// =============================================================================
+
+// sqlConcierto lee un concierto y su sede. Uno cuya postulación dejó de estar
+// seleccionada se conserva, por si vuelve a estarlo, pero no aparece en
+// ningún lado: conciertoVigente lo filtra.
+const sqlConcierto = `
+SELECT k.id, k.edicion_id, COALESCE(k.postulacion_id, 0), COALESCE(k.nombre, ''), COALESCE(k.responsable, ''), COALESCE(k.email, ''),
+       COALESCE(k.telefono, ''), COALESCE(k.semblanza, ''), COALESCE(k.requerimientos, ''), k.pago, COALESCE(k.fecha, ''),
+       COALESCE(k.hora, ''), COALESCE(k.sede_id, 0), COALESCE(k.notas, ''),
+       COALESCE(s.nombre, ''), COALESCE(s.domicilio, ''), COALESCE(s.entidad, ''), COALESCE(s.contacto, ''), COALESCE(s.notas, '')
+FROM concierto k LEFT JOIN sede s ON s.id = k.sede_id LEFT JOIN postulacion p ON p.id = k.postulacion_id `
+
+const conciertoVigente = "(k.postulacion_id IS NULL OR p.dictamen = 'seleccionada')"
+
+// leerConciertos devuelve, completos y en orden cronológico, los conciertos
+// que cumplen una condición. Son decenas a lo más: leer cada postulación
+// entera cuesta milisegundos.
+func leerConciertos(ctx context.Context, q consultor, condicion string, args ...any) ([]Concierto, error) {
+	filas, err := q.QueryContext(ctx, sqlConcierto+"WHERE "+conciertoVigente+" AND "+condicion, args...)
+	if err != nil {
+		return nil, fmt.Errorf("leer conciertos: %w", err)
+	}
+	var conciertos []Concierto
+	var postulaciones []int64
+	for filas.Next() {
+		var c Concierto
+		var postulacionID int64
+		var sede Sede
+		if err := filas.Scan(&c.ID, &c.EdicionID, &postulacionID, &c.Nombre, &c.Responsable, &c.Email, &c.Telefono, &c.Semblanza,
+			&c.Requerimientos, &c.Pago, &c.Fecha, &c.Hora, &c.SedeID, &c.Notas,
+			&sede.Nombre, &sede.Domicilio, &sede.Entidad, &sede.Contacto, &sede.Notas); err != nil {
+			filas.Close()
+			return nil, fmt.Errorf("leer conciertos: %w", err)
+		}
+		if c.SedeID != 0 {
+			sede.ID = c.SedeID
+			c.Sede = &sede
+		}
+		conciertos, postulaciones = append(conciertos, c), append(postulaciones, postulacionID)
+	}
+	filas.Close()
+	if err := filas.Err(); err != nil {
+		return nil, fmt.Errorf("leer conciertos: %w", err)
+	}
+	tabuladores := make(map[int64]map[Agrupacion]int) // por convocatoria
+	for i := range conciertos {
+		c := &conciertos[i]
+		if c.Obras, err = obrasDeConcierto(ctx, q, c.ID); err != nil {
+			return nil, err
+		}
+		if postulaciones[i] == 0 {
+			if c.Integrantes, err = integrantesDeConcierto(ctx, q, c.ID); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		p, err := leerPostulacion(q.QueryRowContext(ctx, sqlPostulacion+" WHERE p.id = ?", postulaciones[i]))
+		if err != nil {
+			return nil, fmt.Errorf("leer la postulación de un concierto: %w", err)
+		}
+		if err := completarPostulacion(ctx, q, &p, TipoInterpretes); err != nil {
+			return nil, err
+		}
+		var titular Usuario
+		if err := q.QueryRowContext(ctx, "SELECT id, email, nombre, apellidos, idioma FROM usuario WHERE id = ?", p.UsuarioID).
+			Scan(&titular.ID, &titular.Email, &titular.Nombre, &titular.Apellidos, &titular.Idioma); err != nil {
+			return nil, fmt.Errorf("leer titular: %w", err)
+		}
+		if _, leido := tabuladores[p.ConvocatoriaID]; !leido {
+			presupuesto, err := leerPresupuesto(ctx, q, p.ConvocatoriaID)
+			if err != nil {
+				return nil, err
+			}
+			tabuladores[p.ConvocatoriaID] = presupuesto.Tabulador
+		}
+		CompletarConcierto(c, p, titular, tabuladores[p.ConvocatoriaID])
+	}
+	OrdenarConciertos(conciertos)
+	return conciertos, nil
+}
+
+// obrasDeConcierto lee el programa de un concierto. La semblanza de quien
+// compuso, si no se reescribió aquí, es la de la postulación de donde viene
+// la obra.
+func obrasDeConcierto(ctx context.Context, q consultor, conciertoID int64) ([]ObraDeConcierto, error) {
+	filas, err := q.QueryContext(ctx, `
+		SELECT COALESCE(ko.obra_id, 0), COALESCE(o.postulacion_id, 0), ko.titulo, COALESCE(ko.compositor, ''), ko.duracion_min,
+		       COALESCE(ko.estreno, ''), COALESCE(ko.nota_obra, ''), COALESCE(ko.requerimientos, ''), COALESCE(ko.liga_media, ''),
+		       COALESCE(ko.semblanza_compositor, co.semblanza, dc.semblanza, '')
+		FROM concierto_obra ko
+		LEFT JOIN obra o ON o.id = ko.obra_id
+		LEFT JOIN compositor co ON co.id = o.compositor_id
+		LEFT JOIN datos_compositor dc ON dc.postulacion_id = o.postulacion_id
+		WHERE ko.concierto_id = ? ORDER BY ko.orden`, conciertoID)
+	if err != nil {
+		return nil, fmt.Errorf("leer programa: %w", err)
+	}
+	defer filas.Close()
+	var obras []ObraDeConcierto
+	for filas.Next() {
+		var o ObraDeConcierto
+		if err := filas.Scan(&o.ObraID, &o.PostulacionID, &o.Titulo, &o.Compositor, &o.DuracionMin, &o.Estreno, &o.Nota,
+			&o.Requerimientos, &o.Liga, &o.SemblanzaCompositor); err != nil {
+			return nil, fmt.Errorf("leer programa: %w", err)
+		}
+		obras = append(obras, o)
+	}
+	return obras, filas.Err()
+}
+
+// integrantesDeConcierto lee quiénes tocan en un concierto directo.
+func integrantesDeConcierto(ctx context.Context, q consultor, conciertoID int64) ([]Integrante, error) {
+	filas, err := q.QueryContext(ctx, "SELECT nombre, instrumento FROM concierto_integrante WHERE concierto_id = ? ORDER BY orden", conciertoID)
+	if err != nil {
+		return nil, fmt.Errorf("leer integrantes del concierto: %w", err)
+	}
+	defer filas.Close()
+	var integrantes []Integrante
+	for filas.Next() {
+		var i Integrante
+		if err := filas.Scan(&i.Nombre, &i.Instrumento); err != nil {
+			return nil, fmt.Errorf("leer integrantes del concierto: %w", err)
+		}
+		integrantes = append(integrantes, i)
+	}
+	return integrantes, filas.Err()
+}
+
+// ConciertosDeEdicion devuelve los conciertos de una edición, completos y en
+// orden cronológico; al final, los que aún no tienen fecha.
+func (r *Repositorio) ConciertosDeEdicion(ctx context.Context, edicionID int64) ([]Concierto, error) {
+	return leerConciertos(ctx, r.lectura, "k.edicion_id = ?", edicionID)
+}
+
+// ConciertoPorID devuelve un concierto completo, o ErrNoEncontrado.
+func (r *Repositorio) ConciertoPorID(ctx context.Context, id int64) (Concierto, error) {
+	return conciertoPorID(ctx, r.lectura, id)
+}
+
+func conciertoPorID(ctx context.Context, q consultor, id int64) (Concierto, error) {
+	conciertos, err := leerConciertos(ctx, q, "k.id = ?", id)
+	if err != nil {
+		return Concierto{}, err
+	}
+	if len(conciertos) == 0 {
+		return Concierto{}, ErrNoEncontrado
+	}
+	return conciertos[0], nil
+}
+
+// ConciertoDePostulacion devuelve el id del concierto de una postulación
+// seleccionada de Intérpretes, o ErrNoEncontrado.
+func (r *Repositorio) ConciertoDePostulacion(ctx context.Context, postulacionID int64) (int64, error) {
+	var id int64
+	err := r.lectura.QueryRowContext(ctx, `SELECT k.id FROM concierto k JOIN postulacion p ON p.id = k.postulacion_id
+		WHERE k.postulacion_id = ? AND `+conciertoVigente, postulacionID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, ErrNoEncontrado
+	}
+	if err != nil {
+		return 0, fmt.Errorf("leer concierto de la postulación: %w", err)
+	}
+	return id, nil
+}
+
+// crearConciertoDe crea, al seleccionar una postulación de Intérpretes, su
+// concierto con una copia del programa. Si ya lo tenía, de una selección
+// anterior, lo conserva como estaba.
+func (r *Repositorio) crearConciertoDe(ctx context.Context, tx *sql.Tx, c Convocatoria, p Postulacion) error {
+	if c.Tipo != TipoInterpretes {
+		return nil
+	}
+	if yaTiene, err := existe(ctx, tx, "SELECT COUNT(*) FROM concierto WHERE postulacion_id = ?", p.ID); err != nil || yaTiene {
+		return err
+	}
+	ahora := r.marca()
+	res, err := tx.ExecContext(ctx, "INSERT INTO concierto (edicion_id, postulacion_id, creado_at, actualizado_at) VALUES (?, ?, ?, ?)",
+		c.Edicion.ID, p.ID, ahora, ahora)
+	if err != nil {
+		return fmt.Errorf("crear concierto: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	return guardarObrasDeConcierto(ctx, tx, id, ObrasParaConcierto(p))
+}
+
+// exigirSinProgramar impide quitar de la selección algo que ya se programó:
+// una postulación cuyo concierto tiene fecha o sede, o una obra de
+// Compositores que está en el programa de un concierto. Quien organiza
+// primero lo saca de la programación; así no desaparece de ella sin que nadie
+// lo note.
+func exigirSinProgramar(ctx context.Context, tx *sql.Tx, postulacionID, obraID int64) error {
+	programado, err := existe(ctx, tx, "SELECT COUNT(*) FROM concierto WHERE postulacion_id = ? AND (fecha IS NOT NULL OR sede_id IS NOT NULL)", postulacionID)
+	if err == nil && !programado && obraID != 0 {
+		programado, err = existe(ctx, tx, `SELECT COUNT(*) FROM concierto_obra ko JOIN concierto k ON k.id = ko.concierto_id
+			LEFT JOIN postulacion p ON p.id = k.postulacion_id WHERE ko.obra_id = ? AND `+conciertoVigente, obraID)
+	}
+	if err != nil {
+		return err
+	}
+	if programado {
+		return validacion([]ErrorCampo{{Campo: "seleccionada", Clave: "error.seleccion_programada"}})
+	}
+	return nil
+}
+
+// guardarObrasDeConcierto sustituye el programa de un concierto. La semblanza
+// de quien compuso sólo se guarda si difiere de la de su postulación: así los
+// datos personales no se repiten sin necesidad.
+func guardarObrasDeConcierto(ctx context.Context, tx *sql.Tx, conciertoID int64, obras []ObraDeConcierto) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM concierto_obra WHERE concierto_id = ?", conciertoID); err != nil {
+		return fmt.Errorf("guardar programa: %w", err)
+	}
+	for i, o := range obras {
+		semblanza := nuloSiVacio(o.SemblanzaCompositor)
+		if o.ObraID != 0 {
+			var heredada string
+			if err := tx.QueryRowContext(ctx, `SELECT COALESCE(co.semblanza, dc.semblanza, '') FROM obra o
+				LEFT JOIN compositor co ON co.id = o.compositor_id LEFT JOIN datos_compositor dc ON dc.postulacion_id = o.postulacion_id
+				WHERE o.id = ?`, o.ObraID).Scan(&heredada); err != nil {
+				return fmt.Errorf("guardar programa: %w", err)
+			}
+			semblanza = sql.NullString{String: o.SemblanzaCompositor, Valid: o.SemblanzaCompositor != heredada}
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO concierto_obra (concierto_id, orden, obra_id, titulo, compositor, duracion_min, estreno, nota_obra, requerimientos, liga_media, semblanza_compositor)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, conciertoID, i+1, nuloSiCero(o.ObraID), o.Titulo, nuloSiVacio(o.Compositor), o.DuracionMin,
+			nuloSiVacio(o.Estreno), nuloSiVacio(o.Nota), nuloSiVacio(o.Requerimientos), nuloSiVacio(o.Liga), semblanza); err != nil {
+			return fmt.Errorf("guardar programa: %w", err)
+		}
+	}
+	return nil
+}
+
+// exigirProgramacionAbierta devuelve la edición si ya se puede programar.
+func exigirProgramacionAbierta(ctx context.Context, tx *sql.Tx, edicionID int64) (Edicion, error) {
+	e, err := leerEdicion(tx.QueryRowContext(ctx, sqlEdicion+" WHERE id = ?", edicionID))
+	if err != nil {
+		return Edicion{}, err
+	}
+	lista, err := convocatorias(ctx, tx, "WHERE c.edicion_id = ? ORDER BY c.id", edicionID)
+	if err != nil {
+		return Edicion{}, err
+	}
+	if !ProgramacionAbierta(lista) {
+		return Edicion{}, validacion([]ErrorCampo{{Campo: "estado", Clave: "error.programacion_cerrada"}})
+	}
+	return e, nil
+}
+
+// conciertoParaEditar devuelve un concierto y su edición, si ésta admite
+// cambios en la programación.
+func conciertoParaEditar(ctx context.Context, tx *sql.Tx, id int64) (Concierto, Edicion, error) {
+	c, err := conciertoPorID(ctx, tx, id)
+	if err != nil {
+		return Concierto{}, Edicion{}, err
+	}
+	e, err := exigirProgramacionAbierta(ctx, tx, c.EdicionID)
+	return c, e, err
+}
+
+// datosDeProgramacion es lo que queda en la bitácora al programar.
+func datosDeProgramacion(p Programacion) map[string]any {
+	return map[string]any{"fecha": p.Fecha, "hora": p.Hora, "sede_id": p.SedeID, "notas": p.Notas}
+}
+
+// exigirSede comprueba que la sede elegida exista. 0 es «sin sede».
+func exigirSede(ctx context.Context, tx *sql.Tx, id int64) error {
+	if id == 0 {
+		return nil
+	}
+	if hay, err := existe(ctx, tx, "SELECT COUNT(*) FROM sede WHERE id = ?", id); err != nil {
+		return err
+	} else if !hay {
+		return validacion([]ErrorCampo{{Campo: "sede_id", Clave: "error.sede_inexistente"}})
+	}
+	return nil
+}
+
+// ProgramarConcierto asigna, cambia o quita la fecha, la hora y la sede de un
+// concierto, y sus notas de producción. Si la sede aún no está en el catálogo
+// se pasa en nueva y se agrega en la misma transacción; si no, nil.
+func (r *Repositorio) ProgramarConcierto(ctx context.Context, actor Actor, id int64, p Programacion, nueva *Sede) error {
+	return r.operacion(ctx, "programar concierto", func(tx *sql.Tx) error {
+		c, e, err := conciertoParaEditar(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := validacion(ValidarProgramacion(e, p)); err != nil {
+			return err
+		}
+		if nueva != nil {
+			if p.SedeID, err = r.sedePorNombre(ctx, tx, actor, *nueva); err != nil {
+				return err
+			}
+		}
+		if err := exigirSede(ctx, tx, p.SedeID); err != nil {
+			return err
+		}
+		if c.Programacion == p {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE concierto SET fecha = ?, hora = ?, sede_id = ?, notas = ?, actualizado_at = ? WHERE id = ?",
+			nuloSiVacio(p.Fecha), nuloSiVacio(p.Hora), nuloSiCero(p.SedeID), nuloSiVacio(p.Notas), r.marca(), id); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "concierto.programar", "concierto", id, datosDeProgramacion(c.Programacion), datosDeProgramacion(p))
+	})
+}
+
+// titulosDe son los títulos de un programa, para la bitácora.
+func titulosDe(obras []ObraDeConcierto) []string {
+	titulos := make([]string, 0, len(obras))
+	for _, obra := range obras {
+		titulos = append(titulos, obra.Titulo)
+	}
+	return titulos
+}
+
+// GuardarPrograma sustituye el programa de un concierto por la lista dada, en
+// ese orden. No toca la postulación: lo que calificó el jurado no cambia. Una
+// obra sólo puede venir de la propia postulación o de las seleccionadas en
+// Compositores de la misma edición.
+func (r *Repositorio) GuardarPrograma(ctx context.Context, actor Actor, id int64, obras []ObraDeConcierto) error {
+	return r.operacion(ctx, "guardar programa", func(tx *sql.Tx) error {
+		c, _, err := conciertoParaEditar(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := validacion(ValidarPrograma(obras)); err != nil {
+			return err
+		}
+		propia := int64(0)
+		if !c.Directo() {
+			propia = c.Postulacion.ID
+		}
+		for _, obra := range obras {
+			// La que ya estaba en el programa se queda, venga de donde venga.
+			if obra.ObraID == 0 || slices.ContainsFunc(c.Obras, func(o ObraDeConcierto) bool { return o.ObraID == obra.ObraID }) {
+				continue
+			}
+			if admisible, err := existe(ctx, tx, `SELECT COUNT(*) FROM obra o JOIN postulacion p ON p.id = o.postulacion_id
+				JOIN convocatoria cv ON cv.id = p.convocatoria_id
+				WHERE o.id = ? AND (p.id = ? OR (cv.tipo = 'compositores' AND cv.edicion_id = ? AND o.seleccionada = 1))`,
+				obra.ObraID, propia, c.EdicionID); err != nil {
+				return err
+			} else if !admisible {
+				return validacion([]ErrorCampo{{Campo: "obras", Clave: "error.obra_no_seleccionada"}})
+			}
+		}
+		if err := guardarObrasDeConcierto(ctx, tx, id, obras); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE concierto SET actualizado_at = ? WHERE id = ?", r.marca(), id); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "concierto.programa", "concierto", id, map[string]any{"obras": titulosDe(c.Obras)}, map[string]any{"obras": titulosDe(obras)})
+	})
+}
+
+// CrearConciertos agrega conciertos de asignación directa: todos o ninguno.
+// La sede de cada uno va por id o, si es nueva, por nombre en Sede: se agrega
+// al catálogo en la misma transacción.
+func (r *Repositorio) CrearConciertos(ctx context.Context, actor Actor, edicionID int64, conciertos []Concierto) ([]int64, error) {
+	var creados []int64
+	err := r.operacion(ctx, "crear conciertos", func(tx *sql.Tx) error {
+		e, err := exigirProgramacionAbierta(ctx, tx, edicionID)
+		if err != nil {
+			return err
+		}
+		if len(conciertos) == 0 || len(conciertos) > MaxConciertosPorTexto {
+			return validacion([]ErrorCampo{{Campo: "conciertos", Clave: "error.cuantos_conciertos"}})
+		}
+		for _, c := range conciertos {
+			errores := append(ValidarConciertoDirecto(c), ValidarProgramacion(e, c.Programacion)...)
+			if err := validacion(append(errores, ValidarPrograma(c.Obras)...)); err != nil {
+				return err
+			}
+			if slices.ContainsFunc(c.Obras, func(o ObraDeConcierto) bool { return o.ObraID != 0 }) {
+				return validacion([]ErrorCampo{{Campo: "obras", Clave: "error.obra_no_seleccionada"}})
+			}
+			if c.SedeID == 0 && c.Sede != nil && c.Sede.Nombre != "" {
+				if c.SedeID, err = r.sedePorNombre(ctx, tx, actor, *c.Sede); err != nil {
+					return err
+				}
+			}
+			if err := exigirSede(ctx, tx, c.SedeID); err != nil {
+				return err
+			}
+			ahora := r.marca()
+			res, err := tx.ExecContext(ctx, `
+				INSERT INTO concierto (edicion_id, nombre, responsable, email, telefono, semblanza, requerimientos, pago, fecha, hora, sede_id, notas, creado_at, actualizado_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				edicionID, c.Nombre, nuloSiVacio(c.Responsable), nuloSiVacio(c.Email), nuloSiVacio(c.Telefono), nuloSiVacio(c.Semblanza),
+				nuloSiVacio(c.Requerimientos), c.Pago, nuloSiVacio(c.Fecha), nuloSiVacio(c.Hora), nuloSiCero(c.SedeID), nuloSiVacio(c.Notas), ahora, ahora)
+			if err != nil {
+				return err
+			}
+			id, err := res.LastInsertId()
+			if err != nil {
+				return err
+			}
+			if err := guardarIntegrantesDeConcierto(ctx, tx, id, c.Integrantes); err != nil {
+				return err
+			}
+			if err := guardarObrasDeConcierto(ctx, tx, id, c.Obras); err != nil {
+				return err
+			}
+			if err := r.auditar(ctx, tx, actor, "concierto.crear", "concierto", id, nil,
+				map[string]any{"nombre": c.Nombre, "fecha": c.Fecha, "hora": c.Hora, "sede_id": c.SedeID, "obras": titulosDe(c.Obras)}); err != nil {
+				return err
+			}
+			creados = append(creados, id)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return creados, nil
+}
+
+// guardarIntegrantesDeConcierto sustituye los integrantes de un concierto
+// directo.
+func guardarIntegrantesDeConcierto(ctx context.Context, tx *sql.Tx, conciertoID int64, integrantes []Integrante) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM concierto_integrante WHERE concierto_id = ?", conciertoID); err != nil {
+		return fmt.Errorf("guardar integrantes del concierto: %w", err)
+	}
+	for i, integrante := range integrantes {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO concierto_integrante (concierto_id, orden, nombre, instrumento) VALUES (?, ?, ?, ?)",
+			conciertoID, i+1, integrante.Nombre, integrante.Instrumento); err != nil {
+			return fmt.Errorf("guardar integrantes del concierto: %w", err)
+		}
+	}
+	return nil
+}
+
+// ActualizarConcierto cambia los datos de un concierto de asignación directa:
+// quién toca, con quién se trata, semblanza, requerimientos y pago. Los de
+// una seleccionada son los de su postulación y no se editan.
+func (r *Repositorio) ActualizarConcierto(ctx context.Context, actor Actor, c Concierto) error {
+	return r.operacion(ctx, "actualizar concierto", func(tx *sql.Tx) error {
+		antes, _, err := conciertoParaEditar(ctx, tx, c.ID)
+		if err != nil {
+			return err
+		}
+		if !antes.Directo() {
+			return validacion([]ErrorCampo{{Campo: "nombre", Clave: "error.concierto_de_convocatoria"}})
+		}
+		if err := validacion(ValidarConciertoDirecto(c)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE concierto SET nombre = ?, responsable = ?, email = ?, telefono = ?, semblanza = ?,
+			requerimientos = ?, pago = ?, actualizado_at = ? WHERE id = ?`, c.Nombre, nuloSiVacio(c.Responsable), nuloSiVacio(c.Email),
+			nuloSiVacio(c.Telefono), nuloSiVacio(c.Semblanza), nuloSiVacio(c.Requerimientos), c.Pago, r.marca(), c.ID); err != nil {
+			return err
+		}
+		if err := guardarIntegrantesDeConcierto(ctx, tx, c.ID, c.Integrantes); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "concierto.actualizar", "concierto", c.ID,
+			map[string]any{"nombre": antes.Nombre, "pago": antes.Pago}, map[string]any{"nombre": c.Nombre, "pago": c.Pago})
+	})
+}
+
+// BorrarConcierto borra un concierto de asignación directa. El de una
+// seleccionada sale de la programación al quitarla de la selección.
+func (r *Repositorio) BorrarConcierto(ctx context.Context, actor Actor, id int64) error {
+	return r.operacion(ctx, "borrar concierto", func(tx *sql.Tx) error {
+		c, _, err := conciertoParaEditar(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !c.Directo() {
+			return validacion([]ErrorCampo{{Campo: "nombre", Clave: "error.concierto_de_convocatoria"}})
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM concierto WHERE id = ?", id); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "concierto.borrar", "concierto", id,
+			map[string]any{"nombre": c.Nombre, "fecha": c.Fecha, "hora": c.Hora, "obras": titulosDe(c.Obras)}, nil)
+	})
+}
+
+// --- Sedes ----------------------------------------------------------------------
+
+// Sedes devuelve el catálogo de sedes, por orden alfabético.
+func (r *Repositorio) Sedes(ctx context.Context) ([]Sede, error) {
+	filas, err := r.lectura.QueryContext(ctx, `
+		SELECT s.id, s.nombre, COALESCE(s.domicilio, ''), COALESCE(s.entidad, ''), COALESCE(s.contacto, ''), COALESCE(s.notas, ''),
+		       (SELECT COUNT(*) FROM concierto k WHERE k.sede_id = s.id)
+		FROM sede s ORDER BY s.id`)
+	if err != nil {
+		return nil, fmt.Errorf("leer sedes: %w", err)
+	}
+	defer filas.Close()
+	var sedes []Sede
+	for filas.Next() {
+		var s Sede
+		if err := filas.Scan(&s.ID, &s.Nombre, &s.Domicilio, &s.Entidad, &s.Contacto, &s.Notas, &s.Usos); err != nil {
+			return nil, fmt.Errorf("leer sedes: %w", err)
+		}
+		sedes = append(sedes, s)
+	}
+	slices.SortStableFunc(sedes, func(a, b Sede) int { return cmp.Compare(NombreComparable(a.Nombre), NombreComparable(b.Nombre)) })
+	return sedes, filas.Err()
+}
+
+// sedeConNombre busca una sede por su nombre, sin distinguir mayúsculas,
+// acentos ni signos; 0 si no hay.
+func sedeConNombre(ctx context.Context, tx *sql.Tx, nombre string) (int64, error) {
+	filas, err := tx.QueryContext(ctx, "SELECT id, nombre FROM sede")
+	if err != nil {
+		return 0, fmt.Errorf("buscar sede: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var id int64
+		var guardada string
+		if err := filas.Scan(&id, &guardada); err != nil {
+			return 0, fmt.Errorf("buscar sede: %w", err)
+		}
+		if NombreComparable(guardada) == NombreComparable(nombre) {
+			return id, nil
+		}
+	}
+	return 0, filas.Err()
+}
+
+// insertarSede agrega una sede al catálogo.
+func (r *Repositorio) insertarSede(ctx context.Context, tx *sql.Tx, actor Actor, s Sede) (int64, error) {
+	if err := validacion(ValidarSede(s)); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, "INSERT INTO sede (nombre, domicilio, entidad, contacto, notas, creado_at) VALUES (?, ?, ?, ?, ?, ?)",
+		s.Nombre, nuloSiVacio(s.Domicilio), nuloSiVacio(s.Entidad), nuloSiVacio(s.Contacto), nuloSiVacio(s.Notas), r.marca())
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	return id, r.auditar(ctx, tx, actor, "sede.crear", "sede", id, nil, map[string]any{"nombre": s.Nombre})
+}
+
+// sedePorNombre devuelve la sede con ese nombre, agregándola si no existe.
+func (r *Repositorio) sedePorNombre(ctx context.Context, tx *sql.Tx, actor Actor, s Sede) (int64, error) {
+	id, err := sedeConNombre(ctx, tx, s.Nombre)
+	if err != nil || id != 0 {
+		return id, err
+	}
+	return r.insertarSede(ctx, tx, actor, s)
+}
+
+// CrearSede agrega una sede. Si ya hay una con ese nombre, ErrDuplicado.
+func (r *Repositorio) CrearSede(ctx context.Context, actor Actor, s Sede) (int64, error) {
+	var id int64
+	err := r.operacion(ctx, "crear sede", func(tx *sql.Tx) error {
+		otra, err := sedeConNombre(ctx, tx, s.Nombre)
+		if err != nil {
+			return err
+		}
+		if otra != 0 && s.Nombre != "" {
+			return ErrDuplicado
+		}
+		id, err = r.insertarSede(ctx, tx, actor, s)
+		return err
+	})
+	return id, err
+}
+
+// ActualizarSede cambia los datos de una sede. Se ven en todos los conciertos
+// que la usan.
+func (r *Repositorio) ActualizarSede(ctx context.Context, actor Actor, s Sede) error {
+	return r.operacion(ctx, "actualizar sede", func(tx *sql.Tx) error {
+		if err := validacion(ValidarSede(s)); err != nil {
+			return err
+		}
+		if otra, err := sedeConNombre(ctx, tx, s.Nombre); err != nil {
+			return err
+		} else if otra != 0 && otra != s.ID {
+			return ErrDuplicado
+		}
+		var antes string
+		if err := tx.QueryRowContext(ctx, "SELECT nombre FROM sede WHERE id = ?", s.ID).Scan(&antes); errors.Is(err, sql.ErrNoRows) {
+			return ErrNoEncontrado
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE sede SET nombre = ?, domicilio = ?, entidad = ?, contacto = ?, notas = ? WHERE id = ?",
+			s.Nombre, nuloSiVacio(s.Domicilio), nuloSiVacio(s.Entidad), nuloSiVacio(s.Contacto), nuloSiVacio(s.Notas), s.ID); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "sede.actualizar", "sede", s.ID, map[string]any{"nombre": antes}, map[string]any{"nombre": s.Nombre})
+	})
+}
+
+// BorrarSede quita del catálogo una sede que ningún concierto usa.
+func (r *Repositorio) BorrarSede(ctx context.Context, actor Actor, id int64) error {
+	return r.operacion(ctx, "borrar sede", func(tx *sql.Tx) error {
+		if enUso, err := existe(ctx, tx, "SELECT COUNT(*) FROM concierto WHERE sede_id = ?", id); err != nil {
+			return err
+		} else if enUso {
+			return validacion([]ErrorCampo{{Campo: "sede", Clave: "error.sede_en_uso"}})
+		}
+		var nombre string
+		if err := tx.QueryRowContext(ctx, "SELECT nombre FROM sede WHERE id = ?", id).Scan(&nombre); errors.Is(err, sql.ErrNoRows) {
+			return ErrNoEncontrado
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM sede WHERE id = ?", id); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "sede.borrar", "sede", id, map[string]any{"nombre": nombre}, nil)
+	})
 }
