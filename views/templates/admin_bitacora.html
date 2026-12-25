@@ -42,7 +42,7 @@
   {{- if $v.Total}}<p><a class="boton boton--menor boton--secundario" href="{{$v.CSV}}">{{.T "archivo.descargar_csv"}}</a></p>{{end}}
 </div>
 {{- if $v.Asientos}}
-<div class="tabla-contenedor">
+<div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
 <table class="tabla tabla--compacta bitacora">
   <thead><tr><th scope="col">{{.T "bitacora.momento"}}</th><th scope="col">{{.T "bitacora.quien"}}</th><th scope="col">{{.T "bitacora.accion"}}</th><th scope="col">{{.T "bitacora.sobre"}}</th><th scope="col">{{.T "bitacora.cambios"}}</th></tr></thead>
   <tbody>
@@ -53,8 +53,8 @@
       <td><code>{{.Accion}}</code></td>
       <td>{{if .FiltroDel}}<a href="{{.FiltroDel}}">{{.Entidad}}</a>{{else}}{{.Entidad}}{{end}}</td>
       <td>{{if or .Antes .Despues}}<details class="bitacora__cambios"><summary>{{$.T "bitacora.ver"}}</summary>
-        {{- if .Antes}}<p class="campo__rotulo">{{$.T "bitacora.antes"}}</p><pre>{{.Antes}}</pre>{{end}}
-        {{- if .Despues}}<p class="campo__rotulo">{{$.T "bitacora.despues"}}</p><pre>{{.Despues}}</pre>{{end}}</details>{{end}}</td>
+        {{- if .Antes}}<p class="campo__rotulo">{{$.T "bitacora.antes"}}</p><pre tabindex="0">{{.Antes}}</pre>{{end}}
+        {{- if .Despues}}<p class="campo__rotulo">{{$.T "bitacora.despues"}}</p><pre tabindex="0">{{.Despues}}</pre>{{end}}</details>{{end}}</td>
     </tr>
     {{- end}}
   </tbody>

@@ -34,6 +34,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/jesarx/fimnme/internal/formato"
 )
 
 // clase es el papel de un párrafo en el documento; corresponde a un estilo.
@@ -55,6 +57,7 @@ type parte struct {
 	clase    clase
 	etiqueta string // sólo en claseCampo
 	texto    string
+	marcado  bool // el texto lleva cursivas y negritas (paquete formato)
 }
 
 // Documento acumula las partes de un documento. Se crea con Nuevo y se
@@ -101,12 +104,18 @@ func (d *Documento) Campo(etiqueta, valor string) {
 	d.partes = append(d.partes, parte{clase: claseCampo, etiqueta: etiqueta, texto: valor})
 }
 
-// Parrafo escribe texto corrido. Cada renglón del original es un párrafo; los
+// CampoConFormato es un Campo cuyo valor lleva cursivas y negritas.
+func (d *Documento) CampoConFormato(etiqueta, valor string) {
+	d.Campo(etiqueta, valor)
+	d.partes[len(d.partes)-1].marcado = true
+}
+
+// Parrafo escribe texto corrido, con sus cursivas y negritas. Cada renglón del original es un párrafo; los
 // renglones vacíos no se conservan: la separación la da el estilo.
 func (d *Documento) Parrafo(texto string) {
 	for _, renglon := range renglones(texto) {
 		if strings.TrimSpace(renglon) != "" {
-			d.partes = append(d.partes, parte{clase: claseParrafo, texto: strings.TrimSpace(renglon)})
+			d.partes = append(d.partes, parte{clase: claseParrafo, texto: strings.TrimSpace(renglon), marcado: true})
 		}
 	}
 }
@@ -141,6 +150,9 @@ func (d *Documento) Texto() []byte {
 		if i > 0 && !junto {
 			s.WriteString("\n")
 		}
+		if p.marcado {
+			p.texto = formato.SinMarcas(p.texto)
+		}
 		switch p.clase {
 		case claseTitulo:
 			fmt.Fprintf(&s, "%s\n%s\n", p.texto, strings.Repeat("=", utf8.RuneCountInString(p.texto)))
@@ -174,14 +186,22 @@ func escapar(texto string) string {
 	return salida.String()
 }
 
-// tramo es texto con un mismo formato; sus renglones se separan con <w:br/>.
-func tramo(texto string, negrita bool) string {
+// tramo escribe texto con un mismo formato; sus renglones se separan con
+// <w:br/>.
+func tramo(t formato.Tramo) string {
 	var s strings.Builder
 	s.WriteString("<w:r>")
-	if negrita {
-		s.WriteString("<w:rPr><w:b/></w:rPr>")
+	if t.Negrita || t.Cursiva {
+		s.WriteString("<w:rPr>")
+		if t.Negrita {
+			s.WriteString("<w:b/>")
+		}
+		if t.Cursiva {
+			s.WriteString("<w:i/>")
+		}
+		s.WriteString("</w:rPr>")
 	}
-	for i, renglon := range renglones(texto) {
+	for i, renglon := range renglones(t.Texto) {
 		if i > 0 {
 			s.WriteString("<w:br/>")
 		}
@@ -214,9 +234,16 @@ func (d *Documento) cuerpo() string {
 		}
 		s.WriteString("</w:pPr>")
 		if p.clase == claseCampo {
-			s.WriteString(tramo(p.etiqueta+": ", true))
+			s.WriteString(tramo(formato.Tramo{Texto: p.etiqueta + ": ", Negrita: true}))
 		}
-		s.WriteString(tramo(p.texto, false) + "</w:p>")
+		tramos := []formato.Tramo{{Texto: p.texto}}
+		if p.marcado {
+			tramos = formato.Tramos(p.texto)
+		}
+		for _, t := range tramos {
+			s.WriteString(tramo(t))
+		}
+		s.WriteString("</w:p>")
 	}
 	s.WriteString(`<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1417" w:right="1417" w:bottom="1417" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>`)
 	return s.String()

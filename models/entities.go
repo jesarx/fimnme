@@ -95,6 +95,11 @@ type Edicion struct {
 	Anio     int // p. ej. 2027
 	NombreES string
 	NombreEN string
+	// ForoInicia y ForoTermina son el primer y el último día del foro,
+	// «AAAA-MM-DD»; vacíos si aún no se definen. Son días del calendario, no
+	// instantes: no cambian de zona horaria.
+	ForoInicia  string
+	ForoTermina string
 }
 
 // Nombre devuelve el nombre de la edición en el idioma pedido. Si falta la
@@ -1234,6 +1239,87 @@ type CuentaDePresupuesto struct {
 	Disponible    int // negativo si se redujo el presupuesto tras seleccionar
 	Seleccionadas int
 	Renglones     []RenglonDePresupuesto // uno por agrupación, en el orden del tabulador
+}
+
+// --- Programación del foro (ADR 0038) --------------------------------------------
+
+// Sede es un lugar donde se presentan conciertos. El catálogo es común a
+// todas las ediciones: las sedes se repiten año con año.
+type Sede struct {
+	ID        int64
+	Nombre    string
+	Domicilio string
+	Entidad   string // clave de entidad federativa
+	Contacto  string
+	Notas     string // aforo, piano, montaje
+	Usos      int    // en cuántos conciertos está asignada, de cualquier edición
+}
+
+// ObraDeConcierto es una obra del programa que se va a tocar.
+type ObraDeConcierto struct {
+	// ObraID es la obra de la postulación de donde viene —la del propio
+	// concierto o una seleccionada en Compositores—; 0 si se escribió aquí.
+	ObraID              int64
+	PostulacionID       int64 // la postulación de ObraID; 0 si no hay
+	Titulo              string
+	Compositor          string
+	DuracionMin         int
+	Estreno             string // como en obra.estreno; vacío si no se sabe
+	Nota                string
+	Requerimientos      string
+	Liga                string
+	SemblanzaCompositor string // la escrita aquí o, si no, la de su postulación
+}
+
+// Programacion es cuándo y dónde se presenta un concierto. Se asigna por
+// partes: puede haber fecha sin sede, o al revés.
+type Programacion struct {
+	Fecha  string // «AAAA-MM-DD»
+	Hora   string // «HH:MM», hora del lugar
+	SedeID int64
+	Notas  string // de producción
+}
+
+// Concierto es lo que se presenta en el foro: el de una postulación
+// seleccionada de Intérpretes o uno de asignación directa, que no pasó por la
+// convocatoria. Los datos de quien toca se leen igual en los dos casos; en el
+// primero salen de la postulación y no se editan aquí.
+type Concierto struct {
+	ID        int64
+	EdicionID int64
+	// Postulacion es la seleccionada de donde viene; nil si es de asignación
+	// directa. Trae sólo las obras y los documentos de lo que sigue en el
+	// programa.
+	Postulacion *Postulacion
+
+	Nombre         string
+	Agrupacion     Agrupacion
+	Integrantes    []Integrante
+	Responsable    string
+	Email          string
+	Telefono       string
+	Semblanza      string
+	Requerimientos string
+	Pago           int // el de su agrupación en el tabulador, en pesos; 0 si es directo: se paga fuera del sistema
+
+	Programacion
+	Sede  *Sede // la de SedeID; nil si falta
+	Obras []ObraDeConcierto
+	// Retiradas son las obras de su postulación que se quitaron del programa:
+	// se pueden devolver.
+	Retiradas []ObraDeConcierto
+}
+
+// Directo indica si el concierto es de asignación directa.
+func (c Concierto) Directo() bool { return c.Postulacion == nil }
+
+// Duracion es lo que dura el programa, en minutos.
+func (c Concierto) Duracion() int {
+	total := 0
+	for _, obra := range c.Obras {
+		total += obra.DuracionMin
+	}
+	return total
 }
 
 // UnidadDeEvaluacion es lo que un jurado califica (RN-16). La unidad es

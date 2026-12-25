@@ -1,5 +1,56 @@
 # Notas de versión
 
+## 1.0.0-beta.7 · 25 de diciembre de 2026
+
+Programar el Foro: fechas, sedes, programas y conciertos de asignación directa. Decisiones
+en el [ADR 0038](adr/0038-programacion-del-foro.md).
+
+### Programación, nueva sección del menú
+
+- **Calendario** de las semanas del foro: cada concierto en su día, con color por sede y lo
+  que le falta. Se arrastra a su fecha, o se abre para asignar hora y sede.
+- **Tabla** con lo mismo en orden cronológico, con requerimientos y contacto. Se baja en CSV
+  y se imprime.
+- **Avisa** qué conciertos se empalman, cuáles no están completos y qué obras de Compositores
+  no están en ningún programa.
+- **El programa se edita** sin tocar la postulación: agregar, quitar, ordenar y corregir
+  obras. Los programas de mano salen ya corregidos.
+- **Sedes**: catálogo con domicilio, contacto y notas, que sirve para todos los años.
+- **Conciertos de asignación directa** desde un archivo de texto con todos sus datos: se
+  revisa y se agrega. La pantalla da un ejemplo para llenar. Su pago no se registra: tiene
+  un presupuesto aparte, fuera del sistema.
+
+Se edita desde que cierra la convocatoria de Intérpretes y hasta que se archiva. La ven el
+administrador y la coordinación; sólo el administrador la cambia.
+
+### Cursivas y negritas
+
+- En las **semblanzas y las notas de las obras**, para quien postula y para el
+  administrador: con dos botones, con Ctrl+I y Ctrl+B, o pegando desde Word. Salen en las
+  pantallas, el acuse, el expediente y los documentos de Word.
+
+### En todo el sitio
+
+- El menú sigue el orden del proceso. «Mis postulaciones» ya no aparece para el
+  administrador ni para la coordinación.
+- *Seleccionadas* de Intérpretes muestra el concierto con su fecha y su programa editado.
+- Las tablas anchas se recorren con el teclado y «Mi cuenta» ya cabe en el teléfono.
+
+### En la API
+
+- Trece operaciones nuevas en `/ediciones/{id}/conciertos`, `/ediciones/{id}/programas`,
+  `/conciertos` y `/sedes`.
+- La edición tiene `foro_inicia` y `foro_termina`. Al editarla hay que enviarlos: si se
+  omiten, se borran.
+
+### Al actualizar
+
+`make deploy` aplica la **migración 0015**. La edición de 2027 queda con sus días (del 5 al
+21 de noviembre) y lo ya seleccionado en Intérpretes recibe su concierto. Los asteriscos que
+alguien haya escrito como `*así*` en una semblanza o una nota se verán como cursivas.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.7`.
+
 ## 1.0.0-beta.6 · 25 de diciembre de 2026
 
 Seleccionar con el presupuesto a la vista, y salidas para quienes producen el Foro.

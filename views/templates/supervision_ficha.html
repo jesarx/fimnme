@@ -1,25 +1,19 @@
 {{- /*
-  Ficha de una postulación seleccionada, con lo que cada área necesita en su
-  propio apartado: el programa de mano (edición), el concierto y el contacto
-  (producción), el pago (contabilidad) y los documentos. Se pasa de una a la
-  siguiente sin volver a la lista. Recibe en .Datos una vistaFichaSeleccionada.
+  Ficha de una postulación seleccionada en Compositores, con lo que cada área
+  necesita en su propio apartado: el programa de mano (edición), el contacto y
+  los requerimientos (producción) y los documentos. Se pasa de una a la
+  siguiente sin volver a la lista. En Intérpretes, la ficha es la de su
+  concierto (programacion_concierto.html). Recibe en .Datos una
+  vistaFichaSeleccionada.
 */ -}}
 {{define "banda"}}
 <div class="banda">
   <div class="ancho">
     <p class="banda__ante">{{.Datos.Titulo}} · {{.Datos.Edicion}}</p>
     <h1 class="banda__titulo">{{.Datos.Nombre}}</h1>
-    <p class="banda__entrada"><span class="estado estado--abierta">{{.T "resultado.seleccionada"}}</span> <span>{{.Datos.Folio}}</span>{{if .Datos.Agrupacion}} <span>{{.T .Datos.Agrupacion}}</span>{{end}}</p>
+    <p class="banda__entrada"><span class="estado estado--abierta">{{.T "resultado.seleccionada"}}</span> <span>{{.Datos.Folio}}</span></p>
   </div>
 </div>
-{{end}}
-
-{{define "datos_de_ficha"}}
-<dl class="ficha-datos">
-  {{- range .}}
-  <div><dt>{{.Etiqueta}}</dt><dd>{{if .Enlace}}<a href="{{.Enlace}}">{{.Texto}}</a>{{else}}{{.Texto}}{{end}}</dd></div>
-  {{- end}}
-</dl>
 {{end}}
 
 {{define "contenido"}}
@@ -37,7 +31,6 @@
     <ul>
       <li><a href="#programa">{{.T "ficha.programa_de_mano"}}</a></li>
       <li><a href="#produccion">{{.T "ficha.produccion"}}</a></li>
-      {{- if $v.Pago}}<li><a href="#pago">{{.T "nomina.pago"}}</a></li>{{end}}
       <li><a href="#documentos">{{.T "seccion.documentos"}}</a></li>
       <li><a href="{{$v.Revision}}">{{.T "ficha.ver_revision"}}</a></li>
     </ul>
@@ -49,73 +42,35 @@
         <h2 class="titulo-seccion" id="t-programa">{{.T "ficha.programa_de_mano"}}</h2>
         <p class="descargas__botones"><a class="boton boton--menor" href="{{$v.Descargas.ProgramaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.ProgramaTxt}}">{{.T "ficha.texto"}}</a></p>
       </div>
-      {{- if $v.Integrantes}}
-      <h3 class="ficha__apartado">{{.T "campo.integrantes"}}</h3>
-      <ul class="ficha__integrantes">{{range $v.Integrantes}}<li>{{.Nombre}} <span class="lista-fija__detalle">{{.Instrumento}}</span></li>{{end}}</ul>
-      {{- end}}
       <h3 class="ficha__apartado">{{.T "ficha.programa"}} <span class="nota">{{.T "supervision.minutos" (printf "%d" $v.Duracion)}}</span></h3>
       {{- range $v.Obras}}
       <article class="ficha__obra">
-        <h4><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}</h4>
+        <h4><cite>{{.Titulo}}</cite></h4>
+        {{template "se_toca_en" (dict "P" $ "O" .)}}
         <p class="nota">{{.Detalle}}{{if .Liga}} · <a href="{{.Liga}}" target="_blank" rel="noopener noreferrer">{{$.T "ficha.escuchar"}}</a>{{end}}</p>
-        {{- if .Nota}}<p class="ficha__texto">{{.Nota}}</p>{{end}}
+        {{- if .Nota}}<p class="ficha__texto">{{formato .Nota}}</p>{{end}}
       </article>
       {{- end}}
       <h3 class="ficha__apartado">{{.T "ficha.semblanza"}}</h3>
-      <p class="ficha__texto">{{$v.Semblanza}}</p>
-      {{- if $v.Compositores}}
-      <h3 class="ficha__apartado">{{.T "ficha.semblanzas_compositores"}}</h3>
-      {{- range $v.Compositores}}
-      <article class="ficha__obra"><h4>{{.Nombre}}</h4><p class="ficha__texto">{{.Texto}}</p></article>
-      {{- end}}
-      {{- end}}
+      <p class="ficha__texto">{{formato $v.Semblanza}}</p>
     </section>
 
     <section class="grupo" id="produccion" aria-labelledby="t-produccion">
       <h2 class="titulo-seccion" id="t-produccion">{{.T "ficha.produccion"}}</h2>
-      {{- if $v.Concierto}}
-      <h3 class="ficha__apartado">{{.T "ficha.concierto"}}</h3>
-      {{template "datos_de_ficha" $v.Concierto}}
-      {{- end}}
       <h3 class="ficha__apartado">{{.T "ficha.contacto"}}</h3>
       {{template "datos_de_ficha" $v.Contacto}}
       <h3 class="ficha__apartado">{{.T "campo.obra.requerimientos_tecnicos"}}</h3>
-      {{- if $v.Requerimientos}}<p class="ficha__texto">{{$v.Requerimientos}}</p>{{end}}
       {{- range $v.Obras}}{{if .Requerimientos}}
       <article class="ficha__obra"><h4><cite>{{.Titulo}}</cite></h4><p class="ficha__texto">{{.Requerimientos}}</p></article>
       {{- end}}{{end}}
-      {{- if $v.Videos}}
-      <h3 class="ficha__apartado">{{.T "campo.videos"}}</h3>
-      <ol class="lista-fija">{{range $v.Videos}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></li>{{end}}</ol>
-      {{- end}}
     </section>
-
-    {{- if $v.Pago}}
-    <section class="grupo" id="pago" aria-labelledby="t-pago">
-      <h2 class="titulo-seccion" id="t-pago">{{.T "nomina.pago"}}</h2>
-      {{template "datos_de_ficha" $v.Pago}}
-    </section>
-    {{- end}}
 
     <section class="grupo" id="documentos" aria-labelledby="t-documentos">
       <div class="con-accion">
         <h2 class="titulo-seccion" id="t-documentos">{{.T "seccion.documentos"}}</h2>
         <p class="descargas__botones"><a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaDocx}}">{{.T "ficha.completa"}}: Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Descargas.CompletaTxt}}">{{.T "ficha.texto"}}</a> <a class="boton boton--menor boton--secundario" href="{{$v.Expediente}}" target="_blank" rel="noopener">{{.T "ficha.expediente"}}</a></p>
       </div>
-      {{- range $v.Documentos}}
-      <h3 class="documentos__grupo">{{.Titulo}}</h3>
-      {{- range .Requisitos}}{{if .Documentos}}
-      <div class="requisito">
-        <h4 class="requisito__titulo">{{.Etiqueta}}</h4>
-        {{- range .Documentos}}
-        <div class="documento-revision documento-revision--entregado">
-          <p class="documento-revision__cabeza"><span class="documento-revision__nombre">{{.Nombre}}</span> <span class="entregado__detalle">{{.Tamano}}</span></p>
-          {{template "visor" (dict "P" $ "D" .)}}
-        </div>
-        {{- end}}
-      </div>
-      {{- end}}{{end}}
-      {{- end}}
+      {{template "documentos_de_ficha" (dict "P" . "Documentos" $v.Documentos)}}
     </section>
   </div>
 </div>

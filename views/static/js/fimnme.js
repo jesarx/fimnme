@@ -10,6 +10,10 @@
  *   2. Avisa cuando un guardado automático falla, y no deja ir lo capturado;
  *      llena la barra de progreso de las subidas y sube, con un solo botón,
  *      todos los archivos elegidos.
+ *      En el calendario de la programación, abre el panel de un concierto sin
+ *      recargar y deja arrastrarlo a otro día.
+ *      En las semblanzas y las notas, pone cursivas y negritas con un botón,
+ *      las conserva al pegar desde Word y muestra cómo se verán.
  *   3. Muestra las horas en la hora local de quien mira.
  *
  * La CSP no admite código en línea: por eso todo está aquí, y htmx se usa
@@ -535,6 +539,283 @@
   document.addEventListener("htmx:afterSettle", contarSeleccion); // tras filtrar
   window.addEventListener("pageshow", contarSeleccion);
   contarSeleccion();
+
+  /* --- 2z. Calendario de la programación -------------------------------- */
+
+  // El panel de un concierto se abre sobre el calendario sin recargarlo. Sin
+  // JavaScript, el mismo enlace carga la página con el panel ya abierto.
+  var panel = document.getElementById("panel-concierto");
+  if (panel && panel.showModal) {
+    var panelEscrito = false; // hay algo escrito en su formulario
+    panel.addEventListener("input", function () { panelEscrito = true; });
+
+    // Llegó abierto en la página: se vuelve a abrir como ventana modal. Se
+    // quita el atributo en vez de cerrarlo, para no avisar de un cierre.
+    if (panel.open) {
+      panel.removeAttribute("open");
+      panel.showModal();
+    }
+
+    document.addEventListener("click", function (evento) {
+      if (evento.button !== 0 || evento.ctrlKey || evento.metaKey || evento.shiftKey) return;
+      var enlace = evento.target.closest ? evento.target.closest("a[data-panel]") : null;
+      if (enlace) {
+        evento.preventDefault();
+        fetch(enlace.getAttribute("data-panel"), { credentials: "same-origin" }).then(function (respuesta) {
+          // Se acabó la sesión, o el concierto ya no existe: que lo diga la página.
+          if (!respuesta.ok || respuesta.redirected) throw new Error("panel");
+          return respuesta.text();
+        }).then(function (html) {
+          panel.innerHTML = html;
+          panelEscrito = false;
+          panel.scrollTop = 0;
+          panel.showModal();
+        }).catch(function () { window.location.assign(enlace.href); });
+        return;
+      }
+      if (evento.target.closest && evento.target.closest("[data-cerrar-panel]")) {
+        evento.preventDefault();
+        panel.close();
+        return;
+      }
+      // Un clic fuera del cajón lo cierra, salvo que haya algo escrito.
+      if (evento.target === panel && !panelEscrito && evento.clientX < panel.getBoundingClientRect().left) panel.close();
+    });
+
+    // Al cerrarlo, la dirección vuelve a ser la del calendario. Si la página
+    // es la respuesta a un formulario rechazado, se carga de nuevo.
+    panel.addEventListener("close", function () {
+      var cerrar = panel.querySelector("[data-cerrar-panel]");
+      if (!cerrar) return;
+      var destino = new URL(cerrar.href);
+      if (destino.pathname !== window.location.pathname) window.location.assign(destino.href);
+      else if (/[?&]concierto=/.test(window.location.search)) window.history.replaceState(null, "", destino.href);
+    });
+  }
+
+  // Arrastrar un concierto a otro día. Conserva la hora, la sede y las notas;
+  // lo decide el servidor, igual que con el formulario.
+  var mover = document.getElementById("mover-concierto");
+  if (mover) {
+    var arrastrado = null;
+    var destinoDe = function (evento) {
+      return arrastrado && evento.target.closest ? evento.target.closest("[data-dia]") : null;
+    };
+    var marcar = function (destino) {
+      Array.prototype.forEach.call(document.querySelectorAll("[data-dia]"), function (dia) {
+        dia.classList.toggle(dia.classList.contains("dia") ? "dia--destino" : "bandeja-foro--destino", dia === destino);
+      });
+    };
+    document.addEventListener("dragstart", function (evento) {
+      arrastrado = evento.target.closest ? evento.target.closest("[data-concierto]") : null;
+      if (!arrastrado) return;
+      evento.dataTransfer.effectAllowed = "move";
+      evento.dataTransfer.setData("text/plain", arrastrado.getAttribute("data-concierto"));
+      arrastrado.classList.add("concierto--arrastrado");
+    });
+    document.addEventListener("dragover", function (evento) {
+      if (!arrastrado) return;
+      var destino = destinoDe(evento);
+      if (destino) evento.preventDefault();
+      marcar(destino);
+    });
+    document.addEventListener("drop", function (evento) {
+      var destino = destinoDe(evento);
+      if (!destino) return;
+      evento.preventDefault();
+      if (destino.contains(arrastrado)) return;
+      mover.setAttribute("action", "/programacion/conciertos/" + arrastrado.getAttribute("data-concierto") + "/fecha");
+      mover.elements.fecha.value = destino.getAttribute("data-dia");
+      mover.submit();
+    });
+    document.addEventListener("dragend", function () {
+      if (arrastrado) arrastrado.classList.remove("concierto--arrastrado");
+      arrastrado = null;
+      marcar(null);
+    });
+  }
+
+  /* --- Cursivas y negritas ---------------------------------------------- */
+
+  // Las semblanzas y las notas de las obras llevan su formato con asteriscos.
+  // Las reglas son las de internal/formato/formato.go: la marca que abre va
+  // pegada a la palabra que sigue, la que cierra a la anterior, y las dos en
+  // el mismo renglón.
+
+  function asteriscos(texto, i) {
+    var n = 0;
+    while (texto[i + n] === "*") n++;
+    return n;
+  }
+
+  function esDePalabra(caracter) {
+    // Una letra cambia entre mayúscula y minúscula; un número es un número.
+    return !!caracter && (caracter.toLowerCase() !== caracter.toUpperCase() || /[0-9]/.test(caracter));
+  }
+
+  function cierreDeMarca(texto, desde, marca) {
+    for (var j = desde; j < texto.length && texto[j] !== "\n"; ) {
+      if (texto[j] !== "*") { j++; continue; }
+      var seguidos = asteriscos(texto, j);
+      if (j > desde && !/\s/.test(texto[j - 1]) && !esDePalabra(texto[j + seguidos])) {
+        if (seguidos === marca) return j;
+        if (seguidos === 3) return j + 3 - marca;
+      }
+      j += seguidos;
+    }
+    return -1;
+  }
+
+  // Escribe el texto con su formato dentro de destino. Son nodos de texto,
+  // nunca HTML. Devuelve si había algún formato.
+  function escribirConFormato(destino, texto) {
+    var inicio = 0, i = 0, hay = false;
+    while (i < texto.length) {
+      if (texto[i] !== "*") { i++; continue; }
+      var seguidos = asteriscos(texto, i), marca = 0, fin = -1;
+      var despues = texto[i + seguidos];
+      if (seguidos <= 3 && despues && !/\s/.test(despues) && !esDePalabra(texto[i - 1])) {
+        for (marca = seguidos; marca > 0; marca--) {
+          fin = cierreDeMarca(texto, i + marca, marca);
+          if (fin >= 0) break;
+        }
+      }
+      if (fin < 0) { i += seguidos; continue; }
+      destino.append(texto.slice(inicio, i));
+      var dentro = document.createElement(marca >= 2 ? "strong" : "em");
+      destino.append(dentro);
+      if (marca === 3) dentro = dentro.appendChild(document.createElement("em"));
+      escribirConFormato(dentro, texto.slice(i + marca, fin));
+      hay = true;
+      i = inicio = fin + marca;
+    }
+    destino.append(texto.slice(inicio));
+    return hay;
+  }
+
+  function mostrarFormato(area) {
+    var vista = document.querySelector('[data-vista="' + area.id + '"]');
+    if (!vista) return;
+    var texto = vista.lastElementChild;
+    texto.textContent = "";
+    vista.hidden = !escribirConFormato(texto, area.value);
+  }
+
+  function mostrarFormatos() {
+    document.querySelectorAll("[data-vista]").forEach(function (vista) {
+      var area = document.getElementById(vista.getAttribute("data-vista"));
+      if (area) mostrarFormato(area);
+    });
+  }
+
+  // Sustituye lo seleccionado. insertText conserva el «deshacer» del navegador
+  // y avisa del cambio, como si se hubiera tecleado.
+  function reemplazar(area, texto) {
+    area.focus();
+    if (document.execCommand("insertText", false, texto)) return;
+    area.setRangeText(texto, area.selectionStart, area.selectionEnd, "end");
+    area.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  // Pone o quita una marca a lo seleccionado, renglón por renglón y sin los
+  // espacios de los lados.
+  function marcar(area, marca) {
+    var inicio = area.selectionStart, elegido = area.value.slice(inicio, area.selectionEnd);
+    var largo = marca.length;
+    var antes = area.value.slice(0, inicio), despues = area.value.slice(area.selectionEnd);
+    // Ya está marcado, con los asteriscos justo fuera de la selección.
+    var fuera = (/\*+$/.exec(antes) || [""])[0].length;
+    var final = (/^\*+/.exec(despues) || [""])[0].length;
+    var tiene = function (n) { return n === largo || n === 3; };
+    if (elegido && tiene(fuera) && tiene(final)) {
+      area.setSelectionRange(inicio - largo, area.selectionEnd + largo);
+      reemplazar(area, elegido);
+      area.setSelectionRange(inicio - largo, inicio - largo + elegido.length);
+      return;
+    }
+    var nuevo = elegido.split("\n").map(function (renglon) {
+      var partes = /^(\s*)(.*?)(\s*)$/.exec(renglon);
+      return partes[2] ? partes[1] + marca + partes[2] + marca + partes[3] : renglon;
+    }).join("\n");
+    if (!elegido) nuevo = marca + marca;
+    if (area.maxLength > 0 && area.value.length - elegido.length + nuevo.length > area.maxLength) return;
+    reemplazar(area, nuevo);
+    if (!elegido) {
+      area.setSelectionRange(inicio + largo, inicio + largo); // a escribir en medio
+    } else if (nuevo.indexOf("\n") < 0) {
+      var adentro = inicio + nuevo.indexOf(marca) + largo;
+      area.setSelectionRange(adentro, adentro + elegido.trim().length);
+    }
+  }
+
+  // Convierte lo copiado de Word o de una página en texto con asteriscos.
+  // Devuelve "" si no traía cursivas ni negritas.
+  function textoConMarcas(html) {
+    var salida = "", hay = false;
+    // DOMParser no ejecuta ni descarga nada de lo que interpreta.
+    var pagina = new DOMParser().parseFromString(html, "text/html");
+    function recorrer(nodo, negrita, cursiva) {
+      nodo.childNodes.forEach(function (hijo) {
+        if (hijo.nodeType === Node.TEXT_NODE) {
+          var partes = /^(\s*)([\s\S]*?)(\s*)$/.exec(hijo.data.replace(/\s+/g, " "));
+          var marca = (negrita ? "**" : "") + (cursiva ? "*" : "");
+          if (!partes[2]) { salida += partes[1] && salida && !/\s$/.test(salida) ? " " : ""; return; }
+          if (partes[1] && salida && !/\s$/.test(salida)) salida += " ";
+          // Dos trozos seguidos con el mismo formato son uno solo.
+          var previo = salida.replace(/ $/, "");
+          if (marca && previo.slice(-marca.length) === marca && !/\*$/.test(previo.slice(0, -marca.length))) {
+            salida = previo.slice(0, -marca.length) + salida.slice(previo.length) + partes[2] + marca;
+          } else {
+            salida += marca + partes[2] + marca;
+          }
+          salida += partes[3];
+          hay = hay || marca !== "";
+          return;
+        }
+        if (hijo.nodeType !== Node.ELEMENT_NODE || /^(STYLE|SCRIPT|TITLE)$/.test(hijo.tagName)) return;
+        if (hijo.tagName === "BR") { salida += "\n"; return; }
+        var peso = hijo.style.fontWeight, estilo = hijo.style.fontStyle;
+        var bloque = /^(P|DIV|LI|H[1-6]|TR|BLOCKQUOTE)$/.test(hijo.tagName);
+        if (bloque && salida && !/\n$/.test(salida)) salida += "\n";
+        recorrer(hijo,
+          peso ? peso === "bold" || parseInt(peso, 10) >= 600 : negrita || /^(B|STRONG)$/.test(hijo.tagName),
+          estilo ? estilo !== "normal" : cursiva || /^(I|EM|CITE)$/.test(hijo.tagName));
+        if (bloque) salida += "\n";
+      });
+    }
+    recorrer(pagina.body, false, false);
+    return hay ? salida.replace(/[ \t]+\n/g, "\n").trim() : "";
+  }
+
+  function conFormato(elemento) {
+    return elemento && elemento.tagName === "TEXTAREA" && elemento.id &&
+      document.querySelector('.formato[data-para="' + elemento.id + '"]');
+  }
+
+  document.addEventListener("click", function (evento) {
+    var boton = evento.target.closest(".formato__boton");
+    if (!boton) return;
+    marcar(document.getElementById(boton.parentNode.getAttribute("data-para")), boton.getAttribute("data-marca"));
+  });
+  document.addEventListener("keydown", function (evento) {
+    if (!(evento.ctrlKey || evento.metaKey) || evento.altKey || evento.shiftKey || !conFormato(evento.target)) return;
+    var marca = { b: "**", i: "*" }[evento.key.toLowerCase()];
+    if (!marca) return;
+    evento.preventDefault();
+    marcar(evento.target, marca);
+  });
+  document.addEventListener("paste", function (evento) {
+    if (!conFormato(evento.target) || !evento.clipboardData) return;
+    var texto = textoConMarcas(evento.clipboardData.getData("text/html"));
+    if (!texto) return; // sin formato, se pega como siempre
+    evento.preventDefault();
+    reemplazar(evento.target, texto);
+  });
+  document.addEventListener("input", function (evento) {
+    if (conFormato(evento.target)) mostrarFormato(evento.target);
+  });
+  document.addEventListener("htmx:afterSettle", mostrarFormatos);
+  mostrarFormatos();
 
   /* --- 3. Horas en la hora local --------------------------------------- */
 

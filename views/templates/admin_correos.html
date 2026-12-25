@@ -15,7 +15,7 @@
 
 {{define "contenido"}}
 <p class="migas"><a href="/administracion">← {{.T "admin.titulo"}}</a></p>
-<div class="tabla-contenedor">
+<div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
 <table class="tabla tabla--compacta">
   <thead><tr><th scope="col">{{.T "correo.plantilla"}}</th><th scope="col">{{.T "cuenta.idioma_es"}}</th><th scope="col">{{.T "cuenta.idioma_en"}}</th></tr></thead>
   <tbody>

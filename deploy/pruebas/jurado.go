@@ -198,7 +198,7 @@ func prepararEvaluacion(ctx context.Context, repo *models.Repositorio, cfg model
 		}
 		// El tercero se excusa de una en Intérpretes: así se ve cómo queda un
 		// resultado con dos calificaciones.
-		if err := calificar(ctx, repo, cfg, id, i, i == 1 && cfg.Convocatoria.Tipo == models.TipoInterpretes); err != nil {
+		if err := calificar(ctx, repo, cfg, id, i, i == 1 && cfg.Convocatoria.Tipo == models.TipoInterpretes, nil); err != nil {
 			return fmt.Errorf("calificar como %s: %w", jurados[i+1].correo, err)
 		}
 	}
@@ -225,7 +225,8 @@ func observacionDePrueba(ctx context.Context, repo *models.Repositorio, revisor 
 // calificar envía las calificaciones que le falten a un jurado simulado. Los
 // puntajes salen del lugar de cada unidad en la lista: son siempre los mismos
 // y no todos iguales. Con seExcusa, la primera vez se excusa de la última.
-func calificar(ctx context.Context, repo *models.Repositorio, cfg models.ConfiguracionConvocatoria, juradoID int64, turno int, seExcusa bool) error {
+// solo limita a unas postulaciones; nil = todas.
+func calificar(ctx context.Context, repo *models.Repositorio, cfg models.ConfiguracionConvocatoria, juradoID int64, turno int, seExcusa bool, solo map[int64]bool) error {
 	acceso := repo.ParaJurado(juradoID)
 	actor := models.Actor{UsuarioID: juradoID, Perfil: string(models.PerfilJurado)}
 	unidades, err := acceso.Unidades(ctx, cfg.Convocatoria.ID)
@@ -234,7 +235,7 @@ func calificar(ctx context.Context, repo *models.Repositorio, cfg models.Configu
 	}
 	primeraVez := !slices.ContainsFunc(unidades, func(u models.UnidadPropia) bool { return u.Iniciada })
 	for i, u := range unidades {
-		if u.Iniciada {
+		if u.Iniciada || (solo != nil && !solo[u.PostulacionID]) {
 			continue
 		}
 		if seExcusa && primeraVez && len(unidades) > 1 && i == len(unidades)-1 {

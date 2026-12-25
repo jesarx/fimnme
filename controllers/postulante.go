@@ -119,6 +119,7 @@ type vistaCampo struct {
 	Texto          string // el valor tal como se lee: el nombre de la opción elegida
 	Obligatorio    bool
 	Longitud       int
+	ConFormato     bool // admite cursivas y negritas
 	Opciones       []vistaOpcion
 	Sugerencias    string // id de la lista de valores que se ofrecen al escribir
 	Editable       bool
@@ -438,13 +439,16 @@ func (a *App) campoDeVista(idioma string, ab *postulacionAbierta, def models.Def
 	}
 	c.Obligatorio = def.Obligatorio || def.Condicion != ""
 	c.DeOtraDotacion = def.Condicion == models.CondicionOtraDotacion
-	c.Texto = c.Valor
+	c.Texto, c.ConFormato = c.Valor, models.AdmiteFormato(def.Ruta)
 
 	switch def.Tipo {
 	case models.CampoTextoLargo:
 		c.Control = "area"
 		maximo := a.vistas.T(idioma, "form.maximo_caracteres", def.Longitud)
 		c.Ayuda = strings.TrimSpace(c.Ayuda + " " + maximo)
+		if c.ConFormato {
+			c.Ayuda += " " + a.vistas.T(idioma, "formato.ayuda")
+		}
 	case models.CampoEntero, models.CampoAnio:
 		c.Numerico = true
 	case models.CampoDecimal:

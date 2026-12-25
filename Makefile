@@ -91,9 +91,11 @@ deploy: build
 
 ## postulaciones-de-prueba: en un VPS de PRUEBAS, crea revisores y postulaciones para ensayar la revisión documental.
 ## jurado-de-prueba: en un VPS de PRUEBAS, crea tres jurados y pasa las convocatorias a evaluación.
+## programacion-de-prueba: en un VPS de PRUEBAS, cierra Intérpretes con postulaciones seleccionadas y agrega conciertos directos.
 postulaciones-de-prueba: ETAPA = revision
 jurado-de-prueba: ETAPA = jurado
-postulaciones-de-prueba jurado-de-prueba:
+programacion-de-prueba: ETAPA = programacion
+postulaciones-de-prueba jurado-de-prueba programacion-de-prueba:
 	@test -n "$(VPS)" -a -n "$(CLAVE)" || (echo "Ejemplo: make $@ VPS=usuario@host CLAVE=contraseña-de-las-cuentas"; exit 1)
 	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build $(BANDERAS) -o $(BIN)/fimnme-pruebas ./deploy/pruebas
 	ssh $(VPS) 'mkdir -p -m 0700 /tmp/fimnme-pruebas'

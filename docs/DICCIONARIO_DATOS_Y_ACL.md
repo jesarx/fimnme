@@ -1,12 +1,12 @@
 # Diccionario de datos y control de acceso (DICCIONARIO_DATOS_Y_ACL)
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Documento 02b · Versión 1.0.0-beta.1
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Documento 02b · Versión 1.0.0-beta.7
 
 Es el documento al que remite el perfil de dominio (§2.B) para los perfiles y sus
 permisos, en el formato común de los sistemas de la CNMO. Tiene dos partes:
 
 - **I. Diccionario de datos:** cada tabla y cada columna del esquema vigente, después
-  de la migración 0010.
+  de la migración 0015.
 - **II. Control de acceso:** perfiles, cómo se obtienen, las reglas de visibilidad, y la
   matriz de quién puede hacer cada operación de la API y abrir cada página.
 
@@ -171,6 +171,8 @@ Una edición anual del Foro (p. ej. la 49.ª, 2027).
 | `anio` | INTEGER | no |  | 2027. |
 | `nombre_es` | TEXT | no |  |  |
 | `nombre_en` | TEXT | no |  |  |
+| `foro_inicia` | TEXT | sí |  | Primer día del foro, «AAAA-MM-DD» (es un día, no un instante). Los dos o ninguno. |
+| `foro_termina` | TEXT | sí |  | Último día del foro; tres semanas después, como máximo. |
 | `creado_at` | TEXT | no |  | Alta del registro. |
 
 *Únicos:* (numero).
@@ -723,6 +725,96 @@ Puntaje de una evaluación en un criterio, entero en la escala del criterio (un 
 | `criterio_id` (llave) | INTEGER | no |  | → `criterio_evaluacion`. |
 | `puntaje` | INTEGER | no |  | Entero dentro de la escala del criterio. |
 
+### Programación del foro
+
+Lo que se va a presentar, ya cerrada la convocatoria (ADR 0038). La postulación no se
+toca: es lo que calificó el jurado.
+
+#### `sede`
+
+Catálogo de sedes, común a todas las ediciones.
+
+*Clase:* configuración. `contacto` puede llevar datos de una persona.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `nombre` | TEXT | no |  | Sin distinguir mayúsculas. |
+| `domicilio` | TEXT | sí |  |  |
+| `entidad` | TEXT | sí |  | Clave de la entidad federativa. |
+| `contacto` | TEXT | sí |  | Con quién tratar en la sede. |
+| `notas` | TEXT | sí |  | Aforo, piano, montaje. |
+| `creado_at` | TEXT | no |  | Alta del registro. |
+
+*Únicos:* (nombre).
+
+#### `concierto`
+
+Un concierto del foro. Uno por postulación seleccionada en Intérpretes, creado al seleccionarla, o de asignación directa (`postulacion_id` nulo).
+
+*Clase:* datos personales. De `nombre` a `requerimientos` sólo se llenan en los de asignación directa: los de una postulación se leen de ella, para no repetir datos personales.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `edicion_id` | INTEGER | no |  | → `edicion`. |
+| `postulacion_id` | INTEGER | sí |  | Nulo: asignación directa. → `postulacion`, se borra con ella. |
+| `nombre` | TEXT | sí |  | Quién toca, como sale en el programa. |
+| `responsable` | TEXT | sí |  | Con quién tratarlo. |
+| `email` | TEXT | sí |  |  |
+| `telefono` | TEXT | sí |  |  |
+| `semblanza` | TEXT | sí |  |  |
+| `requerimientos` | TEXT | sí |  | Requerimientos técnicos. |
+| `fecha` | TEXT | sí |  | «AAAA-MM-DD», un día del foro. |
+| `hora` | TEXT | sí |  | «HH:MM», hora del lugar. |
+| `sede_id` | INTEGER | sí |  | → `sede`. |
+| `notas` | TEXT | sí |  | De producción; no salen en el programa de mano. |
+| `creado_at` | TEXT | no |  | Alta del registro. |
+| `actualizado_at` | TEXT | no |  | Última modificación. |
+
+*Únicos:* (postulacion_id).  
+*Restricciones:* `postulacion_id` o `nombre`, al menos uno.
+
+#### `concierto_integrante`
+
+Quiénes tocan en un concierto de asignación directa.
+
+*Clase:* datos personales.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `concierto_id` | INTEGER | no |  | → `concierto`, se borra con él. |
+| `orden` | INTEGER | no | `0` | Posición en la lista. |
+| `nombre` | TEXT | no |  |  |
+| `instrumento` | TEXT | no |  |  |
+
+*Únicos:* (concierto_id, orden).
+
+#### `concierto_obra`
+
+El programa que se va a tocar. Nace como copia del de la postulación y se edita por separado.
+
+*Clase:* datos personales (nombre y semblanza de quien compone).
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `concierto_id` | INTEGER | no |  | → `concierto`, se borra con él. |
+| `orden` | INTEGER | no | `0` | Lugar en el programa. |
+| `obra_id` | INTEGER | sí |  | De qué obra viene, si viene de alguna. → `obra`, se pone en nulo si se borra. |
+| `titulo` | TEXT | no |  |  |
+| `compositor` | TEXT | sí |  |  |
+| `duracion_min` | INTEGER | no | `0` | En minutos; 0 = sin especificar. |
+| `estreno` | TEXT | sí |  | Valores: `estreno_mundial`, `estreno_mexico`, `no_es_estreno`. |
+| `nota_obra` | TEXT | sí |  | Nota al programa. |
+| `requerimientos` | TEXT | sí |  | Requerimientos técnicos de la obra. |
+| `liga_media` | TEXT | sí |  | Audio o video de la obra. |
+| `semblanza_compositor` | TEXT | sí |  | Nula: se lee de la postulación de la que viene la obra. |
+
+*Únicos:* (concierto_id, orden).  
+*Restricciones:* `duracion_min >= 0`.
+
 ### Archivo y descargas
 
 #### `indice_busqueda`
@@ -1089,8 +1181,8 @@ después.
    reservados.
 5. **La nómina sale a la exportación pública sólo por acción explícita del
    administrador**, después del cierre y por la API: ninguna pantalla publica.
-   La selección, el presupuesto y los pagos no llegan nunca al jurado, a la
-   revisión ni a quien postula.
+   La selección, el presupuesto, los pagos y la programación no llegan nunca al
+   jurado, a la revisión ni a quien postula.
 6. **Toda descarga queda registrada** (`descarga`), y toda operación en la bitácora
    (`auditoria`).
 
@@ -1180,6 +1272,19 @@ Respuestas de acceso:
 | `GET /api/v1/convocatorias/{id}/nomina` | Admin, Observador |
 | `GET /api/v1/postulaciones/{id}/ficha` | Admin, Observador; sólo de seleccionadas |
 | `GET /api/v1/convocatorias/{id}/fichas` | Admin, Observador |
+| `GET /api/v1/ediciones/{id}/conciertos` | Admin, Observador |
+| `POST /api/v1/ediciones/{id}/conciertos` | Admin, con la programación abierta |
+| `GET /api/v1/ediciones/{id}/programas` | Admin, Observador |
+| `GET /api/v1/conciertos/{id}` | Admin, Observador |
+| `PUT /api/v1/conciertos/{id}` | Admin, con la programación abierta; sólo de asignación directa |
+| `DELETE /api/v1/conciertos/{id}` | Admin, con la programación abierta; sólo de asignación directa |
+| `PUT /api/v1/conciertos/{id}/programacion` | Admin, con la programación abierta |
+| `PUT /api/v1/conciertos/{id}/programa` | Admin, con la programación abierta |
+| `GET /api/v1/conciertos/{id}/ficha` | Admin, Observador |
+| `GET /api/v1/sedes` | Admin, Observador |
+| `POST /api/v1/sedes` | Admin |
+| `PUT /api/v1/sedes/{id}` | Admin |
+| `DELETE /api/v1/sedes/{id}` | Admin; sólo si ningún concierto la usa |
 | `GET /api/v1/archivo` | Según alcance (§II.4) |
 | `GET /api/v1/folios/{folio}` | Ver postulación (§II.3) |
 | `GET /api/v1/vistas` | Cualquier sesión (las propias) |
@@ -1230,6 +1335,7 @@ Respuestas de acceso:
 | `/revision…` | Revisor (de la convocatoria), Admin; Observador en lectura |
 | `/evaluacion…` | Jurado (de la convocatoria) |
 | `/supervision…` | Admin, Observador. Seleccionar y retirar lo publicado: sólo Admin |
+| `/programacion…` | Admin, Observador. Asignar fechas y sedes, editar programas y agregar conciertos: sólo Admin, desde que cierra Intérpretes y hasta que se archiva |
 | `/administracion…` | Admin. El Observador ve, sin formularios, ediciones, convocatorias, cuentas y la bitácora; la importación asistida y la anonimización ARCO son sólo del Admin |
 | `/archivo…` | Según alcance (§II.4) |
 

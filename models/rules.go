@@ -19,6 +19,7 @@
 package models
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"math"
@@ -439,7 +440,45 @@ func ValidarEdicion(e Edicion) []ErrorCampo {
 	if e.Anio < 1900 || e.Anio > 2200 {
 		errores = append(errores, ErrorCampo{Campo: "anio", Clave: "error.edicion_anio"})
 	}
+	errores = append(errores, validarDiasDelForo(e)...)
 	return requerido(errores, "nombre_es", e.NombreES, longitudMaxTexto)
+}
+
+// DiasMaximosDelForo es lo más que dura el foro: tres semanas.
+const DiasMaximosDelForo = 21
+
+// validarDiasDelForo valida el primer y el último día del foro: los dos o
+// ninguno, en orden y sin pasar de tres semanas.
+func validarDiasDelForo(e Edicion) []ErrorCampo {
+	if e.ForoInicia == "" && e.ForoTermina == "" {
+		return nil
+	}
+	inicia, errInicia := time.Parse(time.DateOnly, e.ForoInicia)
+	termina, errTermina := time.Parse(time.DateOnly, e.ForoTermina)
+	switch {
+	case errInicia != nil || errTermina != nil:
+		return []ErrorCampo{{Campo: "foro_inicia", Clave: "error.foro_fechas"}}
+	case termina.Before(inicia):
+		return []ErrorCampo{{Campo: "foro_termina", Clave: "error.foro_orden"}}
+	case termina.Sub(inicia) >= DiasMaximosDelForo*24*time.Hour:
+		return []ErrorCampo{{Campo: "foro_termina", Clave: "error.foro_largo"}}
+	}
+	return nil
+}
+
+// DiasDelForo devuelve cada día del foro, en orden, como «AAAA-MM-DD». Vacío
+// si aún no se definen.
+func DiasDelForo(e Edicion) []string {
+	inicia, errInicia := time.Parse(time.DateOnly, e.ForoInicia)
+	termina, errTermina := time.Parse(time.DateOnly, e.ForoTermina)
+	if errInicia != nil || errTermina != nil {
+		return nil
+	}
+	var dias []string
+	for dia := inicia; !dia.After(termina); dia = dia.AddDate(0, 0, 1) {
+		dias = append(dias, dia.Format(time.DateOnly))
+	}
+	return dias
 }
 
 // ValidarConvocatoria valida textos y límites de una convocatoria (RF-CONV-02
@@ -1055,6 +1094,17 @@ func buscarCampo(campos []DefinicionCampo, ruta string) (DefinicionCampo, bool) 
 // campo abrevia la definición de un campo: grupo.columna guardado en tabla.
 func campo(grupo, tabla, columna string, tipo TipoCampo, obligatorio bool, longitud int) DefinicionCampo {
 	return DefinicionCampo{Ruta: grupo + "." + columna, Tipo: tipo, Obligatorio: obligatorio, Longitud: longitud, tabla: tabla, columna: columna}
+}
+
+// AdmiteFormato indica si un campo se escribe con cursivas y negritas
+// (paquete internal/formato): las semblanzas y las notas de las obras, que van
+// al programa de mano. Los demás se toman al pie de la letra.
+func AdmiteFormato(ruta string) bool {
+	switch ruta {
+	case "datos.semblanza", "compositor.semblanza", campoSemblanzaPorObra, "obra.nota_obra":
+		return true
+	}
+	return false
 }
 
 // tablaDeDatos devuelve la tabla 1:1 de datos generales de una postulación.
@@ -3184,6 +3234,304 @@ func NombreEnPrograma(p Postulacion) string {
 		}
 	}
 	return p.Folio
+}
+
+// ResponsableDe es con quién se trata: quien representa al ensamble o, en los
+// demás casos, la propia persona con su nombre completo.
+func ResponsableDe(p Postulacion) string {
+	if representante := p.Campos["datos.representante"]; representante != "" {
+		return representante
+	}
+	return p.Campos["datos.nombre_completo"]
+}
+
+// CorreoDeContacto es el correo del ensamble si lo dio; si no, el de la cuenta.
+func CorreoDeContacto(p Postulacion, titular Usuario) string {
+	if correo := p.Campos["datos.email_contacto"]; correo != "" {
+		return correo
+	}
+	return TitularParaMostrar(p, titular).Email
+}
+
+// --- Programación del foro (ADR 0038) ----------------------------------------------
+
+const (
+	// MaxObrasEnConcierto y MaxConciertosPorTexto acotan lo que se escribe de
+	// una vez: ningún programa ni ningún archivo real se les acerca.
+	MaxObrasEnConcierto   = 60
+	MaxConciertosPorTexto = 50
+	// minutosSupuestos es lo que se supone que dura un concierto cuyas obras
+	// no dicen cuánto duran, para avisar de un choque.
+	minutosSupuestos = 60
+)
+
+// ProgramacionAbierta indica si se puede programar una edición: su
+// convocatoria de Intérpretes ya cerró y no se ha archivado. No hace falta una
+// etapa nueva: para quien postuló, el proceso terminó al cerrar. Si la edición
+// sólo tuvo Compositores, cuenta ésa.
+func ProgramacionAbierta(convocatorias []Convocatoria) bool {
+	for _, tipo := range []TipoConvocatoria{TipoInterpretes, TipoCompositores} {
+		for _, c := range convocatorias {
+			if c.Tipo == tipo {
+				return c.Estado == EstadoCerrada
+			}
+		}
+	}
+	return false
+}
+
+// CompletarConcierto llena un concierto con los datos de la postulación de
+// donde viene: quién toca, con quién se trata y cuánto se le paga. La
+// postulación queda con las obras y los documentos de lo que sigue en el
+// programa, y las obras que se quitaron van aparte, para poder devolverlas.
+func CompletarConcierto(c *Concierto, p Postulacion, titular Usuario, tabulador map[Agrupacion]int) {
+	enPrograma := make(map[int64]bool)
+	for _, obra := range c.Obras {
+		enPrograma[obra.ObraID] = true
+	}
+	for _, obra := range ObrasParaConcierto(p) {
+		if !enPrograma[obra.ObraID] {
+			c.Retiradas = append(c.Retiradas, obra)
+		}
+	}
+	quedan := func(obras []int64) bool {
+		return slices.ContainsFunc(obras, func(id int64) bool { return enPrograma[id] })
+	}
+	deCompositor := make(map[int64]bool)
+	for _, compositor := range p.Compositores {
+		deCompositor[compositor.ID] = quedan(compositor.Obras)
+	}
+	p.Obras = slices.DeleteFunc(slices.Clone(p.Obras), func(o Obra) bool { return !enPrograma[o.ID] })
+	p.Compositores = slices.DeleteFunc(slices.Clone(p.Compositores), func(k Compositor) bool { return !deCompositor[k.ID] })
+	p.Documentos = slices.DeleteFunc(slices.Clone(p.Documentos), func(d Documento) bool {
+		return (d.ObraID != 0 && !enPrograma[d.ObraID]) || (d.CompositorID != 0 && !deCompositor[d.CompositorID])
+	})
+	c.Postulacion = &p
+	c.Nombre, c.Agrupacion, c.Integrantes = NombreEnPrograma(p), AgrupacionDe(p.Subcategoria, len(p.Integrantes)), p.Integrantes
+	c.Responsable, c.Email, c.Telefono = ResponsableDe(p), CorreoDeContacto(p, titular), p.Campos["datos.telefono"]
+	c.Semblanza, c.Requerimientos, c.Pago = p.Campos["datos.semblanza"], p.Campos["concierto.requerimientos_tecnicos"], tabulador[c.Agrupacion]
+}
+
+// ObrasParaConcierto convierte las obras de una postulación en obras de un
+// programa. En Compositores, sólo las seleccionadas, y quien compone es quien
+// postuló.
+func ObrasParaConcierto(p Postulacion) []ObraDeConcierto {
+	semblanzas := make(map[int64]string)
+	for _, compositor := range p.Compositores {
+		semblanzas[compositor.ID] = compositor.Campos["compositor.semblanza"]
+	}
+	var obras []ObraDeConcierto
+	for _, o := range p.Obras {
+		minutos, _ := strconv.Atoi(o.Campos["obra.duracion_min"])
+		obra := ObraDeConcierto{ObraID: o.ID, PostulacionID: p.ID, Titulo: o.Campos["obra.titulo"], Compositor: o.Campos["obra.compositor"],
+			DuracionMin: minutos, Estreno: o.Campos["obra.estreno"], Nota: o.Campos["obra.nota_obra"],
+			Requerimientos: o.Campos["obra.requerimientos_tecnicos"], Liga: o.Campos["obra.liga_media"], SemblanzaCompositor: semblanzas[o.CompositorID]}
+		if p.Subcategoria == "" {
+			if !o.Seleccionada {
+				continue
+			}
+			obra.Compositor, obra.SemblanzaCompositor = NombreEnPrograma(p), p.Campos["datos.semblanza"]
+		}
+		obras = append(obras, obra)
+	}
+	return obras
+}
+
+// Pendiente dice qué le falta a un concierto para estar programado.
+type Pendiente string
+
+// Pendientes de un concierto.
+const (
+	FaltaFecha    Pendiente = "fecha"
+	FaltaHora     Pendiente = "hora"
+	FaltaSede     Pendiente = "sede"
+	FaltaPrograma Pendiente = "programa"
+)
+
+// Pendientes devuelve lo que le falta a un concierto, en el orden en que suele
+// resolverse. Vacío: está programado.
+func (c Concierto) Pendientes() []Pendiente {
+	var faltan []Pendiente
+	for _, x := range []struct {
+		falta bool
+		que   Pendiente
+	}{{c.Fecha == "", FaltaFecha}, {c.Hora == "", FaltaHora}, {c.Sede == nil, FaltaSede}, {len(c.Obras) == 0, FaltaPrograma}} {
+		if x.falta {
+			faltan = append(faltan, x.que)
+		}
+	}
+	return faltan
+}
+
+// OrdenarConciertos los deja en orden cronológico: primero los que tienen
+// fecha, por día y hora —sin hora, al principio de su día—; al final los que
+// no, por nombre.
+func OrdenarConciertos(conciertos []Concierto) {
+	slices.SortStableFunc(conciertos, func(a, b Concierto) int {
+		if (a.Fecha == "") != (b.Fecha == "") {
+			return cmp.Compare(b.Fecha, a.Fecha) // «» es la menor: va al final
+		}
+		return cmp.Or(cmp.Compare(a.Fecha, b.Fecha), cmp.Compare(a.Hora, b.Hora),
+			cmp.Compare(NombreComparable(a.Nombre), NombreComparable(b.Nombre)), cmp.Compare(a.ID, b.ID))
+	})
+}
+
+// minutosDelDia convierte «19:30» en minutos desde la medianoche.
+func minutosDelDia(hora string) (int, bool) {
+	h, err := time.Parse("15:04", hora)
+	return h.Hour()*60 + h.Minute(), err == nil
+}
+
+// HoraDeTermino estima a qué hora acaba un concierto según lo que duran sus
+// obras. Vacía si no tiene hora o no se sabe cuánto dura.
+func (c Concierto) HoraDeTermino() string {
+	inicia, hay := minutosDelDia(c.Hora)
+	if !hay || c.Duracion() == 0 {
+		return ""
+	}
+	termina := (inicia + c.Duracion()) % (24 * 60)
+	return fmt.Sprintf("%02d:%02d", termina/60, termina%60)
+}
+
+// Choques encuentra los conciertos que se empalman en la misma sede: por cada
+// uno, con cuáles. Es un aviso, no un impedimento: dos agrupaciones pueden
+// compartir programa a propósito.
+func Choques(conciertos []Concierto) map[int64][]int64 {
+	choques := make(map[int64][]int64)
+	tramo := func(c Concierto) (inicia, termina int, hay bool) {
+		inicia, hay = minutosDelDia(c.Hora)
+		return inicia, inicia + cmp.Or(c.Duracion(), minutosSupuestos), hay && c.Fecha != "" && c.Sede != nil
+	}
+	for i, a := range conciertos {
+		iniciaA, terminaA, hayA := tramo(a)
+		for _, b := range conciertos[i+1:] {
+			iniciaB, terminaB, hayB := tramo(b)
+			if hayA && hayB && a.Fecha == b.Fecha && a.Sede.ID == b.Sede.ID && iniciaA < terminaB && iniciaB < terminaA {
+				choques[a.ID] = append(choques[a.ID], b.ID)
+				choques[b.ID] = append(choques[b.ID], a.ID)
+			}
+		}
+	}
+	return choques
+}
+
+// ValidarProgramacion valida la fecha, la hora y las notas de un concierto.
+// La fecha tiene que ser un día del foro: así todo concierto cabe en el
+// calendario.
+func ValidarProgramacion(e Edicion, p Programacion) []ErrorCampo {
+	var errores []ErrorCampo
+	if p.Fecha != "" {
+		switch dias := DiasDelForo(e); {
+		case len(dias) == 0:
+			errores = append(errores, ErrorCampo{Campo: "fecha", Clave: "error.foro_sin_fechas"})
+		case !slices.Contains(dias, p.Fecha):
+			errores = append(errores, ErrorCampo{Campo: "fecha", Clave: "error.fecha_fuera_del_foro"})
+		}
+	}
+	if hora, err := time.Parse("15:04", p.Hora); p.Hora != "" && (err != nil || hora.Format("15:04") != p.Hora) {
+		errores = append(errores, ErrorCampo{Campo: "hora", Clave: "error.hora_invalida"})
+	}
+	return maximoDeTexto(errores, "notas", p.Notas, LimiteTextoLargo)
+}
+
+// maximoDeTexto añade el error de un texto opcional demasiado largo.
+func maximoDeTexto(errores []ErrorCampo, campo, texto string, maximo int) []ErrorCampo {
+	if utf8.RuneCountInString(texto) > maximo {
+		return append(errores, ErrorCampo{Campo: campo, Clave: "error.texto_largo_campo"})
+	}
+	return errores
+}
+
+// ValidarObraDeConcierto valida una obra del programa. Sólo el título es
+// obligatorio: lo demás puede faltar mientras se consigue.
+func ValidarObraDeConcierto(o ObraDeConcierto) []ErrorCampo {
+	errores := requerido(nil, "titulo", o.Titulo, longitudMaxTitulo)
+	errores = maximoDeTexto(errores, "compositor", o.Compositor, longitudMaxTexto)
+	if o.DuracionMin < 0 || o.DuracionMin > DuracionMaxObra {
+		errores = append(errores, ErrorCampo{Campo: "duracion_min", Clave: "error.duracion_de_obra"})
+	}
+	if o.Estreno != "" && !slices.Contains(OpcionesEstreno, o.Estreno) {
+		errores = append(errores, ErrorCampo{Campo: "estreno", Clave: "error.opcion_invalida"})
+	}
+	if o.Liga != "" && !URLValida(o.Liga) {
+		errores = append(errores, ErrorCampo{Campo: "liga", Clave: "error.url_invalida"})
+	}
+	errores = maximoDeTexto(errores, "nota", o.Nota, LimiteTextoLargo)
+	errores = maximoDeTexto(errores, "requerimientos", o.Requerimientos, LimiteTextoLargo)
+	return maximoDeTexto(errores, "semblanza_compositor", o.SemblanzaCompositor, LimiteTextoLargo)
+}
+
+// ValidarPrograma valida el programa completo de un concierto. Puede quedar
+// vacío: se señala como pendiente.
+func ValidarPrograma(obras []ObraDeConcierto) []ErrorCampo {
+	if len(obras) > MaxObrasEnConcierto {
+		return []ErrorCampo{{Campo: "obras", Clave: "error.programa_largo"}}
+	}
+	repetidas := make(map[int64]bool)
+	var errores []ErrorCampo
+	for _, obra := range obras {
+		if obra.ObraID != 0 && repetidas[obra.ObraID] {
+			return []ErrorCampo{{Campo: "obras", Clave: "error.obra_repetida"}}
+		}
+		repetidas[obra.ObraID] = true
+		errores = append(errores, ValidarObraDeConcierto(obra)...)
+	}
+	return errores
+}
+
+// ValidarConciertoDirecto valida los datos de un concierto de asignación
+// directa. Sólo el nombre es obligatorio.
+func ValidarConciertoDirecto(c Concierto) []ErrorCampo {
+	errores := requerido(nil, "nombre", c.Nombre, longitudMaxTexto)
+	errores = append(errores, ValidarIntegrantes(c.Integrantes)...)
+	errores = maximoDeTexto(errores, "responsable", c.Responsable, longitudMaxTexto)
+	if c.Email != "" && !EmailValido(c.Email) {
+		errores = append(errores, ErrorCampo{Campo: "email", Clave: "error.email_invalido"})
+	}
+	errores = maximoDeTexto(errores, "telefono", c.Telefono, 60)
+	errores = maximoDeTexto(errores, "semblanza", c.Semblanza, LimiteTextoLargo)
+	return maximoDeTexto(errores, "requerimientos", c.Requerimientos, LimiteTextoLargo)
+}
+
+// ValidarSede valida los datos de una sede. Sólo el nombre es obligatorio.
+func ValidarSede(s Sede) []ErrorCampo {
+	errores := requerido(nil, "nombre", s.Nombre, longitudMaxTexto)
+	if s.Entidad != "" && !EntidadValida(s.Entidad) {
+		errores = append(errores, ErrorCampo{Campo: "entidad", Clave: "error.opcion_invalida"})
+	}
+	errores = maximoDeTexto(errores, "domicilio", s.Domicilio, 500)
+	errores = maximoDeTexto(errores, "contacto", s.Contacto, 500)
+	return maximoDeTexto(errores, "notas", s.Notas, LimiteTextoLargo)
+}
+
+// SedesParecidas devuelve las sedes cuyo nombre podría ser el mismo que el
+// escrito: difieren en una errata, o a uno sólo le sobran palabras —«Sala
+// Ponce» y «Sala Manuel M. Ponce»—, sin contar artículos ni preposiciones. No
+// decide que lo sean: sirve para preguntar.
+func SedesParecidas(nombre string, sedes []Sede) []Sede {
+	palabras := func(nombre string) []string {
+		return slices.DeleteFunc(strings.Fields(NombreComparable(nombre)), func(p string) bool {
+			return slices.Contains([]string{"el", "la", "los", "las", "de", "del", "y"}, p)
+		})
+	}
+	// contenidas indica si todas las palabras de a están en b, con una errata a
+	// lo más en las que no son cortas.
+	contenidas := func(a, b []string) bool {
+		return len(a) > 0 && !slices.ContainsFunc(a, func(p string) bool {
+			return !slices.ContainsFunc(b, func(q string) bool {
+				return p == q || min(utf8.RuneCountInString(p), utf8.RuneCountInString(q)) >= 5 && distanciaDeEdicion(p, q) <= 1
+			})
+		})
+	}
+	escritas := palabras(nombre)
+	var parecidas []Sede
+	for _, sede := range sedes {
+		guardadas := palabras(sede.Nombre)
+		if contenidas(escritas, guardadas) || contenidas(guardadas, escritas) || casiIguales(strings.Join(escritas, " "), strings.Join(guardadas, " ")) {
+			parecidas = append(parecidas, sede)
+		}
+	}
+	return parecidas
 }
 
 // SiguientePorEvaluar dice qué unidad de la lista de un jurado sigue después

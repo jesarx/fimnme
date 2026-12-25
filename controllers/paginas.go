@@ -45,6 +45,7 @@ type vistaConvocatoria struct {
 	EstadoClase   string // modificador CSS de la etiqueta de estado
 	Abierta       bool   // admite postulaciones ahora
 	Proxima       bool   // publicada, aún sin captura
+	Cerro         bool   // la etapa de postulación ya terminó
 	TieneFechas   bool   // la etapa de postulación tiene calendario
 	Apertura      time.Time
 	Cierre        time.Time
@@ -117,6 +118,7 @@ func aVista(c models.Convocatoria, idioma string, detalle bool) vistaConvocatori
 		v.TieneFechas = true
 		v.Apertura, v.Cierre = etapa.IniciaAt, etapa.TerminaAt
 	}
+	v.Cerro = !v.Abierta && !v.Proxima
 	if !detalle {
 		return v
 	}

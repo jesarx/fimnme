@@ -756,7 +756,6 @@ main {
   color: var(--tinta-suave);
   font-size: 0.8125rem;
   font-weight: 600;
-  white-space: nowrap;
 }
 
 .estado--abierta {
@@ -1058,6 +1057,49 @@ main {
 .campo__opcional {
   font-weight: 400;
   color: var(--tinta-suave);
+}
+
+/* Cursivas y negritas: los botones pegados arriba del texto y, debajo, cómo
+   se verá. Sin JavaScript no hacen nada, así que no se muestran. */
+.formato {
+  display: none;
+}
+
+.js .formato {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+  margin-bottom: var(--e2);
+}
+
+.formato__boton {
+  min-height: 2.25rem;
+  padding: 0 var(--e3);
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  color: var(--tinta);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.formato__boton:hover {
+  border-color: var(--tinta-suave);
+}
+
+.formato__vista {
+  margin-top: var(--e2);
+  padding: var(--e2) var(--e3);
+  border-left: 3px solid var(--borde);
+}
+
+.formato__vista .campo__rotulo {
+  margin: 0 0 var(--e1);
+}
+
+.formato__vista .ficha__texto {
+  margin: 0;
 }
 
 .campo__ayuda {
@@ -1491,6 +1533,11 @@ main {
 .campo textarea {
   min-height: 9rem;
   resize: vertical;
+}
+
+/* Los que se piden de dos renglones son para algo breve. */
+.campo textarea[rows="2"] {
+  min-height: 4.5rem;
 }
 
 /* Al llegar a un control por su enlace («lo que falta», «lo señalado»), se
@@ -4039,4 +4086,540 @@ html:has(.barra-revision:focus-within) {
   gap: var(--e2) var(--e4);
   padding-left: 1.5rem;
   font-size: 1.125rem;
+}
+
+/* --- Programación del foro (ADR 0038) --------------------------------------
+   Calendario, tabla y ficha de cada concierto. Cada sede tiene un color, que
+   se ve siempre como una franja o un punto junto a su nombre escrito. */
+
+.sede--0 { --color-sede: var(--borde-fuerte); }
+.sede--1 { --color-sede: var(--sede-1); }
+.sede--2 { --color-sede: var(--sede-2); }
+.sede--3 { --color-sede: var(--sede-3); }
+.sede--4 { --color-sede: var(--sede-4); }
+.sede--5 { --color-sede: var(--sede-5); }
+.sede--6 { --color-sede: var(--sede-6); }
+.sede--7 { --color-sede: var(--sede-7); }
+.sede--8 { --color-sede: var(--sede-8); }
+
+.punto {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
+  border-radius: 50%;
+  background: var(--color-sede);
+}
+
+.programacion__resumen {
+  margin-bottom: var(--e2);
+  font-weight: 600;
+}
+
+/* El filtro es también la leyenda y la cuenta de cada sede. */
+.leyenda ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2);
+  margin: 0 0 var(--e5);
+  padding: 0;
+  list-style: none;
+}
+
+.leyenda__opcion {
+  display: inline-block;
+  padding: var(--e1) var(--e3);
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 999px;
+  background: var(--superficie);
+  color: var(--tinta);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.leyenda__opcion:hover {
+  border-color: var(--acento);
+  color: var(--tinta);
+}
+
+.leyenda__opcion[aria-current="true"] {
+  border-color: var(--acento);
+  background: var(--acento-fondo);
+  box-shadow: inset 0 0 0 1px var(--acento);
+}
+
+.leyenda__opcion--alerta {
+  border-color: var(--error);
+  color: var(--error);
+}
+
+/* Lo que le falta a un concierto, y los empalmes. */
+.falta {
+  display: block;
+  color: var(--espera);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.falta--choque {
+  color: var(--error);
+}
+
+.ficha__alertas .falta {
+  display: inline-block;
+  margin-right: var(--e3);
+  font-size: 0.9375rem;
+}
+
+/* Los que aún no tienen día, sobre el calendario. */
+.bandeja-foro {
+  margin-bottom: var(--e5);
+  padding: var(--e3) var(--e4);
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--radio);
+}
+
+.bandeja-foro__titulo {
+  margin: 0 0 var(--e1);
+  font-size: 1.0625rem;
+}
+
+.bandeja-foro > :last-child {
+  margin-bottom: 0;
+}
+
+.conciertos {
+  display: grid;
+  gap: var(--e2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conciertos--fila {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+
+.concierto {
+  padding: var(--e2);
+  border: 1px solid var(--borde);
+  border-left: 5px solid var(--color-sede);
+  border-radius: 4px;
+  background: var(--superficie);
+  scroll-margin-top: var(--e7);
+}
+
+.concierto:hover {
+  border-top-color: var(--color-sede);
+  border-right-color: var(--color-sede);
+  border-bottom-color: var(--color-sede);
+}
+
+/* El que se acaba de cambiar. */
+.concierto:target {
+  outline: 3px solid var(--foco);
+  outline-offset: 1px;
+}
+
+.concierto[draggable="true"] {
+  cursor: grab;
+}
+
+.concierto--arrastrado {
+  opacity: 0.5;
+}
+
+.concierto__enlace {
+  display: block;
+  color: var(--tinta);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.concierto__enlace:hover .concierto__nombre {
+  text-decoration: underline;
+}
+
+.concierto__hora,
+.concierto__nombre,
+.concierto__sede {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.concierto__hora {
+  font-variant-numeric: tabular-nums;
+}
+
+.concierto__nombre {
+  font-weight: 700;
+}
+
+.concierto__sede {
+  color: var(--tinta-suave);
+  font-size: 0.8125rem;
+}
+
+/* La cuadrícula: una semana por renglón, de lunes a domingo. */
+.foro {
+  width: 100%;
+  margin-bottom: var(--e6);
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.foro thead th {
+  padding: var(--e2);
+  color: var(--tinta-suave);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.dia {
+  height: 8.5rem;
+  padding: var(--e2);
+  border: 1px solid var(--borde);
+  background: var(--superficie);
+  vertical-align: top;
+}
+
+.dia--fuera {
+  background: transparent;
+  color: var(--tinta-suave);
+}
+
+.dia--destino,
+.bandeja-foro--destino {
+  background: var(--acento-fondo);
+  box-shadow: inset 0 0 0 2px var(--acento);
+}
+
+.dia__fecha {
+  margin: 0 0 var(--e2);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.dia--fuera .dia__fecha {
+  font-weight: 400;
+}
+
+.dia--hoy .dia__numero {
+  padding: 0 var(--e2);
+  border-radius: 999px;
+  background: var(--acento);
+  color: var(--sobre-acento);
+}
+
+.dia__nombre::first-letter {
+  text-transform: uppercase;
+}
+
+@media (min-width: 60.01rem) {
+  .dia__nombre {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* En pantallas angostas, una agenda: un día bajo otro, y los días sin
+   conciertos en un solo renglón. */
+@media (max-width: 60rem) {
+  .foro,
+  .foro tbody,
+  .foro tr,
+  .foro .dia {
+    display: block;
+    height: auto;
+  }
+
+  .foro thead,
+  .foro .dia--fuera,
+  .foro .dia__numero {
+    display: none;
+  }
+
+  .foro .dia {
+    padding: var(--e3);
+    border-width: 0 0 1px;
+    background: transparent;
+  }
+
+  .foro .dia--libre {
+    padding: var(--e1) var(--e3);
+  }
+
+  .foro .dia--libre .dia__fecha {
+    margin: 0;
+    color: var(--tinta-suave);
+    font-weight: 400;
+  }
+
+  .foro .dia--hoy .dia__nombre {
+    color: var(--acento);
+  }
+
+  .solo-con-raton {
+    display: none;
+  }
+}
+
+/* El panel de un concierto: un cajón a la derecha. */
+.panel-concierto {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 20;
+  width: min(32rem, 100%);
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--e5);
+  overflow-y: auto;
+  border: 0;
+  border-left: 1px solid var(--borde);
+  background: var(--superficie);
+  color: var(--tinta);
+  box-shadow: var(--sombra);
+}
+
+.panel-concierto::backdrop {
+  background: black;
+  opacity: 0.4;
+}
+
+.panel-concierto__cabeza {
+  display: flex;
+  gap: var(--e4);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.panel-concierto__nombre {
+  margin: 0 0 var(--e2);
+  overflow-wrap: anywhere;
+}
+
+.panel-concierto__cuando {
+  margin-bottom: var(--e2);
+}
+
+.panel-concierto__parte {
+  margin-top: var(--e5);
+  padding-top: var(--e4);
+  border-top: 1px solid var(--borde);
+}
+
+.panel-concierto__titulo {
+  font-size: 1.0625rem;
+}
+
+.panel-concierto__obras {
+  margin: 0 0 var(--e2);
+  padding-left: 1.25rem;
+}
+
+.ficha-datos--angosta {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Fecha, hora y sede. */
+.programar {
+  display: grid;
+  gap: var(--e3);
+  max-width: 40rem;
+}
+
+.programar .campo,
+.programar > p {
+  margin: 0;
+}
+
+.programar__fila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e3) var(--e4);
+}
+
+.programar__fila > .campo {
+  flex: 1 1 13rem;
+}
+
+.programar__fila > .programar__hora {
+  flex: 0 1 7rem;
+}
+
+.programar__otra summary {
+  color: var(--acento);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.programar__otra[open] summary {
+  margin-bottom: var(--e2);
+}
+
+/* El programa que se edita. */
+.programa {
+  display: grid;
+  gap: var(--e2);
+  margin: 0 0 var(--e4);
+  padding-left: 1.5rem;
+}
+
+.programa__obra {
+  padding-bottom: var(--e2);
+  border-bottom: 1px solid var(--borde);
+}
+
+.programa__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--e4);
+  justify-content: space-between;
+}
+
+.programa__titulo {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+
+.programa__acciones {
+  display: flex;
+  gap: var(--e4);
+  align-items: baseline;
+}
+
+.programa__acciones .boton-texto {
+  min-width: 1.75rem;
+}
+
+.programa__editar > summary {
+  color: var(--acento);
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.programa__editar[open] > summary {
+  margin-bottom: var(--e3);
+}
+
+.programa__retiradas {
+  margin: 0 0 var(--e4);
+  padding-left: 1.25rem;
+}
+
+/* La tabla de producción, por día. */
+.descargas--programacion {
+  margin-bottom: var(--e4);
+}
+
+.descargas--programacion .descargas__botones {
+  align-items: baseline;
+  margin: 0;
+}
+
+.tabla--foro {
+  min-width: 66rem;
+  font-size: 0.875rem;
+}
+
+.tabla--foro th[scope="row"] {
+  width: 17%;
+  font-weight: 400;
+}
+
+.tabla--foro tbody th a {
+  white-space: normal;
+}
+
+.tabla .jornada th {
+  background: var(--acento-fondo);
+  font-size: 1rem;
+}
+
+.tabla .jornada .nota {
+  color: var(--tinta);
+  font-weight: 400;
+}
+
+.jornada time {
+  display: inline-block;
+}
+
+.jornada time::first-letter {
+  text-transform: uppercase;
+}
+
+.tabla__hora {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabla__obras {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.tabla__texto {
+  margin: 0 0 var(--e1);
+  white-space: pre-line;
+}
+
+/* Conciertos desde un archivo. */
+.campo .texto-conciertos {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 0.875rem;
+}
+
+.seleccionada--problema {
+  border-color: var(--error);
+}
+
+.seleccionada__avisos {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.conciertos-listos {
+  margin-top: var(--e4);
+}
+
+/* En papel: el calendario y la tabla, apaisados y sin controles. */
+@page foro {
+  size: landscape;
+}
+
+@media print {
+  .foro,
+  .tabla--foro {
+    page: foro;
+  }
+
+  .pestanas,
+  .leyenda,
+  .descargas,
+  .panel-concierto,
+  .solo-con-raton {
+    display: none;
+  }
+
+  .tabla--foro {
+    min-width: 0;
+  }
+
+  .concierto,
+  .tabla--foro tr {
+    break-inside: avoid;
+  }
+
+  .concierto,
+  .jornada th {
+    print-color-adjust: exact;
+  }
 }

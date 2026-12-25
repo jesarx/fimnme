@@ -32,7 +32,7 @@
 {{- if $v.Series}}
 <div class="estadisticas">
   {{- range $v.Series}}
-  <div class="tabla-contenedor">{{template "barras" (dict "P" $ "Titulo" .Titulo "Columna" "supervision.valor" "Barras" .Barras)}}</div>
+  <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">{{template "barras" (dict "P" $ "Titulo" .Titulo "Columna" "supervision.valor" "Barras" .Barras)}}</div>
   {{- end}}
 </div>
 {{- else}}

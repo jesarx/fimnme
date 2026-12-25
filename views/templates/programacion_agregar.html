@@ -1,0 +1,93 @@
+{{- /*
+  Conciertos de asignación directa desde un texto o un archivo. Primero se
+  revisa —se muestra qué se entendió, con lo que hay que corregir y su
+  línea— y después se agrega. Recibe en .Datos una vistaAgregar.
+*/ -}}
+{{define "banda"}}{{template "banda_programacion" .}}{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}
+{{template "pestanas_programacion" .}}
+{{- if $v.Error}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
+{{- if $v.Sueltos}}
+<div class="aviso aviso--error" role="alert"><ul>{{range $v.Sueltos}}<li>{{$.T "conciertos.linea" .Linea}}: {{.Mensaje}}</li>{{end}}</ul></div>
+{{- end}}
+
+{{- if $v.Leidos}}
+<section class="grupo" aria-labelledby="t-leidos">
+  <h2 class="titulo-seccion" id="t-leidos">{{.T "conciertos.leidos"}} <span class="nota">{{len $v.Leidos}}</span></h2>
+  <p>{{if $v.Listo}}{{.T "conciertos.listo"}}{{else}}{{.T "conciertos.por_corregir"}}{{end}}</p>
+  <ol class="seleccionadas">
+    {{- range $v.Leidos}}{{$c := .Concierto}}
+    <li class="seleccionada{{if .Problemas}} seleccionada--problema{{end}}">
+      <div class="seleccionada__cabeza">
+        <h3 class="seleccionada__nombre">{{if $c.Nombre}}{{$c.Nombre}}{{else}}—{{end}}</h3>
+        <p class="nota">{{if $c.Cuando}}{{$c.Cuando}}{{else}}{{$.T "programacion.sin_fecha"}}{{end}} · {{if $c.Sede}}{{$c.Sede}}{{else}}{{$.T "programacion.sin_sede"}}{{end}}</p>
+      </div>
+      <ul class="seleccionada__obras">{{range $c.Obras}}<li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}<span class="tabla__detalle">{{.Detalle}}</span></li>{{else}}<li class="nota">{{$.T "programacion.falta_programa"}}</li>{{end}}</ul>
+      <dl class="seleccionada__datos">
+        <div><dt>{{$.T "ficha.contacto"}}</dt><dd>{{if or $c.Responsable $c.Email $c.Telefono}}{{$c.Responsable}}{{if $c.Email}}<br>{{$c.Email}}{{end}}{{if $c.Telefono}}<br>{{$c.Telefono}}{{end}}{{else}}—{{end}}</dd></div>
+        <div><dt>{{$.T "campo.integrantes"}}</dt><dd>{{len $c.Integrantes}}</dd></div>
+      </dl>
+      {{- if .Problemas}}
+      <div class="aviso aviso--error seleccionada__avisos"><ul>{{range .Problemas}}<li>{{$.T "conciertos.linea" .Linea}}: {{.Mensaje}}</li>{{end}}</ul></div>
+      {{- end}}
+      {{- if or .SedeNueva .Repetido}}
+      <div class="aviso aviso--espera seleccionada__avisos"><ul>
+        {{- if .SedeNueva}}<li>{{if .Parecidas}}{{$.T "conciertos.sede_parecida" $c.Sede .Parecidas}}{{else}}{{$.T "conciertos.sede_nueva" $c.Sede}}{{end}}</li>{{end}}
+        {{- if .Repetido}}<li>{{$.T "conciertos.repetido"}}</li>{{end}}</ul></div>
+      {{- end}}
+    </li>
+    {{- end}}
+  </ol>
+  {{- if $v.Listo}}
+  <form method="post" action="{{$v.Base}}/agregar" class="conciertos-listos">
+    <textarea name="texto" hidden>
+{{$v.Texto}}</textarea>
+    {{- if $v.Confirmar}}
+    <div class="campo campo--casilla"><input id="a-confirmo" name="confirmo" type="checkbox" value="1" required><label for="a-confirmo">{{.T "conciertos.confirmo"}}</label></div>
+    {{- end}}
+    <p><button class="boton" type="submit" name="accion" value="agregar">{{.T "conciertos.agregar_n" (len $v.Leidos)}}</button></p>
+  </form>
+  {{- end}}
+</section>
+{{- end}}
+
+<section class="grupo" aria-labelledby="t-texto">
+  <h2 class="titulo-seccion" id="t-texto">{{if $v.Leidos}}{{.T "conciertos.corregir"}}{{else}}{{.T "programacion.agregar"}}{{end}}</h2>
+  {{- if not $v.Leidos}}
+  <p>{{.T "conciertos.entrada"}}</p>
+  <ol class="lista-fija">
+    <li>{{.T "conciertos.paso1"}} <a href="{{$v.Base}}/agregar/ejemplo">{{.T "conciertos.ejemplo"}}</a></li>
+    <li>{{.T "conciertos.paso2"}}</li>
+    <li>{{.T "conciertos.paso3"}}</li>
+  </ol>
+  {{- end}}
+  <form method="post" action="{{$v.Base}}/agregar" enctype="multipart/form-data" class="admin__form admin__form--amplio">
+    <div class="campo"><label for="a-archivo">{{.T "conciertos.archivo"}}</label>
+      <input id="a-archivo" name="archivo" type="file" accept=".md,.txt,text/markdown,text/plain"></div>
+    <div class="campo"><label for="a-texto">{{.T "conciertos.texto"}}</label>
+      <textarea id="a-texto" class="texto-conciertos" name="texto" rows="{{if $v.Texto}}24{{else}}12{{end}}" spellcheck="false">
+{{$v.Texto}}</textarea></div>
+    <p><button class="boton{{if $v.Listo}} boton--secundario{{end}}" type="submit" name="accion" value="revisar"{{if not $v.Abierta}} disabled{{end}}>{{.T "conciertos.revisar"}}</button></p>
+  </form>
+  <details class="admin__caja">
+    <summary>{{.T "conciertos.formato"}}</summary>
+    <p>{{.T "conciertos.formato_ayuda"}}</p>
+    <div class="tabla-contenedor" tabindex="0" role="region" aria-label="{{.T "conciertos.formato"}}">
+    <table class="tabla tabla--compacta">
+      <thead><tr><th scope="col">{{.T "conciertos.se_escribe"}}</th><th scope="col">{{.T "conciertos.que_es"}}</th></tr></thead>
+      <tbody>
+        <tr><td><code># Cuarteto Arcano</code></td><td>{{.T "conciertos.f_nombre"}}</td></tr>
+        <tr><td><code>- Fecha: 12/11/2027</code><br><code>- Hora: 19:30</code><br><code>- Sede: Sala Ponce</code></td><td>{{.T "conciertos.f_cuando"}}</td></tr>
+        <tr><td><code>- Responsable: …</code><br><code>- Correo: …</code><br><code>- Teléfono: …</code></td><td>{{.T "conciertos.f_contacto"}}</td></tr>
+        <tr><td><code>## Integrantes</code><br><code>- Ana López, violín</code></td><td>{{.T "conciertos.f_integrantes"}}</td></tr>
+        <tr><td><code>## Programa</code><br><code>### Título de la obra</code><br><code>- Compositor: …</code><br><code>- Duración: 12</code><br><code>- Estreno: mundial</code><br><code>- Liga: https://…</code></td><td>{{.T "conciertos.f_programa"}}</td></tr>
+        <tr><td><code>## Semblanza</code><br><code>## Requerimientos técnicos</code><br><code>## Notas de producción</code></td><td>{{.T "conciertos.f_textos"}}</td></tr>
+        <tr><td><code>## Semblanzas de compositores</code><br><code>### Nombre</code></td><td>{{.T "conciertos.f_compositores"}}</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </details>
+</section>
+{{end}}

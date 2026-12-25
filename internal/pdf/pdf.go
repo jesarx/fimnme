@@ -43,8 +43,11 @@ import (
 	"bytes"
 	"compress/zlib"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/jesarx/fimnme/internal/formato"
 )
 
 // Medidas de la página, en puntos (1/72 de pulgada). Tamaño carta, el habitual
@@ -93,6 +96,8 @@ type Documento struct {
 	imagenes   []imagen   // imágenes incrustadas, en el orden en que se añadieron
 	usadas     [][]int    // por página, índices de las imágenes que dibuja
 	marcadores []marcador // entradas del panel de navegación
+
+	conCursivas bool // el texto usa las fuentes cursivas (F3 y F4)
 }
 
 // imagen es una fotografía JPEG incrustada tal cual (filtro DCTDecode).
@@ -229,6 +234,12 @@ func operadorTexto(x, y float64, negrita bool, cuerpo float64, color Color, reng
 	if negrita {
 		fuente = "F2"
 	}
+	return operadorConFuente(x, y, fuente, cuerpo, color, renglon)
+}
+
+// operadorConFuente es operadorTexto con el nombre de la fuente: F1 normal,
+// F2 negrita, F3 cursiva y F4 negrita cursiva.
+func operadorConFuente(x, y float64, fuente string, cuerpo float64, color Color, renglon string) string {
 	return fmt.Sprintf("BT /%s %s Tf %s %s %s rg %s %s Td (%s) Tj ET\n",
 		fuente, num(cuerpo), num(color.R), num(color.G), num(color.B), num(x), num(y), escapar(codificar(renglon)))
 }
@@ -312,6 +323,44 @@ func (d *Documento) Campo(etiqueta, valor string) {
 	d.y -= 2
 }
 
+// CampoConFormato es un Campo cuyo valor lleva cursivas y negritas (paquete
+// formato). Las letras cursivas miden lo mismo que las derechas.
+func (d *Documento) CampoConFormato(etiqueta, valor string) {
+	tramos := formato.Tramos(valor)
+	if !slices.ContainsFunc(tramos, func(t formato.Tramo) bool { return t.Negrita || t.Cursiva }) {
+		d.Campo(etiqueta, valor)
+		return
+	}
+	etiquetas := Envolver(etiqueta, false, cuerpoTexto, anchoEtiqueta-8)
+	valores := envolverTramos(tramos, cuerpoTexto, anchoUtil-anchoEtiqueta)
+	paso := cuerpoTexto * interlinea
+	for i := 0; i < max(len(etiquetas), len(valores)); i++ {
+		d.reservar(paso)
+		if i < len(etiquetas) {
+			d.texto(margen, d.y, false, cuerpoTexto, TintaSuave, etiquetas[i])
+		}
+		x := margen + anchoEtiqueta
+		if i < len(valores) {
+			for _, t := range valores[i] {
+				fuente := "F1"
+				switch {
+				case t.Negrita && t.Cursiva:
+					fuente = "F4"
+				case t.Cursiva:
+					fuente = "F3"
+				case t.Negrita:
+					fuente = "F2"
+				}
+				d.conCursivas = d.conCursivas || t.Cursiva
+				d.pagina().WriteString(operadorConFuente(x, d.y, fuente, cuerpoTexto, Tinta, t.Texto))
+				x += Ancho(t.Texto, t.Negrita, cuerpoTexto)
+			}
+		}
+		d.y -= paso
+	}
+	d.y -= 2
+}
+
 // Parrafo escribe un texto corrido a todo el ancho.
 func (d *Documento) Parrafo(texto string, color Color) {
 	paso := cuerpoTexto * interlinea
@@ -334,7 +383,7 @@ func (d *Documento) Espacio(puntos float64) {
 // qué byte empieza cada uno (xref) y de un tráiler que señala el objeto raíz.
 // Aquí los objetos son: 1 catálogo, 2 árbol de páginas, 3 y 4 las dos
 // fuentes, y por cada página dos más (la página y su contenido); después las
-// imágenes y los marcadores, si los hay; al final, los metadatos.
+// imágenes, los marcadores y las dos fuentes cursivas, si los hay; al final, los metadatos.
 func (d *Documento) Bytes() ([]byte, error) {
 	var salida bytes.Buffer
 	var posiciones []int // byte en que empieza cada objeto, en orden
@@ -357,6 +406,16 @@ func (d *Documento) Bytes() ([]byte, error) {
 	// imágenes, y tras ellas la raíz de los marcadores y cada marcador.
 	primeraImagen := primeraPagina + 2*total
 	raizMarcadores := primeraImagen + len(d.imagenes)
+	// Las fuentes cursivas sólo están en un documento que las usa: los demás
+	// salen byte por byte como antes de que existieran.
+	cursivas := ""
+	if d.conCursivas {
+		primeraCursiva := raizMarcadores
+		if len(d.marcadores) > 0 {
+			primeraCursiva += 1 + len(d.marcadores)
+		}
+		cursivas = fmt.Sprintf(" /F3 %d 0 R /F4 %d 0 R", primeraCursiva, primeraCursiva+1)
+	}
 	if len(d.marcadores) == 0 {
 		objeto("<< /Type /Catalog /Pages 2 0 R >>")
 	} else {
@@ -385,7 +444,7 @@ func (d *Documento) Bytes() ([]byte, error) {
 			return nil, fmt.Errorf("comprimir página %d: %w", i+1, err)
 		}
 		// Una página sólo declara las imágenes que dibuja.
-		recursos := "/Font << /F1 3 0 R /F2 4 0 R >>"
+		recursos := "/Font << /F1 3 0 R /F2 4 0 R" + cursivas + " >>"
 		if len(d.usadas[i]) > 0 {
 			var imagenes strings.Builder
 			for _, indice := range d.usadas[i] {
@@ -420,6 +479,11 @@ func (d *Documento) Bytes() ([]byte, error) {
 			objeto(fmt.Sprintf("<< /Title (%s) /Parent %d 0 R%s /Dest [%d 0 R /XYZ 0 %s null] >>",
 				escapar(codificar(m.titulo)), raizMarcadores, enlaces, primeraPagina+2*m.pagina, num(altoPagina)))
 		}
+	}
+
+	if d.conCursivas {
+		objeto("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>")
+		objeto("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>")
 	}
 
 	objeto(fmt.Sprintf("<< /Title (%s) /Producer (FIMNME) /CreationDate (D:%sZ) >>",

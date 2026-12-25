@@ -1,0 +1,248 @@
+{{- /*
+  Ficha de un concierto, con lo que cada área necesita en su propio apartado:
+  fecha y sede, programa (editable), programa de mano (edición), producción,
+  pago y documentos. Se pasa de uno a otro en orden cronológico. Recibe en
+  .Datos una vistaFichaConcierto.
+*/ -}}
+{{define "banda"}}
+{{- $c := .Datos.Concierto}}
+<div class="banda">
+  <div class="ancho">
+    <p class="banda__ante">{{.T "programacion.titulo"}} · {{.Datos.Edicion}} · {{$c.Origen}}</p>
+    <h1 class="banda__titulo">{{$c.Nombre}}</h1>
+    <p class="banda__entrada">{{if $c.Cuando}}<span>{{$c.Cuando}}</span>{{else}}<span class="estado estado--proxima">{{.T "programacion.sin_fecha"}}</span>{{end}} <span>{{if $c.Sede}}{{$c.Sede}}{{else}}{{.T "programacion.sin_sede"}}{{end}}</span></p>
+  </div>
+</div>
+{{end}}
+
+{{- /* "error_concierto": el motivo de un rechazo, junto a la sección que lo produjo. */ -}}
+{{define "error_concierto"}}
+{{- if and .P.Datos.Error (eq .P.Datos.EnError .En)}}
+<div class="aviso aviso--error" role="alert"><p>{{.P.Datos.Error}}</p></div>
+{{- end}}
+{{end}}
+
+{{- /* "campos_obra": los campos de una obra del programa. Argumentos: P, O vistaObraEditable, ID prefijo. */ -}}
+{{define "campos_obra"}}
+{{- $p := .P}}{{$o := .O}}{{$id := .ID}}
+<div class="admin__fila">
+  <div class="campo"><label for="{{$id}}-titulo">{{$p.T "campo.obra.titulo"}}</label><input id="{{$id}}-titulo" name="titulo" type="text" maxlength="300" required value="{{$o.Titulo}}"></div>
+  <div class="campo"><label for="{{$id}}-compositor">{{$p.T "campo.obra.compositor"}}</label><input id="{{$id}}-compositor" name="compositor" type="text" maxlength="200" value="{{$o.Compositor}}"></div>
+</div>
+<div class="admin__fila">
+  <div class="campo campo--corto"><label for="{{$id}}-duracion">{{$p.T "programacion.duracion_min"}}</label><input id="{{$id}}-duracion" name="duracion_min" type="number" min="0" max="600" inputmode="numeric" value="{{if $o.Duracion}}{{$o.Duracion}}{{end}}"></div>
+  <div class="campo"><label for="{{$id}}-estreno">{{$p.T "campo.obra.estreno"}}</label>
+    <select id="{{$id}}-estreno" name="estreno"><option value="">{{$p.T "programacion.no_se_sabe"}}</option>{{range $o.Estrenos}}<option value="{{.Valor}}"{{if .Elegida}} selected{{end}}>{{.Texto}}</option>{{end}}</select></div>
+  <div class="campo"><label for="{{$id}}-liga">{{$p.T "programacion.liga"}}</label><input id="{{$id}}-liga" name="liga" type="url" value="{{$o.Liga}}"></div>
+</div>
+<div class="campo"><label for="{{$id}}-nota">{{$p.T "campo.obra.nota_obra"}}</label>{{template "barra_formato" (dict "P" $p "Para" (print $id "-nota"))}}<textarea id="{{$id}}-nota" name="nota" rows="5">{{$o.Nota}}</textarea>{{template "vista_formato" (dict "P" $p "Para" (print $id "-nota"))}}</div>
+<div class="campo"><label for="{{$id}}-semblanza">{{$p.T "programacion.semblanza_compositor"}}</label>{{template "barra_formato" (dict "P" $p "Para" (print $id "-semblanza"))}}<textarea id="{{$id}}-semblanza" name="semblanza_compositor" rows="4">{{$o.Semblanza}}</textarea>{{template "vista_formato" (dict "P" $p "Para" (print $id "-semblanza"))}}</div>
+<div class="campo"><label for="{{$id}}-requerimientos">{{$p.T "campo.obra.requerimientos_tecnicos"}}</label><textarea id="{{$id}}-requerimientos" name="requerimientos" rows="2">{{$o.Requerimientos}}</textarea></div>
+{{end}}
+
+{{define "contenido"}}
+{{- $v := .Datos}}{{$c := $v.Concierto}}
+<div class="ficha-paso">
+  <p class="migas"><a href="{{$v.Base}}#concierto-{{$c.ID}}">← {{.T "programacion.calendario"}}</a> · <a href="{{$v.Base}}/tabla">{{.T "programacion.tabla"}}</a> · {{.T "seleccionadas.posicion" $v.Posicion $v.Total}}</p>
+  <nav class="ficha-paso__nav" aria-label="{{.T "programacion.conciertos"}}">
+    {{- if $v.Anterior}}<a rel="prev" href="{{$v.Anterior}}">← {{.T "programacion.anterior"}}</a>{{end}}
+    {{- if $v.Siguiente}}<a rel="next" href="{{$v.Siguiente}}">{{.T "programacion.siguiente"}} →</a>{{end}}
+  </nav>
+</div>
+{{template "aviso" .}}
+{{- if not $v.Abierta}}<div class="aviso"><p>{{.T "programacion.cerrada"}}</p></div>{{end}}
+{{- if or $c.Pendientes $c.Choques}}<p class="ficha__alertas">{{template "alertas_concierto" (dict "P" . "C" $c)}}</p>{{end}}
+
+<div class="revision">
+  <nav class="revision__indice" aria-label="{{.T "revision.indice"}}">
+    <ul>
+      <li><a href="#cuando">{{.T "programacion.fecha_y_sede"}}</a></li>
+      <li><a href="#programa">{{.T "ficha.programa"}}</a></li>
+      <li><a href="#mano">{{.T "ficha.programa_de_mano"}}</a></li>
+      <li><a href="#produccion">{{.T "ficha.produccion"}}</a></li>
+      {{- if $c.Directo}}{{if $v.Edita}}<li><a href="#datos">{{.T "programacion.editar_datos"}}</a></li>{{end}}
+      {{- else}}<li><a href="#documentos">{{.T "seccion.documentos"}}</a></li>
+      <li><a href="{{$v.Revision}}">{{.T "ficha.ver_revision"}}</a></li>{{end}}
+    </ul>
+  </nav>
+
+  <div class="revision__cuerpo">
+    <section class="grupo" id="cuando" aria-labelledby="t-cuando">
+      <h2 class="titulo-seccion" id="t-cuando">{{.T "programacion.fecha_y_sede"}}</h2>
+      {{- if $v.Programar}}
+      {{template "formulario_programar" (dict "P" . "V" $v.Programar)}}
+      {{- else}}
+      <dl class="ficha-datos">
+        <div><dt>{{.T "ficha.fecha_y_hora"}}</dt><dd>{{if $c.Cuando}}{{$c.Cuando}}{{if $c.Termina}}–{{$c.Termina}}{{end}}{{else}}{{.T "programacion.sin_fecha"}}{{end}}</dd></div>
+        <div><dt>{{.T "programacion.sede"}}</dt><dd>{{if $c.Sede}}{{$c.Sede}}{{else}}{{.T "programacion.sin_sede"}}{{end}}</dd></div>
+        {{- if $c.Notas}}<div><dt>{{.T "programacion.notas"}}</dt><dd class="ficha__texto">{{$c.Notas}}</dd></div>{{end}}
+      </dl>
+      {{- end}}
+      {{- if $c.Sede}}
+      <dl class="ficha-datos">
+        {{- if $c.Lugar}}<div><dt>{{.T "programacion.domicilio"}}</dt><dd>{{$c.Lugar}}</dd></div>{{end}}
+        {{- if $c.SedeContacto}}<div><dt>{{.T "programacion.sede_contacto"}}</dt><dd class="ficha__texto">{{$c.SedeContacto}}</dd></div>{{end}}
+        {{- if $c.SedeNotas}}<div><dt>{{.T "programacion.sede_notas"}}</dt><dd class="ficha__texto">{{$c.SedeNotas}}</dd></div>{{end}}
+      </dl>
+      {{- end}}
+    </section>
+
+    <section class="grupo" id="programa" aria-labelledby="t-programa">
+      <h2 class="titulo-seccion" id="t-programa">{{.T "ficha.programa"}} {{if $c.Duracion}}<span class="nota">{{.T "supervision.minutos" (printf "%d" $c.Duracion)}}</span>{{end}}</h2>
+      {{template "error_concierto" (dict "P" . "En" "programa")}}
+      {{- if and $v.Edita (not $c.Directo)}}<p class="campo__ayuda">{{.T "programacion.programa_ayuda"}}</p>{{end}}
+      {{- if $v.Obras}}
+      <ol class="programa">
+        {{- range $v.Obras}}
+        <li class="programa__obra">
+          <div class="programa__cabeza">
+            <p class="programa__titulo"><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}<span class="tabla__detalle">{{.Detalle}}{{if .Liga}}{{if .Detalle}} · {{end}}<a href="{{.Liga}}" target="_blank" rel="noopener noreferrer">{{$.T "ficha.escuchar"}}</a>{{end}}</span></p>
+            {{- if $v.Edita}}
+            <form method="post" action="{{$c.URL}}/programa" class="programa__acciones">
+              <input type="hidden" name="indice" value="{{.Indice}}"><input type="hidden" name="visto" value="{{.Visto}}">
+              {{- if not .Primera}}<button class="boton-texto" type="submit" name="accion" value="subir">↑ <span class="oculto">{{$.T "programacion.subir"}}: {{.Titulo}}</span></button>{{end}}
+              {{- if not .Ultima}}<button class="boton-texto" type="submit" name="accion" value="bajar">↓ <span class="oculto">{{$.T "programacion.bajar"}}: {{.Titulo}}</span></button>{{end}}
+              <button class="boton-texto" type="submit" name="accion" value="quitar">{{$.T "programacion.quitar"}}<span class="oculto">: {{.Titulo}}</span></button>
+            </form>
+            {{- end}}
+          </div>
+          {{- if $v.Edita}}
+          <details class="programa__editar"{{if .Abierta}} open{{end}}>
+            <summary>{{$.T "programacion.editar_obra"}}<span class="oculto">: {{.Titulo}}</span></summary>
+            <form method="post" action="{{$c.URL}}/programa" class="admin__form">
+              <input type="hidden" name="accion" value="editar"><input type="hidden" name="indice" value="{{.Indice}}"><input type="hidden" name="visto" value="{{.Visto}}">
+              {{template "campos_obra" (dict "P" $ "O" . "ID" (printf "o%d" .Indice))}}
+              <p><button class="boton boton--menor" type="submit">{{$.T "admin.guardar"}}</button></p>
+            </form>
+          </details>
+          {{- end}}
+        </li>
+        {{- end}}
+      </ol>
+      {{- else}}
+      <p class="vacio">{{.T "programacion.falta_programa"}}</p>
+      {{- end}}
+
+      {{- if $v.Edita}}
+      {{- if $v.Retiradas}}
+      <h3 class="ficha__apartado">{{.T "programacion.retiradas"}}</h3>
+      <ul class="programa__retiradas">
+        {{- range $v.Retiradas}}
+        <li><form method="post" action="{{$c.URL}}/programa"><input type="hidden" name="obra_id" value="{{.ObraID}}"><cite>{{.Titulo}}</cite>, {{.Compositor}}
+          <button class="boton-texto" type="submit" name="accion" value="devolver">{{$.T "programacion.devolver"}}<span class="oculto">: {{.Titulo}}</span></button></form></li>
+        {{- end}}
+      </ul>
+      {{- end}}
+      <details class="admin__caja"{{if $v.Nueva.Abierta}} open{{end}}>
+        <summary>{{.T "programacion.agregar_obra"}}</summary>
+        <form method="post" action="{{$c.URL}}/programa" class="admin__form">
+          <input type="hidden" name="accion" value="agregar">
+          {{template "campos_obra" (dict "P" . "O" $v.Nueva "ID" "nueva")}}
+          <p><button class="boton boton--menor" type="submit">{{.T "programacion.agregar_obra"}}</button></p>
+        </form>
+      </details>
+      {{- if $v.DeCompositores}}
+      <form method="post" action="{{$c.URL}}/programa" class="admin__caja">
+        <div class="campo"><label for="traer">{{.T "programacion.traer"}}</label>
+          <p class="campo__ayuda">{{.T "programacion.traer_ayuda"}}</p>
+          <select id="traer" name="obra_id">{{range $v.DeCompositores}}<option value="{{.Valor}}">{{.Texto}}</option>{{end}}</select></div>
+        <p><button class="boton boton--menor boton--secundario" type="submit" name="accion" value="traer">{{.T "programacion.traer_boton"}}</button></p>
+      </form>
+      {{- end}}
+      {{- end}}
+    </section>
+
+    <section class="grupo" id="mano" aria-labelledby="t-mano">
+      <div class="con-accion">
+        <h2 class="titulo-seccion" id="t-mano">{{.T "ficha.programa_de_mano"}}</h2>
+        <p class="descargas__botones"><a class="boton boton--menor" href="{{$c.Descargas.ProgramaDocx}}">Word</a> <a class="boton boton--menor boton--secundario" href="{{$c.Descargas.ProgramaTxt}}">{{.T "ficha.texto"}}</a></p>
+      </div>
+      {{- if $c.Integrantes}}
+      <h3 class="ficha__apartado">{{.T "campo.integrantes"}}</h3>
+      <ul class="ficha__integrantes">{{range $c.Integrantes}}<li>{{.Nombre}} <span class="lista-fija__detalle">{{.Instrumento}}</span></li>{{end}}</ul>
+      {{- end}}
+      <h3 class="ficha__apartado">{{.T "ficha.notas"}}</h3>
+      {{- range $c.Obras}}{{if .Nota}}
+      <article class="ficha__obra"><h4><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}</h4><p class="ficha__texto">{{formato .Nota}}</p></article>
+      {{- end}}{{end}}
+      {{- if $v.Semblanza}}
+      <h3 class="ficha__apartado">{{.T "ficha.semblanza"}}</h3>
+      <p class="ficha__texto">{{formato $v.Semblanza}}</p>
+      {{- end}}
+      {{- if $v.Compositores}}
+      <h3 class="ficha__apartado">{{.T "ficha.semblanzas_compositores"}}</h3>
+      {{- range $v.Compositores}}
+      <article class="ficha__obra"><h4>{{.Nombre}}</h4><p class="ficha__texto">{{formato .Texto}}</p></article>
+      {{- end}}
+      {{- end}}
+    </section>
+
+    <section class="grupo" id="produccion" aria-labelledby="t-produccion">
+      <div class="con-accion">
+        <h2 class="titulo-seccion" id="t-produccion">{{.T "ficha.produccion"}}</h2>
+        <p class="descargas__botones"><a class="boton boton--menor boton--secundario" href="{{$c.Descargas.CompletaDocx}}">{{.T "programacion.ficha_produccion"}}: Word</a> <a class="boton boton--menor boton--secundario" href="{{$c.Descargas.CompletaTxt}}">{{.T "ficha.texto"}}</a></p>
+      </div>
+      <h3 class="ficha__apartado">{{.T "ficha.contacto"}}</h3>
+      {{- if $v.Contacto}}{{template "datos_de_ficha" $v.Contacto}}{{else}}<p class="nota">—</p>{{end}}
+      <h3 class="ficha__apartado">{{.T "campo.obra.requerimientos_tecnicos"}}</h3>
+      {{- range $c.Requerimientos}}
+      {{if .Nombre}}<article class="ficha__obra"><h4><cite>{{.Nombre}}</cite></h4><p class="ficha__texto">{{.Texto}}</p></article>{{else}}<p class="ficha__texto">{{.Texto}}</p>{{end}}
+      {{- else}}<p class="nota">—</p>{{end}}
+      {{- if not $c.Directo}}
+      <h3 class="ficha__apartado">{{.T "nomina.pago"}}</h3>
+      <p>{{if $c.Pago}}{{$c.Pago}}{{if $c.Agrupacion}} <span class="nota">{{.T $c.Agrupacion}}</span>{{end}}{{else}}<span class="nota">{{.T "programacion.sin_pago"}}</span>{{end}}</p>
+      {{- end}}
+      {{- if $v.Propuesta}}
+      <h3 class="ficha__apartado">{{.T "programacion.propuesta"}}</h3>
+      {{template "datos_de_ficha" $v.Propuesta}}
+      {{- end}}
+      {{- if $v.Videos}}
+      <h3 class="ficha__apartado">{{.T "campo.videos"}}</h3>
+      <ol class="lista-fija">{{range $v.Videos}}<li><a href="{{.}}" target="_blank" rel="noopener noreferrer">{{.}}</a></li>{{end}}</ol>
+      {{- end}}
+      {{- if $v.OtrasFichas}}
+      <h3 class="ficha__apartado">{{.T "programacion.otras_fichas"}}</h3>
+      <ul class="lista-fija">{{range $v.OtrasFichas}}<li><a href="{{.Enlace}}"><cite>{{.Etiqueta}}</cite></a>, {{.Texto}}</li>{{end}}</ul>
+      {{- end}}
+    </section>
+
+    {{- if $c.Directo}}
+    {{- if $v.Edita}}
+    <section class="grupo" id="datos" aria-labelledby="t-datos">
+      <h2 class="titulo-seccion" id="t-datos">{{.T "programacion.editar_datos"}}</h2>
+      {{template "error_concierto" (dict "P" . "En" "datos")}}
+      <form method="post" action="{{$c.URL}}/datos" class="admin__form">
+        <div class="campo"><label for="d-nombre">{{.T "programacion.nombre"}}</label><input id="d-nombre" name="nombre" type="text" maxlength="200" required value="{{index $v.Datos "nombre"}}"></div>
+        <div class="campo"><label for="d-responsable">{{.T "nomina.responsable"}}</label><input id="d-responsable" name="responsable" type="text" maxlength="200" value="{{index $v.Datos "responsable"}}"></div>
+        <div class="admin__fila">
+          <div class="campo"><label for="d-email">{{.T "cuenta.email"}}</label><input id="d-email" name="email" type="email" value="{{index $v.Datos "email"}}"></div>
+          <div class="campo"><label for="d-telefono">{{.T "campo.datos.telefono"}}</label><input id="d-telefono" name="telefono" type="text" maxlength="60" value="{{index $v.Datos "telefono"}}"></div>
+        </div>
+        <div class="campo"><label for="d-integrantes">{{.T "campo.integrantes"}}</label><p class="campo__ayuda" id="d-integrantes-ayuda">{{.T "programacion.integrantes_ayuda"}}</p>
+          <textarea id="d-integrantes" name="integrantes" rows="5" aria-describedby="d-integrantes-ayuda">{{index $v.Datos "integrantes"}}</textarea></div>
+        <div class="campo"><label for="d-semblanza">{{.T "ficha.semblanza"}}</label>{{template "barra_formato" (dict "P" $ "Para" "d-semblanza")}}<textarea id="d-semblanza" name="semblanza" rows="6">{{index $v.Datos "semblanza"}}</textarea>{{template "vista_formato" (dict "P" $ "Para" "d-semblanza")}}</div>
+        <div class="campo"><label for="d-requerimientos">{{.T "campo.obra.requerimientos_tecnicos"}}</label><textarea id="d-requerimientos" name="requerimientos" rows="3">{{index $v.Datos "requerimientos"}}</textarea></div>
+        <p><button class="boton" type="submit">{{.T "admin.guardar"}}</button></p>
+      </form>
+      <details class="admin__caja">
+        <summary>{{.T "programacion.borrar"}}</summary>
+        <form method="post" action="{{$c.URL}}/borrar">
+          <p>{{.T "programacion.borrar_ayuda"}}</p>
+          <div class="campo campo--casilla"><input id="d-confirmo" name="confirmo" type="checkbox" value="1" required><label for="d-confirmo">{{.T "programacion.borrar_confirmo"}}</label></div>
+          <p><button class="boton boton--menor boton--peligro" type="submit">{{.T "programacion.borrar"}}</button></p>
+        </form>
+      </details>
+    </section>
+    {{- end}}
+    {{- else}}
+    <section class="grupo" id="documentos" aria-labelledby="t-documentos">
+      <div class="con-accion">
+        <h2 class="titulo-seccion" id="t-documentos">{{.T "seccion.documentos"}}</h2>
+        <p class="descargas__botones"><a class="boton boton--menor boton--secundario" href="{{$v.Completa}}">{{.T "programacion.lo_capturado"}}: Word</a> <a class="boton boton--menor boton--secundario" href="{{$v.Expediente}}" target="_blank" rel="noopener">{{.T "ficha.expediente"}}</a></p>
+      </div>
+      {{template "documentos_de_ficha" (dict "P" . "Documentos" $v.Documentos)}}
+    </section>
+    {{- end}}
+  </div>
+</div>
+{{end}}

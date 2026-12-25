@@ -26,11 +26,16 @@
 // --etapa jurado crea tres jurados y lleva las convocatorias a evaluación
 // (jurado.go). Su guion es deploy/pruebas/JURADO.md.
 //
+// --etapa programacion cierra Intérpretes con postulaciones ya seleccionadas y
+// agrega conciertos de asignación directa (programacion.go). Su guion es
+// deploy/pruebas/PROGRAMACION.md.
+//
 // Es una herramienta de pruebas, no un binario que se despliegue. Desde la
 // máquina de desarrollo:
 //
 //	make postulaciones-de-prueba VPS=usuario@host CLAVE=una-contraseña
 //	make jurado-de-prueba VPS=usuario@host CLAVE=una-contraseña
+//	make programacion-de-prueba VPS=usuario@host CLAVE=una-contraseña
 //
 // o contra un servidor local:
 //
@@ -231,6 +236,10 @@ func (s sitio) pedir(metodo, ruta, tipo string, cuerpo io.Reader) ([]byte, error
 		return nil, fmt.Errorf("%s %s: %w", metodo, ruta, err)
 	}
 	if respuesta.StatusCode >= http.StatusBadRequest {
+		// Una página no explica nada aquí; un error de la API, sí.
+		if strings.HasPrefix(respuesta.Header.Get("Content-Type"), "text/html") {
+			return nil, fmt.Errorf("%s %s: %s", metodo, ruta, respuesta.Status)
+		}
 		return nil, fmt.Errorf("%s %s: %s: %s", metodo, ruta, respuesta.Status, strings.TrimSpace(string(contenido[:min(len(contenido), 1500)])))
 	}
 	return contenido, nil
@@ -565,14 +574,14 @@ func main() {
 	datos := flag.String("datos", "", "directorio de datos del servidor de prueba")
 	base := flag.String("url", "http://127.0.0.1:8080", "dirección del servidor, en esta misma máquina")
 	clave := flag.String("clave", "", "contraseña de todas las cuentas de prueba")
-	etapa := flag.String("etapa", "revision", "qué preparar: «revision» o «jurado»")
+	etapa := flag.String("etapa", "revision", "qué preparar: «revision», «jurado» o «programacion»")
 	flag.Parse()
 	if *datos == "" || *clave == "" {
 		fmt.Fprintln(os.Stderr, "faltan --datos (el directorio de datos) o --clave (la contraseña de las cuentas de prueba)")
 		os.Exit(2)
 	}
-	if *etapa != "revision" && *etapa != "jurado" {
-		fmt.Fprintln(os.Stderr, "--etapa debe ser «revision» o «jurado»")
+	if !slices.Contains([]string{"revision", "jurado", "programacion"}, *etapa) {
+		fmt.Fprintln(os.Stderr, "--etapa debe ser «revision», «jurado» o «programacion»")
 		os.Exit(2)
 	}
 	if errores := models.ValidarPasswordNueva("clave", *clave); len(errores) > 0 {
@@ -589,10 +598,14 @@ func main() {
 		fmt.Fprintln(os.Stderr, "abrir la base:", err)
 		os.Exit(1)
 	}
-	if *etapa == "jurado" {
+	direccion := strings.TrimRight(*base, "/")
+	switch *etapa {
+	case "jurado":
 		err = prepararJurado(context.Background(), repo, *clave)
-	} else {
-		err = preparar(context.Background(), repo, strings.TrimRight(*base, "/"), *clave)
+	case "programacion":
+		err = prepararProgramacion(context.Background(), repo, direccion, *clave)
+	default:
+		err = preparar(context.Background(), repo, direccion, *clave)
 	}
 	if cierre := repo.Cerrar(); err == nil {
 		err = cierre

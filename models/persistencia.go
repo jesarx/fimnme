@@ -177,7 +177,7 @@ type Persistencia interface {
 
 	// Expediente, reportes y tableros.
 	RegistrarExpediente(ctx context.Context, actor Actor, postulacionID int64) error
-	RegistrarFichas(ctx context.Context, actor Actor, convocatoriaID int64, postulaciones []int64, contenido string) error
+	RegistrarFichas(ctx context.Context, actor Actor, entidad string, id int64, postulaciones []int64, contenido string) error
 	RegistrarReporte(ctx context.Context, actor Actor, convocatoriaID int64, campos []string, renglones int) error
 	PlantillasDeReporte(ctx context.Context) ([]PlantillaDeReporte, error)
 	PlantillaDeReportePorID(ctx context.Context, id int64) (PlantillaDeReporte, error)
@@ -214,6 +214,20 @@ type Persistencia interface {
 	CancelarImportacion(ctx context.Context, actor Actor, importacionID int64) error
 	ConfirmarImportacion(ctx context.Context, actor Actor, importacionID int64, filas []FilaDeImportacion,
 		activaciones map[int]ActivacionDeCuenta) (EfectoDeImportacion, error)
+
+	// Programación del foro: conciertos, programas y sedes.
+	ConciertosDeEdicion(ctx context.Context, edicionID int64) ([]Concierto, error)
+	ConciertoPorID(ctx context.Context, id int64) (Concierto, error)
+	ConciertoDePostulacion(ctx context.Context, postulacionID int64) (int64, error)
+	ProgramarConcierto(ctx context.Context, actor Actor, id int64, p Programacion, nueva *Sede) error
+	GuardarPrograma(ctx context.Context, actor Actor, id int64, obras []ObraDeConcierto) error
+	CrearConciertos(ctx context.Context, actor Actor, edicionID int64, conciertos []Concierto) ([]int64, error)
+	ActualizarConcierto(ctx context.Context, actor Actor, c Concierto) error
+	BorrarConcierto(ctx context.Context, actor Actor, id int64) error
+	Sedes(ctx context.Context) ([]Sede, error)
+	CrearSede(ctx context.Context, actor Actor, s Sede) (int64, error)
+	ActualizarSede(ctx context.Context, actor Actor, s Sede) error
+	BorrarSede(ctx context.Context, actor Actor, id int64) error
 
 	// Comprobación en red de las ligas de video.
 	EnlacesPorVerificar(ctx context.Context, limite int, revalidarAntesDe time.Time) ([]EnlacePorVerificar, error)

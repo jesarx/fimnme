@@ -72,6 +72,7 @@ func EdicionJSON(e models.Edicion, convocatorias []models.Convocatoria) map[stri
 	}
 	return map[string]any{
 		"id": e.ID, "numero": e.Numero, "anio": e.Anio, "nombre_es": e.NombreES, "nombre_en": e.NombreEN,
+		"foro_inicia": e.ForoInicia, "foro_termina": e.ForoTermina,
 		"faltan_en_ingles": faltantes(map[string]string{"nombre_en": e.NombreEN}),
 		"convocatorias":    lista,
 	}

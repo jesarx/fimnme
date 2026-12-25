@@ -36,7 +36,7 @@
 <section class="grupo" aria-labelledby="t-recientes">
   <h2 class="titulo-seccion" id="t-recientes">{{.T "importacion.recientes"}}</h2>
   {{- if $v.Importaciones}}
-  <div class="tabla-contenedor">
+  <div class="tabla-contenedor" tabindex="0" role="group" aria-label="{{$.T "tabla.desplazable"}}">
   <table class="tabla tabla--compacta">
     <thead><tr><th scope="col">{{.T "importacion.subida"}}</th><th scope="col">{{.T "importacion.que"}}</th><th scope="col">{{.T "archivo.filtro_convocatoria"}}</th><th scope="col">{{.T "revision.columna_estado"}}</th><th scope="col">{{.T "importacion.renglones"}}</th></tr></thead>
     <tbody>

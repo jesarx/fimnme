@@ -15,6 +15,1371 @@
     }
   ],
   "paths": {
+    "/api/v1/ediciones/{id}/conciertos": {
+      "get": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Programación del foro",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "Los conciertos de la edición, en orden cronológico",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Programacion"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Los seleccionados en Intérpretes y los de asignación directa. En CSV, un renglón por concierto; queda registrada como descarga.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "json (por omisión) o csv",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "separador",
+            "in": "query",
+            "required": false,
+            "description": "coma o punto_y_coma",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Agrega conciertos de asignación directa",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "201": {
+            "description": "Los conciertos agregados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "De 1 a 50; entran todos o ninguno. Sólo con la convocatoria de Intérpretes cerrada y sin archivar.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "conciertos": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string"
+                        },
+                        "integrantes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "nombre",
+                              "instrumento"
+                            ],
+                            "properties": {
+                              "nombre": {
+                                "type": "string"
+                              },
+                              "instrumento": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "responsable": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "telefono": {
+                          "type": "string"
+                        },
+                        "semblanza": {
+                          "type": "string"
+                        },
+                        "requerimientos": {
+                          "type": "string"
+                        },
+                        "fecha": {
+                          "type": "string",
+                          "description": "AAAA-MM-DD, un día del foro; vacía, sin fecha"
+                        },
+                        "hora": {
+                          "type": "string",
+                          "description": "HH:MM"
+                        },
+                        "sede_id": {
+                          "type": "integer",
+                          "description": "Sede del catálogo"
+                        },
+                        "sede": {
+                          "type": "string",
+                          "description": "Nombre de la sede, si no se da sede_id; si no está en el catálogo, se agrega"
+                        },
+                        "notas": {
+                          "type": "string"
+                        },
+                        "obras": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/ObraDeConcierto"
+                          }
+                        }
+                      },
+                      "required": [
+                        "nombre"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "conciertos"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/ediciones/{id}/programas": {
+      "get": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Programas de mano o fichas de producción de todos los conciertos",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "El documento",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "En un solo documento para editar, uno por página y en orden cronológico. Queda registrado como descarga.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "contenido",
+            "in": "query",
+            "required": false,
+            "description": "«programa» (por omisión): el programa de mano, sin contacto ni pago. «completo»: además, lo de producción",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "programa",
+                "completo"
+              ]
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "docx (por omisión) o txt",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "txt"
+              ]
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conciertos/{id}": {
+      "get": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Consulta un concierto",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "El concierto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concierto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Edita los datos de un concierto de asignación directa",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "El concierto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concierto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Los de un concierto que viene de la convocatoria son los de su postulación y no se editan.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nombre": {
+                    "type": "string"
+                  },
+                  "integrantes": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "nombre",
+                        "instrumento"
+                      ],
+                      "properties": {
+                        "nombre": {
+                          "type": "string"
+                        },
+                        "instrumento": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "responsable": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": "string"
+                  },
+                  "telefono": {
+                    "type": "string"
+                  },
+                  "semblanza": {
+                    "type": "string"
+                  },
+                  "requerimientos": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "nombre"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Borra un concierto de asignación directa",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrado"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conciertos/{id}/programacion": {
+      "put": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Asigna fecha, hora, sede y notas de producción",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "El concierto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concierto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Sustituye lo que hubiera; lo que no se envía queda sin definir. Un empalme en la misma sede no se impide: se señala en «choques».",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fecha": {
+                    "type": "string",
+                    "description": "AAAA-MM-DD, un día del foro; vacía, sin fecha"
+                  },
+                  "hora": {
+                    "type": "string",
+                    "description": "HH:MM"
+                  },
+                  "sede_id": {
+                    "type": "integer",
+                    "description": "Sede del catálogo"
+                  },
+                  "sede": {
+                    "type": "string",
+                    "description": "Nombre de la sede, si no se da sede_id; si no está en el catálogo, se agrega"
+                  },
+                  "notas": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conciertos/{id}/programa": {
+      "put": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Guarda el programa completo, en orden",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "El concierto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concierto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Sustituye el programa: agrega, quita, ordena y edita obras. La postulación queda como se envió.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "obras": {
+                    "type": "array",
+                    "maxItems": 60,
+                    "items": {
+                      "$ref": "#/components/schemas/ObraDeConcierto"
+                    }
+                  }
+                },
+                "required": [
+                  "obras"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/conciertos/{id}/ficha": {
+      "get": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Programa de mano o ficha de producción de un concierto",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "El documento",
+            "content": {
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Un documento para editar, con el programa tal como quedó en la programación. Queda registrado como descarga.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "contenido",
+            "in": "query",
+            "required": false,
+            "description": "«programa» (por omisión): el programa de mano, sin contacto ni pago. «completo»: además, lo de producción",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "programa",
+                "completo"
+              ]
+            }
+          },
+          {
+            "name": "formato",
+            "in": "query",
+            "required": false,
+            "description": "docx (por omisión) o txt",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "docx",
+                "txt"
+              ]
+            }
+          },
+          {
+            "name": "idioma",
+            "in": "query",
+            "required": false,
+            "description": "es o en",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sedes": {
+      "get": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Catálogo de sedes",
+        "x-perfiles": [
+          "admin_sistema",
+          "coordinacion_nacional"
+        ],
+        "responses": {
+          "200": {
+            "description": "Las sedes, por nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sedes": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Sede"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Es común a todas las ediciones.",
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Agrega una sede",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "201": {
+            "description": "La sede",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sede"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sede"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/sedes/{id}": {
+      "put": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Edita una sede",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "La sede",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sede"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Sede"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Programación"
+        ],
+        "summary": "Borra una sede sin conciertos",
+        "x-perfiles": [
+          "admin_sistema"
+        ],
+        "responses": {
+          "204": {
+            "description": "Borrada"
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/api/v1/archivo": {
       "get": {
         "tags": [
@@ -3805,6 +5170,14 @@
                   },
                   "nombre_en": {
                     "type": "string"
+                  },
+                  "foro_inicia": {
+                    "type": "string",
+                    "description": "Primer día del foro, AAAA-MM-DD; vacío, sin definir. Van los dos o ninguno, y son tres semanas como máximo"
+                  },
+                  "foro_termina": {
+                    "type": "string",
+                    "description": "Último día del foro"
                   }
                 },
                 "required": [
@@ -4003,6 +5376,14 @@
                   },
                   "nombre_en": {
                     "type": "string"
+                  },
+                  "foro_inicia": {
+                    "type": "string",
+                    "description": "Primer día del foro, AAAA-MM-DD; vacío, sin definir. Van los dos o ninguno, y son tres semanas como máximo"
+                  },
+                  "foro_termina": {
+                    "type": "string",
+                    "description": "Último día del foro"
                   }
                 },
                 "required": [
@@ -8122,7 +9503,7 @@
             }
           }
         },
-        "description": "Un documento para editar. Sólo de postulaciones seleccionadas; en Compositores, con las obras elegidas. Queda registrado como descarga.",
+        "description": "Un documento para editar. Sólo de postulaciones seleccionadas; en Compositores, con las obras elegidas. Queda registrado como descarga. En Intérpretes, el programa de mano es el de su concierto, ya editado en la programación; la ficha completa es siempre lo capturado al postular.",
         "parameters": [
           {
             "name": "id",
@@ -11433,6 +12814,14 @@
           "nombre_en": {
             "type": "string"
           },
+          "foro_inicia": {
+            "type": "string",
+            "description": "Primer día del foro, AAAA-MM-DD; vacío, sin definir. Van los dos o ninguno, y son tres semanas como máximo"
+          },
+          "foro_termina": {
+            "type": "string",
+            "description": "Último día del foro"
+          },
           "faltan_en_ingles": {
             "type": "array",
             "items": {
@@ -14651,6 +16040,225 @@
               }
             },
             "description": "De la más reciente (la vigente) a la más antigua"
+          }
+        }
+      },
+      "ObraDeConcierto": {
+        "type": "object",
+        "required": [
+          "titulo"
+        ],
+        "properties": {
+          "obra_id": {
+            "type": "integer",
+            "description": "Obra de la plataforma de la que viene: de la propia postulación o de una seleccionada en Compositores. Sin ella, es una obra escrita a mano"
+          },
+          "titulo": {
+            "type": "string"
+          },
+          "compositor": {
+            "type": "string"
+          },
+          "duracion_min": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600
+          },
+          "estreno": {
+            "type": "string",
+            "description": "estreno_mundial, estreno_mexico, no_es_estreno o vacío"
+          },
+          "nota": {
+            "type": "string"
+          },
+          "requerimientos": {
+            "type": "string"
+          },
+          "liga": {
+            "type": "string"
+          },
+          "semblanza_compositor": {
+            "type": "string"
+          }
+        }
+      },
+      "Sede": {
+        "type": "object",
+        "required": [
+          "nombre"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "domicilio": {
+            "type": "string"
+          },
+          "entidad": {
+            "type": "string",
+            "description": "Clave de la entidad federativa, p. ej. CDMX"
+          },
+          "contacto": {
+            "type": "string"
+          },
+          "notas": {
+            "type": "string"
+          },
+          "conciertos": {
+            "type": "integer",
+            "description": "En cuántos conciertos se usa; sólo en el listado"
+          }
+        }
+      },
+      "Concierto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "edicion_id": {
+            "type": "integer"
+          },
+          "directo": {
+            "type": "boolean",
+            "description": "true: asignación directa, sin postulación"
+          },
+          "postulacion_id": {
+            "type": "integer"
+          },
+          "folio": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "agrupacion": {
+            "type": "string",
+            "description": "solista, duo, trio, cuarteto, ensamble o vacío"
+          },
+          "integrantes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "nombre",
+                "instrumento"
+              ],
+              "properties": {
+                "nombre": {
+                  "type": "string"
+                },
+                "instrumento": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "responsable": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "telefono": {
+            "type": "string"
+          },
+          "semblanza": {
+            "type": "string"
+          },
+          "requerimientos": {
+            "type": "string"
+          },
+          "pago": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "El de su agrupación en el tabulador, en pesos; 0, sin definir. null en los de asignación directa, que se pagan fuera del sistema"
+          },
+          "fecha": {
+            "type": "string",
+            "description": "AAAA-MM-DD; vacía, sin definir"
+          },
+          "hora": {
+            "type": "string",
+            "description": "HH:MM, hora del lugar"
+          },
+          "termina": {
+            "type": "string",
+            "description": "HH:MM, según la duración del programa"
+          },
+          "duracion_min": {
+            "type": "integer"
+          },
+          "sede": {
+            "$ref": "#/components/schemas/Sede"
+          },
+          "notas": {
+            "type": "string",
+            "description": "Notas de producción"
+          },
+          "obras": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ObraDeConcierto"
+            }
+          },
+          "obras_retiradas": {
+            "type": "array",
+            "description": "Las de la postulación que ya no están en el programa",
+            "items": {
+              "$ref": "#/components/schemas/ObraDeConcierto"
+            }
+          },
+          "pendientes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "fecha",
+                "hora",
+                "sede",
+                "programa"
+              ]
+            }
+          },
+          "choques": {
+            "type": "array",
+            "description": "Conciertos con los que se empalma en la misma sede",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "Programacion": {
+        "type": "object",
+        "properties": {
+          "edicion_id": {
+            "type": "integer"
+          },
+          "foro_inicia": {
+            "type": "string",
+            "description": "Primer día del foro, AAAA-MM-DD; vacío, sin definir. Van los dos o ninguno, y son tres semanas como máximo"
+          },
+          "foro_termina": {
+            "type": "string",
+            "description": "Último día del foro"
+          },
+          "abierta": {
+            "type": "boolean",
+            "description": "Si se puede editar: la convocatoria de Intérpretes está cerrada y sin archivar"
+          },
+          "conciertos": {
+            "type": "array",
+            "description": "En orden cronológico; al final, los que no tienen fecha",
+            "items": {
+              "$ref": "#/components/schemas/Concierto"
+            }
           }
         }
       }

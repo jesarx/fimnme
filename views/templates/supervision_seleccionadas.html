@@ -1,7 +1,7 @@
 {{- /*
-  Las postulaciones seleccionadas, para quienes producen el foro: qué se toca,
-  dónde, cuánto dura y con quién tratarlo, con sus programas para editar. En
-  Compositores, sólo las obras elegidas. Recibe en .Datos una
+  Las postulaciones seleccionadas: qué se toca, cuánto dura, con quién
+  tratarlo y qué se les asignó ya en la programación, con sus programas para
+  editar. En Compositores, sólo las obras elegidas y en qué concierto van. Recibe en .Datos una
   vistaSeleccionadas.
 */ -}}
 {{define "banda"}}{{template "banda_supervision" .}}{{end}}
@@ -21,7 +21,7 @@
 {{- if $v.Seleccionadas}}
 <section class="grupo" aria-labelledby="t-todas">
   <h2 class="titulo-seccion" id="t-todas">{{.T "seleccionadas.todas" (len $v.Seleccionadas)}}</h2>
-  <p>{{.T "seleccionadas.resumen" $v.Obras $v.Duracion}}</p>
+  <p>{{.T "seleccionadas.resumen" $v.Obras $v.Duracion}} <a href="{{$v.Programacion}}">{{.T "seleccionadas.a_programacion"}} →</a></p>
   <div class="descargas">
     <div class="descargas__grupo">
       <h3 class="descargas__titulo">{{.T "ficha.programas"}}</h3>
@@ -51,11 +51,13 @@
     </div>
     <ul class="seleccionada__obras">
       {{- range .Obras}}
-      <li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}<span class="tabla__detalle">{{.Detalle}}</span></li>
+      <li><cite>{{.Titulo}}</cite>{{if .Compositor}}, {{.Compositor}}{{end}}<span class="tabla__detalle">{{.Detalle}}</span>{{if $v.PorObra}}{{template "se_toca_en" (dict "P" $ "O" .)}}{{end}}</li>
       {{- end}}
     </ul>
     <dl class="seleccionada__datos">
-      {{- if .Lugar}}<div><dt>{{$.T "ficha.concierto"}}</dt><dd>{{.Lugar}}{{if .Fecha}}<br>{{.Fecha}}{{end}}</dd></div>{{end}}
+      {{- if not $v.PorObra}}
+      <div><dt>{{$.T "ficha.concierto"}}</dt><dd>{{if or .Cuando .Lugar}}{{if .Cuando}}{{.Cuando}}{{else}}{{$.T "programacion.sin_fecha"}}{{end}}<br>{{if .Lugar}}{{.Lugar}}{{else}}{{$.T "programacion.sin_sede"}}{{end}}{{else}}{{$.T "programacion.sin_programar"}}{{end}}{{if .Propuesta}}<span class="tabla__detalle">{{$.T "programacion.propuso" .Propuesta}}</span>{{end}}</dd></div>
+      {{- end}}
       <div><dt>{{$.T "ficha.contacto"}}</dt><dd>{{.Responsable}}{{if .Email}}<br><a href="mailto:{{.Email}}">{{.Email}}</a>{{end}}{{if .Telefono}}<br>{{.Telefono}}{{end}}</dd></div>
       <div><dt>{{$.T "ficha.programa"}}</dt><dd><a href="{{.Descargas.ProgramaDocx}}">Word<span class="oculto"> · {{.Nombre}}</span></a> · <a href="{{.Descargas.ProgramaTxt}}">{{$.T "ficha.texto"}}<span class="oculto"> · {{.Nombre}}</span></a></dd></div>
     </dl>

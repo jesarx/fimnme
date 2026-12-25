@@ -90,8 +90,10 @@
   <p class="campo__ayuda" id="a-{{$c.ID}}">{{$c.Ayuda}}</p>
   {{- end}}
   {{- if eq $c.Control "area"}}
+  {{- if $c.ConFormato}}{{template "barra_formato" (dict "P" $p "Para" $c.ID)}}{{end}}
   <textarea id="{{$c.ID}}" name="{{$c.Ruta}}" rows="6"{{if $c.Longitud}} maxlength="{{$c.Longitud}}"{{end}}
     {{- if $c.Obligatorio}} aria-required="true"{{end}} aria-describedby="{{if $c.Resaltado}}s-{{$c.ID}} {{end}}{{if $c.Ayuda}}a-{{$c.ID}} {{end}}e-{{$c.ID}}">{{$c.Valor}}</textarea>
+  {{- if $c.ConFormato}}{{template "vista_formato" (dict "P" $p "Para" $c.ID)}}{{end}}
   {{- else if eq $c.Control "seleccion"}}
   <select id="{{$c.ID}}" name="{{$c.Ruta}}"
     {{- if $c.Obligatorio}} aria-required="true"{{end}} aria-describedby="{{if $c.Resaltado}}s-{{$c.ID}} {{end}}{{if $c.Ayuda}}a-{{$c.ID}} {{end}}e-{{$c.ID}}">
@@ -114,7 +116,7 @@
   <p class="campo__error" id="e-{{$c.ID}}">{{$c.Error}}</p>
   {{- else}}
   <p class="campo__rotulo">{{$c.Etiqueta}}</p>
-  <p class="campo__valor">{{if $c.Texto}}{{$c.Texto}}{{else}}<span class="campo__vacio">{{$p.T "form.sin_dato"}}</span>{{end}}</p>
+  <p class="campo__valor">{{if and $c.Texto $c.ConFormato}}{{formato $c.Texto}}{{else if $c.Texto}}{{$c.Texto}}{{else}}<span class="campo__vacio">{{$p.T "form.sin_dato"}}</span>{{end}}</p>
   {{- end}}
 </div>
 {{end}}

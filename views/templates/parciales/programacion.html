@@ -1,0 +1,106 @@
+{{- /*
+  Parciales de la programación del foro (ADR 0038).
+*/ -}}
+
+{{- /*
+  "banda_programacion": la banda de las páginas de una edición. Recibe la
+  *views.Pagina; .Datos lleva incrustada una vistaProgramacion.
+*/ -}}
+{{define "banda_programacion"}}
+<div class="banda">
+  <div class="ancho">
+    <p class="banda__ante">{{.Datos.Edicion}}</p>
+    <h1 class="banda__titulo">{{.T "programacion.titulo"}}</h1>
+    {{- if .Datos.Rango}}<p class="banda__entrada">{{.Datos.Rango}}</p>{{end}}
+  </div>
+</div>
+{{end}}
+
+{{- /*
+  "pestanas_programacion": la navegación entre las páginas de la programación
+  de una edición, con lo que impide programar, si algo lo impide.
+*/ -}}
+{{define "pestanas_programacion"}}
+{{- $v := .Datos}}
+<nav class="pestanas" aria-label="{{.T "programacion.secciones"}}">
+  <a href="{{$v.Base}}"{{if eq $v.Actual "calendario"}} aria-current="page"{{end}}>{{.T "programacion.calendario"}}</a>
+  <a href="{{$v.Base}}/tabla"{{if eq $v.Actual "tabla"}} aria-current="page"{{end}}>{{.T "programacion.tabla"}}</a>
+  <a href="{{$v.Base}}/sedes"{{if eq $v.Actual "sedes"}} aria-current="page"{{end}}>{{.T "programacion.sedes"}}</a>
+  {{- if .Administra}}
+  <a href="{{$v.Base}}/agregar"{{if eq $v.Actual "agregar"}} aria-current="page"{{end}}>{{.T "programacion.agregar"}}</a>
+  {{- end}}
+</nav>
+{{template "aviso" .}}
+{{- if not $v.Abierta}}
+<div class="aviso"><p>{{.T "programacion.cerrada"}}</p></div>
+{{- end}}
+{{- if $v.Definir}}
+<div class="aviso aviso--espera"><p>{{.T "programacion.sin_dias"}}{{if .Administra}} <a href="{{$v.Definir}}">{{.T "programacion.definir_dias"}}</a>{{end}}</p></div>
+{{- end}}
+{{end}}
+
+{{- /*
+  "filtros_programacion": el filtro por sede y por lo que falta. Es también la
+  leyenda de colores y el resumen: cada opción dice cuántos conciertos tiene.
+  Argumentos (con dict): P *views.Pagina, Filtros []vistaFiltroProgramacion.
+*/ -}}
+{{define "filtros_programacion"}}
+<nav class="leyenda" aria-label="{{.P.T "programacion.filtrar"}}">
+  <ul>
+    {{- range .Filtros}}
+    <li><a class="leyenda__opcion{{if .Alerta}} leyenda__opcion--alerta{{end}}" href="{{.URL}}"{{if .Actual}} aria-current="true"{{end}}>
+      {{- if .EsSede}}<span class="punto sede--{{.Color}}" aria-hidden="true"></span>{{end}}{{.Texto}} <b>{{.Cantidad}}</b></a></li>
+    {{- end}}
+  </ul>
+</nav>
+{{end}}
+
+{{- /*
+  "alertas_concierto": lo que le falta a un concierto y con quién se empalma.
+  Argumentos (con dict): P *views.Pagina, C vistaConcierto.
+*/ -}}
+{{define "alertas_concierto"}}
+{{- $p := .P}}
+{{- if .C.Pendientes}}<span class="falta">{{range $i, $f := .C.Pendientes}}{{if $i}} · {{end}}{{$p.T $f}}{{end}}</span>{{end}}
+{{- range .C.Choques}}<span class="falta falta--choque">{{$p.T "programacion.choca_con" .}}</span>{{end}}
+{{- end}}
+
+{{- /*
+  "formulario_programar": fecha, hora, sede y notas de un concierto. El día se
+  elige entre los del foro. Argumentos (con dict): P *views.Pagina,
+  V *vistaProgramar.
+*/ -}}
+{{define "formulario_programar"}}
+{{- $p := .P}}{{$v := .V}}
+<form method="post" action="{{$v.Accion}}" class="programar" id="programar">
+  <input type="hidden" name="volver" value="{{$v.Volver}}">
+  {{- if $v.Error}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
+  <div class="programar__fila">
+    <div class="campo"><label for="p-fecha">{{$p.T "programacion.dia"}}</label>
+      <select id="p-fecha" name="fecha"><option value="">{{$p.T "programacion.sin_fecha"}}</option>
+        {{- range $v.Dias}}<option value="{{.Valor}}"{{if .Elegida}} selected{{end}}>{{.Texto}}</option>{{end}}</select></div>
+    <div class="campo programar__hora"><label for="p-hora">{{$p.T "programacion.hora"}}</label>
+      <input id="p-hora" name="hora" type="text" inputmode="numeric" maxlength="12" placeholder="19:30" value="{{$v.Hora}}"></div>
+  </div>
+  <div class="campo"><label for="p-sede">{{$p.T "programacion.sede"}}</label>
+    <select id="p-sede" name="sede_id"><option value="">{{$p.T "programacion.sin_sede"}}</option>
+      {{- range $v.Sedes}}<option value="{{.Valor}}"{{if .Elegida}} selected{{end}}>{{.Texto}}</option>{{end}}</select></div>
+  <details class="programar__otra"{{if $v.SedeNueva}} open{{end}}>
+    <summary>{{$p.T "programacion.sede_otra"}}</summary>
+    <div class="campo"><label for="p-sede_nueva">{{$p.T "programacion.sede_nueva"}}</label>
+      <input id="p-sede_nueva" name="sede_nueva" type="text" maxlength="200" value="{{$v.SedeNueva}}" aria-describedby="p-sede_nueva-ayuda">
+      <p class="campo__ayuda" id="p-sede_nueva-ayuda">{{$p.T "programacion.sede_nueva_ayuda"}}</p></div>
+    {{- if $v.Preguntar}}
+    <div class="campo campo--casilla"><input id="p-confirmada" name="sede_confirmada" type="checkbox" value="1"><label for="p-confirmada">{{$p.T "programacion.sede_confirmada"}}</label></div>
+    {{- end}}
+  </details>
+  <div class="campo"><label for="p-notas">{{$p.T "programacion.notas"}}</label>
+    <textarea id="p-notas" name="notas" rows="2" aria-describedby="p-notas-ayuda">{{$v.Notas}}</textarea>
+    <p class="campo__ayuda" id="p-notas-ayuda">{{$p.T "programacion.notas_ayuda"}}</p></div>
+  <p class="programar__acciones"><button class="boton" type="submit">{{$p.T "programacion.guardar"}}</button></p>
+  {{- if $v.Propuesta}}
+  <p class="programar__propuesta"><span class="campo__ayuda">{{$p.T "programacion.propuso" $v.Propuesta}}</span>
+    <button class="boton-texto" type="submit" name="usar" value="propuesta">{{$p.T "programacion.usar_propuesta"}}</button></p>
+  {{- end}}
+</form>
+{{end}}

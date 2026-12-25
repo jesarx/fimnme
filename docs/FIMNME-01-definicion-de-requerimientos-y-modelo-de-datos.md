@@ -71,7 +71,7 @@ La plataforma administra el ciclo completo de las convocatorias anuales del FIMN
 
 ### 1.3 Fuera de alcance (v1)
 
-- Venta de boletos, programación de conciertos o gestión de la producción del Foro.
+- Venta de boletos y gestión de la producción del Foro más allá de su programación (§5.19).
 - Pagos, cuotas de inscripción, y captura de CURP, RFC o datos bancarios.
 - Portal público del festival. La plataforma expone únicamente las bases y el formulario de postulación.
 - **Comunicación de resultados a los postulantes.** Decisión explícita: la interacción de la plataforma con el postulante **termina al cerrarse la etapa de revisión documental**. El dictamen final se registra en el sistema para uso interno y para reportes, pero el sistema **no notifica nada** al postulante después de esa etapa. La notificación de resultados se hace por fuera.
@@ -705,6 +705,22 @@ El desacople es total: el portal no consulta la base de datos ni comparte red co
 | RF-AUD-04 | Las evaluaciones y los documentos nunca se borran físicamente. | M |
 | RF-AUD-05 | La bitácora es **de sólo inserción**, garantizado en la base: en MariaDB revocando `UPDATE` y `DELETE` al usuario de la aplicación; en SQLite con triggers `BEFORE UPDATE`/`BEFORE DELETE` que abortan, ya que no hay permisos por tabla. | M |
 | RF-AUD-06 | Quedan en bitácora, además de lo anterior: todo DDL dinámico, toda importación confirmada, toda publicación al portal público, toda descarga y toda anonimización ARCO. | M |
+
+### 5.19 Programación del foro (`PROG`)
+
+Añadida en la beta.7 ([ADR 0038](adr/0038-programacion-del-foro.md)).
+
+| ID | Requerimiento | Pri |
+|---|---|:--:|
+| RF-PROG-01 | Definir los días del foro en cada edición: hasta tres semanas. | M |
+| RF-PROG-02 | Asignar fecha, hora y sede a cada concierto, desde que cierra la convocatoria de Intérpretes y hasta que se archiva. Los empalmes se señalan sin impedirse. | M |
+| RF-PROG-03 | Ver la programación como **calendario** y como **tabla**, en orden cronológico y con los mismos filtros. | M |
+| RF-PROG-04 | Editar el programa de un concierto (agregar, quitar, ordenar y corregir obras) sin modificar la postulación. | M |
+| RF-PROG-05 | Añadir al programa las obras seleccionadas en Compositores, y saber cuáles faltan por colocar. | M |
+| RF-PROG-06 | Agregar conciertos de **asignación directa** desde un archivo de texto con todos sus datos, en dos fases: revisar y agregar. | M |
+| RF-PROG-07 | Catálogo de sedes común a todas las ediciones. Una sede parecida a otra exige confirmación. | M |
+| RF-PROG-08 | Descargar programas de mano y fichas de producción en Word o texto, y la programación en CSV. | M |
+| RF-PROG-09 | Sólo la ven el administrador y el observador; sólo el administrador la edita. | M |
 
 ---
 

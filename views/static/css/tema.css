@@ -49,6 +49,19 @@
   --error: #a3211b;
   --error-fondo: #fbe9e7;
 
+  /* --- Sedes en el calendario de la programación. Ocho tonos escogidos para
+         distinguirse entre sí también con daltonismo, sobre --superficie. El
+         color acompaña al nombre de la sede, que va siempre escrito: nunca
+         es texto ni lo único que distingue --- */
+  --sede-1: #257de0;
+  --sede-2: #f47230;
+  --sede-3: #00b894;
+  --sede-4: #f2a600;
+  --sede-5: #ee7fac;
+  --sede-6: #008a17;
+  --sede-7: #6a4ce2;
+  --sede-8: #ec4647;
+
   /* --- Cabecera y pie institucionales: oscuros siempre, también en modo
          claro, como en el sitio del Foro --- */
   --cabecera-fondo: #111311;
@@ -120,6 +133,14 @@
     --espera-fondo: #352c15;
     --error: #ffb0a7;
     --error-fondo: #4c1e1a;
+    --sede-1: #338ced;
+    --sede-2: #e76624;
+    --sede-3: #00a888;
+    --sede-4: #d28e05;
+    --sede-5: #e24d8b;
+    --sede-6: #0aac23;
+    --sede-7: #9887ef;
+    --sede-8: #eb6263;
     --cabecera-fondo: #080908;
     --pie-fondo: #1a1c1b;
     --banda-fondo: #34432e;
@@ -150,6 +171,14 @@
   --espera-fondo: #352c15;
   --error: #ffb0a7;
   --error-fondo: #4c1e1a;
+  --sede-1: #338ced;
+  --sede-2: #e76624;
+  --sede-3: #00a888;
+  --sede-4: #d28e05;
+  --sede-5: #e24d8b;
+  --sede-6: #0aac23;
+  --sede-7: #9887ef;
+  --sede-8: #eb6263;
   --cabecera-fondo: #080908;
   --pie-fondo: #1a1c1b;
   --banda-fondo: #34432e;

@@ -232,6 +232,27 @@ func (a *App) Manejador() http.Handler {
 	mux.HandleFunc("POST /supervision/convocatorias/{id}/publicacion/retirar", a.conSesion(a.retirarPublicacionDesdeSupervision))
 	mux.HandleFunc("GET /supervision/ediciones/{id}/estadisticas", a.conSesion(a.estadisticasDeSupervision))
 
+	// Pantallas de la programación del foro (ADR 0038): calendario, tabla, ficha
+	// de cada concierto, sedes y conciertos de asignación directa. Las ven
+	// administrador y observador; las cambia sólo el administrador.
+	mux.HandleFunc("GET /programacion", a.conSesion(a.portadaDeProgramacion))
+	mux.HandleFunc("GET /programacion/ediciones/{id}", a.conSesion(a.calendarioDeProgramacion))
+	mux.HandleFunc("GET /programacion/ediciones/{id}/tabla", a.conSesion(a.tablaDeProgramacion))
+	mux.HandleFunc("GET /programacion/ediciones/{id}/sedes", a.conSesion(a.sedesDeProgramacion))
+	mux.HandleFunc("POST /programacion/ediciones/{id}/sedes", a.conSesion(a.sedeDesdePantalla("crear")))
+	mux.HandleFunc("POST /programacion/ediciones/{id}/sedes/{sede}", a.conSesion(a.sedeDesdePantalla("actualizar")))
+	mux.HandleFunc("POST /programacion/ediciones/{id}/sedes/{sede}/borrar", a.conSesion(a.sedeDesdePantalla("borrar")))
+	mux.HandleFunc("GET /programacion/ediciones/{id}/agregar", a.conSesion(a.agregarConciertos))
+	mux.HandleFunc("GET /programacion/ediciones/{id}/agregar/ejemplo", a.conSesion(a.ejemploDeConciertos))
+	mux.HandleFunc("POST /programacion/ediciones/{id}/agregar", a.conSesion(a.agregarConciertosDesdeTexto))
+	mux.HandleFunc("GET /programacion/conciertos/{id}", a.conSesion(a.fichaDeConcierto))
+	mux.HandleFunc("GET /programacion/conciertos/{id}/panel", a.conSesion(a.panelDesdeCalendario))
+	mux.HandleFunc("POST /programacion/conciertos/{id}/programacion", a.conSesion(a.programarDesdePantalla))
+	mux.HandleFunc("POST /programacion/conciertos/{id}/fecha", a.conSesion(a.moverDeFecha))
+	mux.HandleFunc("POST /programacion/conciertos/{id}/programa", a.conSesion(a.programaDesdePantalla))
+	mux.HandleFunc("POST /programacion/conciertos/{id}/datos", a.conSesion(a.datosDeConciertoDesdePantalla))
+	mux.HandleFunc("POST /programacion/conciertos/{id}/borrar", a.conSesion(a.borrarConciertoDesdePantalla))
+
 	// Pantallas del jurado (§5.6): lista de trabajo y ficha de evaluación.
 	mux.HandleFunc("GET /evaluacion", a.conSesion(a.portadaDeEvaluacion))
 	mux.HandleFunc("GET /evaluacion/convocatorias/{id}", a.conSesion(a.listaDelJurado))
@@ -374,6 +395,21 @@ func (a *App) rutasAPI() []rutaAPI {
 		{"GET", "/api/v1/convocatorias/{id}/nomina", a.supervisa(a.apiNomina)},
 		{"GET", "/api/v1/postulaciones/{id}/ficha", a.supervisa(a.apiFicha)},
 		{"GET", "/api/v1/convocatorias/{id}/fichas", a.supervisa(a.apiFichas)},
+
+		// Programación del foro: qué se toca, cuándo y dónde.
+		{"GET", "/api/v1/ediciones/{id}/conciertos", a.supervisa(a.apiConciertos)},
+		{"POST", "/api/v1/ediciones/{id}/conciertos", a.administra(a.apiCrearConciertos)},
+		{"GET", "/api/v1/ediciones/{id}/programas", a.supervisa(a.apiProgramas)},
+		{"GET", "/api/v1/conciertos/{id}", a.supervisa(a.apiConcierto)},
+		{"PUT", "/api/v1/conciertos/{id}", a.administra(a.apiActualizarConcierto)},
+		{"DELETE", "/api/v1/conciertos/{id}", a.administra(a.apiBorrarConcierto)},
+		{"PUT", "/api/v1/conciertos/{id}/programacion", a.administra(a.apiProgramarConcierto)},
+		{"PUT", "/api/v1/conciertos/{id}/programa", a.administra(a.apiGuardarPrograma)},
+		{"GET", "/api/v1/conciertos/{id}/ficha", a.supervisa(a.apiFichaDeConcierto)},
+		{"GET", "/api/v1/sedes", a.supervisa(a.apiSedes)},
+		{"POST", "/api/v1/sedes", a.administra(a.apiCrearSede)},
+		{"PUT", "/api/v1/sedes/{id}", a.administra(a.apiActualizarSede)},
+		{"DELETE", "/api/v1/sedes/{id}", a.administra(a.apiBorrarSede)},
 
 		// Archivo histórico: listado con búsqueda y filtros, enlaces por
 		// folio, vistas guardadas y descargas masivas.

@@ -160,9 +160,13 @@ obra (ADR 0033, §1).
    puntajes siempre a la vista, borrador que se guarda solo, avance a la siguiente y datos
    personales reservados
    ([ADR 0036](adr/0036-calificar-en-serie-y-datos-reservados-al-jurado.md)).
-4. **Selección y producción:** en curso. Dio la beta.6: matriz compacta, selección con
+4. **Selección:** hecha. Dio la beta.6: matriz compacta, selección con
    presupuesto, nómina numérica y fichas de lo seleccionado en Word y texto
    ([ADR 0037](adr/0037-seleccion-con-presupuesto-y-salidas-para-produccion.md)).
+5. **Programación:** en curso. Dio la beta.7: calendario y tabla del foro, sedes, programas
+   editables, conciertos de asignación directa y cursivas en semblanzas y notas
+   ([ADR 0038](adr/0038-programacion-del-foro.md)). Se prueba con
+   `make programacion-de-prueba` y `deploy/pruebas/PROGRAMACION.md`.
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
@@ -1185,8 +1189,14 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
 99. **Datos fiscales y bancarios**: el sistema no los captura, y quien paga los va a
     necesitar. Falta decidir si se piden aquí o por fuera; aquí exigirían su propio
     aviso de privacidad y un acceso más restringido.
-100. **Edición, producción y contabilidad entran como `coordinacion_nacional`**, que
-    también ve las calificaciones de cada jurado y exige verificación en dos pasos. Si no
-    conviene, hace falta un perfil que sólo vea lo seleccionado.
-101. **Presupuesto en Compositores**: no hay. Si las obras seleccionadas también se pagan,
-    falta saber cuánto y según qué.
+100. **Edición, producción y contabilidad entran como `coordinacion_nacional`**: resuelto.
+    La CNMO confirmó que así está bien, aunque ese perfil también ve las calificaciones.
+101. **Presupuesto en Compositores**: resuelto. El sistema sólo contempla pagos a los
+    intérpretes de la convocatoria.
+102. **Pago de los conciertos de asignación directa**: resuelto. Tienen un presupuesto aparte
+    que no se lleva aquí, y el sistema no registra su pago.
+103. **Tiempo de montaje entre conciertos**: no se calcula. El aviso de empalme sólo compara
+    la hora de inicio y la duración del programa. Si cada sede tiene un margen fijo, se
+    añade.
+104. **La programación no se publica**: no está en la exportación para el sitio externo. Si
+    se construye la cartelera pública, hay que decidir qué datos salen.
