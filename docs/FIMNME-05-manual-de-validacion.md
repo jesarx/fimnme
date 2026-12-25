@@ -135,7 +135,7 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-EVA-01 | §1.A | A | `TestEvaluacionPorJurado`, `TestFichaPorObraYExcusa` | En Intérpretes se califica la postulación; en Compositores, cada obra. Dos criterios obligatorios, escala entera 1–5. |
 | V-EVA-02 | RN-14 | A | `TestCuentasInternasAsignacionesYCuotas`, `TestCondicionesDeCadaTransicion` | Sin revisor no se pasa a revisión documental; sin exactamente tres jurados no se pasa a evaluación. |
 | V-EVA-03 | §1.B | A | `TestAvanceDeEtapaPorCalendario` | Las etapas avanzan solas por fecha, con las mismas reglas. |
-| V-EVA-04 | §1.A | M | Con el observador: abrir la matriz de resultados | Ve la suma de los tres y cada calificación. |
+| V-EVA-04 | §1.A | M | El guion `deploy/pruebas/JURADO.md`, tras `make jurado-de-prueba`; con el observador, abrir la matriz de resultados | Ve la suma de los tres y cada calificación. |
 | V-EVA-05 | Perfil §2.B | M | Con el administrador: intentar capturar una evaluación | No puede calificar en nombre de un jurado. |
 
 ### 3.7 Archivo, búsqueda, descargas y expediente

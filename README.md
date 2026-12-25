@@ -692,7 +692,7 @@ sudo runuser -u fimnme -- /opt/fimnme/bin/verify_and_migrate_mariadb.sh fimnme
 Mudar los datos no hace que la aplicación funcione sobre MariaDB: eso es un paso
 posterior (véase el ADR).
 
-### Ensayar la revisión documental
+### Ensayar la revisión documental y el jurado
 
 `deploy/pruebas` crea dos revisores y cinco postulaciones enviadas, casi todas con un
 problema puesto a propósito. El guion para recorrerlas está en
@@ -700,6 +700,13 @@ problema puesto a propósito. El guion para recorrerlas está en
 
 ```bash
 make postulaciones-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas
+```
+
+Después, `jurado-de-prueba` crea tres jurados y lleva las convocatorias a evaluación. Su
+guion es [`deploy/pruebas/JURADO.md`](deploy/pruebas/JURADO.md).
+
+```bash
+make jurado-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas
 ```
 
 Sólo en una instalación de pruebas: deja cuentas `…@prueba.invalid` con una contraseña

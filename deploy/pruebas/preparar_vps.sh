@@ -1,13 +1,13 @@
 #!/bin/sh
-# FIMNME — postulaciones de prueba en el VPS.
+# FIMNME — cuentas y postulaciones de prueba en el VPS.
 # Software libre bajo la licencia GNU GPL v3.0; véase el archivo LICENSE.
 #
-# Corre la herramienta de postulaciones de prueba (deploy/pruebas) en el
-# servidor. Lo llama «make postulaciones-de-prueba», que sube antes el binario
-# junto a este guion. Uso: preparar_vps.sh CONTRASEÑA
+# Corre la herramienta de pruebas (deploy/pruebas) en el servidor. Lo llaman
+# «make postulaciones-de-prueba» y «make jurado-de-prueba», que suben antes el
+# binario junto a este guion. Uso: preparar_vps.sh CONTRASEÑA [revision|jurado]
 #
-# No detiene el servicio: la herramienta le habla por HTTP, en el puerto que
-# diga su configuración.
+# No detiene el servicio: las postulaciones se le envían por HTTP, en el puerto
+# que diga su configuración.
 
 set -eu
 
@@ -46,4 +46,4 @@ trap 'rm -f "$temporal/fimnme-pruebas" "$origen/fimnme-pruebas"; rmdir "$tempora
 chmod 0755 "$temporal"
 install -m 0755 "$origen/fimnme-pruebas" "$temporal/fimnme-pruebas"
 runuser -u fimnme -- "$temporal/fimnme-pruebas" --datos "${datos:-/var/lib/fimnme}" \
-    --url "http://$direccion:${puerto:-8080}" --clave "$1"
+    --url "http://$direccion:${puerto:-8080}" --clave "$1" --etapa "${2:-revision}"
