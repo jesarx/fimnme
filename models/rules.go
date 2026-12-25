@@ -1523,6 +1523,11 @@ func CampoDeObraAplica(def DefinicionCampo, campos map[string]string, dotaciones
 // Un valor capturado que ya no es válido también bloquea: por ejemplo, una
 // entidad de residencia escrita a mano cuando el país se cambió a México, o
 // una dotación que el administrador retiró del catálogo.
+//
+// Al reenviar tras una subsanación sólo cuenta lo que el postulante puede
+// modificar. Lo no señalado se aceptó cuando envió y está cerrado: si un video
+// dejó de ser público o se retiró su dotación, no podría arreglarlo, y sus
+// correcciones se quedarían sin llegar por algo que nadie le pidió.
 func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usuario, ahora time.Time) []Bloqueador {
 	c := cfg.Convocatoria
 	formulario := FormularioDe(c.Tipo, p.Subcategoria)
@@ -1621,6 +1626,9 @@ func ValidarParaEnvio(p Postulacion, cfg ConfiguracionConvocatoria, titular Usua
 	// 6. Correo verificado.
 	if !titular.EmailVerificado() {
 		agregar(SeccionEnvio, "cuenta.email", Parte{}, "bloqueo.correo_sin_verificar")
+	}
+	if permiso, errores := PermisoDeEdicionDe(p, c, ahora); p.Estado == PostulacionEnSubsanacion && len(errores) == 0 {
+		bloqueadores = slices.DeleteFunc(bloqueadores, func(b Bloqueador) bool { return !permiso.puedeResolver(b, p) })
 	}
 	return bloqueadores
 }
@@ -2320,6 +2328,17 @@ func (pe PermisoDeEdicion) desbloquearDependientes(p Postulacion, c Convocatoria
 	}
 }
 
+// ArrastraOtros indica si corregir un elemento abre o exige otros (véanse
+// desbloquearDependientes y Documento). Esos no se corrigen sueltos: se
+// corrigen en su paso, donde está a la vista todo lo que cambia con ellos.
+func ArrastraOtros(campo string) bool {
+	switch campo {
+	case CampoObras, "concierto.entidad", "datos.pais_residencia", "obra.dotacion_id", "obra.dotacion_otra_instrumentistas", "obra.compositor":
+		return true
+	}
+	return false
+}
+
 // claveDeCompositorAbierto marca a un compositor cuyos datos y documentos
 // pueden modificarse todos.
 func claveDeCompositorAbierto(id int64) string { return "compositor|" + DeCompositor(id).Texto() }
@@ -2363,6 +2382,21 @@ func (pe PermisoDeEdicion) Documento(clave string, parte Parte) bool {
 	return pe.Total || pe.desbloqueados[ClaveDeElemento(ProblemaDocumento, clave, parte)] || pe.abierta(parte) ||
 		(parte.ObraID != 0 && (pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_id", parte)] ||
 			pe.desbloqueados[ClaveDeElemento(ProblemaCampo, "obra.dotacion_otra_instrumentistas", parte)]))
+}
+
+// puedeResolver indica si algo que impide enviar está en manos del postulante.
+func (pe PermisoDeEdicion) puedeResolver(b Bloqueador, p Postulacion) bool {
+	switch {
+	case b.Seccion == SeccionEnvio: // la verificación de su correo
+		return true
+	case b.Requisito != nil:
+		return pe.Documento(b.Requisito.Clave, b.Parte)
+	case b.Campo == CampoObras:
+		// El número de obras o la duración total, que es la suma de todas.
+		return pe.Campo(CampoObras, Parte{}) ||
+			slices.ContainsFunc(p.Obras, func(o Obra) bool { return pe.Campo("obra.duracion_min", DeObra(o.ID)) })
+	}
+	return pe.Campo(b.Campo, b.Parte)
 }
 
 // validarElemento comprueba que un elemento exista en la postulación: que el
@@ -2449,6 +2483,69 @@ func ValidarAccionDeRevision(c Convocatoria, p Postulacion) []ErrorCampo {
 	return nil
 }
 
+// ValidarTomaDeRevision comprueba que pueda decirse quién revisa una
+// postulación. Se admite también mientras el postulante corrige: repartirse
+// el trabajo no toca la postulación, y a su regreso ya se sabe de quién es.
+func ValidarTomaDeRevision(c Convocatoria, p Postulacion) []ErrorCampo {
+	if p.Estado == PostulacionEnSubsanacion && AdmiteRevision(c.Estado) {
+		return nil
+	}
+	return ValidarAccionDeRevision(c, p)
+}
+
+// PorRevisar indica que una postulación espera algo del revisor: que la lea,
+// que decida qué hacer al vencer el plazo de una subsanación, o que responda
+// una solicitud de desbloqueo.
+func PorRevisar(b PostulacionEnBandeja, ahora time.Time) bool {
+	switch b.Estado {
+	case PostulacionEnviada, PostulacionEnRevision:
+		return true
+	case PostulacionEnSubsanacion:
+		return b.SolicitudesPendientes > 0 || ahora.After(b.FechaLimite)
+	}
+	return false
+}
+
+// SiguientePorRevisar dice qué postulación sigue después de actualID, para
+// revisar en serie, y cuántas quedan sin contarla. Primero van las que este
+// revisor tomó y luego las libres, en el orden de la bandeja y volviendo al
+// principio al llegar al final. Las que tomó otra persona no se ofrecen: la
+// toma no bloquea, pero es la señal de que alguien ya las está viendo.
+// Con actualID 0 empieza por la primera. Devuelve 0 si no queda ninguna.
+func SiguientePorRevisar(bandeja []PostulacionEnBandeja, actualID, revisorID int64, ahora time.Time) (siguiente int64, quedan int) {
+	actual := slices.IndexFunc(bandeja, func(b PostulacionEnBandeja) bool { return b.ID == actualID })
+	var libre int64
+	for i := range bandeja {
+		b := bandeja[(actual+1+i)%len(bandeja)]
+		if b.ID == actualID || !PorRevisar(b, ahora) || (b.Toma != nil && b.Toma.RevisorID != revisorID) {
+			continue
+		}
+		quedan++
+		switch {
+		case b.Toma != nil && siguiente == 0:
+			siguiente = b.ID
+		case b.Toma == nil && libre == 0:
+			libre = b.ID
+		}
+	}
+	if siguiente == 0 {
+		siguiente = libre
+	}
+	return siguiente, quedan
+}
+
+// ValidarSenalamiento valida lo que el revisor marca por corregir mientras
+// lee: un elemento que existe en la postulación, con su motivo (RN-11).
+func ValidarSenalamiento(p Postulacion, cfg ConfiguracionConvocatoria, clase ClaseProblema, campo string, parte Parte, problema string) []ErrorCampo {
+	if errores := ValidarAccionDeRevision(cfg.Convocatoria, p); len(errores) > 0 {
+		return errores
+	}
+	if errores := validarElemento(p, cfg, clase, campo, parte); len(errores) > 0 {
+		return errores
+	}
+	return textoRequerido(problema, "problema")
+}
+
 // ValidarDictamenDeDocumento: un documento inválido exige motivo (RN-11).
 func ValidarDictamenDeDocumento(dictamen, motivo string) []ErrorCampo {
 	switch dictamen {
@@ -2461,37 +2558,82 @@ func ValidarDictamenDeDocumento(dictamen, motivo string) []ErrorCampo {
 }
 
 // ValidarObservacion valida una observación del revisor sobre la postulación
-// o sobre una de sus obras (RF-REV-04).
-func ValidarObservacion(p Postulacion, obraID int64, texto string) []ErrorCampo {
+// o sobre una de sus obras (RF-REV-04). Puede añadirse en cualquier estado
+// mientras la convocatoria admita revisión: hay cosas que advertir al jurado
+// que se saben después de validarla.
+func ValidarObservacion(c Convocatoria, p Postulacion, obraID int64, texto string) []ErrorCampo {
+	if !AdmiteRevision(c.Estado) {
+		return []ErrorCampo{{Campo: "convocatoria", Clave: "error.fuera_de_revision"}}
+	}
+	if p.Estado == PostulacionBorrador {
+		return []ErrorCampo{{Campo: "estado", Clave: "error.estado_no_revisable"}}
+	}
 	if obraID != 0 && !slices.ContainsFunc(p.Obras, func(o Obra) bool { return o.ID == obraID }) {
 		return []ErrorCampo{{Campo: "obra_id", Clave: "error.obra_ajena"}}
 	}
 	return textoRequerido(texto, "texto")
 }
 
+// ObservacionesParaJurado son las observaciones de la revisión que ve el
+// jurado al calificar una unidad: las que se marcaron para él, de la
+// postulación en general y, en Compositores, de la obra que califica.
+func ObservacionesParaJurado(observaciones []ObservacionRevision, obraID int64) []ObservacionRevision {
+	var visibles []ObservacionRevision
+	for _, o := range observaciones {
+		if o.ParaJurado && (o.ObraID == 0 || obraID == 0 || o.ObraID == obraID) {
+			visibles = append(visibles, o)
+		}
+	}
+	return visibles
+}
+
 // ProblemasDeSubsanacion arma la lista definitiva de problemas de una
-// subsanación: los que el revisor señala a mano —campos y documentos que
-// faltan— más, automáticamente, cada documento vigente que dictaminó como
-// inválido, con el motivo de su dictamen. Así «solicitar subsanación» agrupa
-// todo lo señalado (RF-REV-05b) sin que el revisor lo repita.
+// subsanación: los que se dan al pedirla, los que el revisor fue señalando
+// mientras leía —campos, listas y documentos que faltan— y cada documento
+// vigente que dictaminó como inválido, con el motivo de su dictamen. Así
+// «solicitar subsanación» agrupa todo lo señalado (RF-REV-05b) sin que el
+// revisor lo repita. Lo que se dice al pedirla sustituye a lo señalado antes;
+// si de un mismo requisito hay varios motivos, van todos.
 func ProblemasDeSubsanacion(p Postulacion, revision Revision, senalados []ProblemaSubsanacion) []ProblemaSubsanacion {
 	problemas := slices.Clone(senalados)
 	vistos := make(map[string]bool)
 	for _, problema := range problemas {
 		vistos[ClaveDeElemento(problema.Clase, problema.Campo, problema.Parte)] = true
 	}
+	for _, senalado := range revision.Senalamientos {
+		clave := ClaveDeElemento(senalado.Clase, senalado.Campo, senalado.Parte)
+		if !vistos[clave] {
+			vistos[clave] = true
+			problemas = append(problemas, senalado)
+		}
+	}
 	motivos := make(map[int64]string)
 	for _, dictamen := range revision.Dictamenes {
 		motivos[dictamen.DocumentoID] = dictamen.Motivo
 	}
+	entregados := make(map[string]int) // cuántos archivos lleva cada requisito
 	for _, documento := range p.Documentos {
-		clave := ClaveDeElemento(ProblemaDocumento, documento.Clave, documento.Parte)
-		if documento.Dictamen != "invalido" || vistos[clave] {
+		entregados[ClaveDeElemento(ProblemaDocumento, documento.Clave, documento.Parte)]++
+	}
+	dados := len(senalados)
+	for _, documento := range p.Documentos {
+		if documento.Dictamen != "invalido" {
 			continue
 		}
-		vistos[clave] = true
-		problemas = append(problemas, ProblemaSubsanacion{Clase: ProblemaDocumento, Campo: documento.Clave,
-			Parte: documento.Parte, DocumentoID: documento.ID, Problema: motivos[documento.ID]})
+		clave := ClaveDeElemento(ProblemaDocumento, documento.Clave, documento.Parte)
+		motivo := motivos[documento.ID]
+		if entregados[clave] > 1 {
+			// Con varios archivos —las particellas—, cuál es el que está mal.
+			motivo = NombreDeDescarga(p, documento) + ": " + motivo
+		}
+		esEste := func(x ProblemaSubsanacion) bool { return ClaveDeElemento(x.Clase, x.Campo, x.Parte) == clave }
+		switch i := slices.IndexFunc(problemas, esEste); {
+		case i < 0:
+			problemas = append(problemas, ProblemaSubsanacion{Clase: ProblemaDocumento, Campo: documento.Clave,
+				Parte: documento.Parte, DocumentoID: documento.ID, Problema: motivo})
+		case i >= dados:
+			problemas[i].Problema += "\n" + motivo
+		}
 	}
 	return problemas
 }
@@ -2588,8 +2730,14 @@ func ValidarRespuestaDeDesbloqueo(concedida bool, motivo string) []ErrorCampo {
 //   - No se valida una postulación con un documento dictaminado inválido.
 //   - Mientras el postulante tiene una subsanación abierta no se dictamina:
 //     se espera a que reenvíe o a que venza el plazo. Vencida, sí (RF-REV-09).
-//   - Un dictamen ya emitido puede corregirse mientras dure la etapa.
-func ValidarDictamenDePostulacion(c Convocatoria, p Postulacion, dictamen EstadoDePostulacion, motivo string, ahora time.Time) []ErrorCampo {
+//   - Un dictamen ya emitido puede corregirse mientras dure la etapa, o
+//     deshacerse: «en_revision» la devuelve a la revisión. También es la salida
+//     cuando venció una subsanación y hay que pedir otra. Una vez que pasó al
+//     jurado ya no vuelve.
+//
+// senalados es cuántas correcciones se han marcado y no se han pedido: con
+// alguna pendiente no se valida, igual que con un documento inválido.
+func ValidarDictamenDePostulacion(c Convocatoria, p Postulacion, senalados int, dictamen EstadoDePostulacion, motivo string, ahora time.Time) []ErrorCampo {
 	if !AdmiteRevision(c.Estado) {
 		return []ErrorCampo{{Campo: "convocatoria", Clave: "error.fuera_de_revision"}}
 	}
@@ -2607,14 +2755,45 @@ func ValidarDictamenDePostulacion(c Convocatoria, p Postulacion, dictamen Estado
 		if slices.ContainsFunc(p.Documentos, func(d Documento) bool { return d.Dictamen == "invalido" }) {
 			return []ErrorCampo{{Campo: "dictamen", Clave: "error.documentos_invalidos"}}
 		}
+		if senalados > 0 {
+			return []ErrorCampo{{Campo: "dictamen", Clave: "error.correcciones_sin_pedir"}}
+		}
 		if utf8.RuneCountInString(motivo) > LongitudMaxMotivo {
 			return []ErrorCampo{{Campo: "motivo", Clave: "error.texto_largo"}}
 		}
 		return nil
 	case PostulacionDescartada:
 		return textoRequerido(motivo, "motivo")
+	case PostulacionEnRevision:
+		if p.Estado == PostulacionEnviada || p.Estado == PostulacionEnRevision {
+			return []ErrorCampo{{Campo: "estado", Clave: "error.estado_no_revisable"}} // ya está en revisión
+		}
+		return nil
 	}
 	return []ErrorCampo{{Campo: "dictamen", Clave: "error.opcion_invalida"}}
+}
+
+// ProblemasSinCorregir devuelve, de lo que una subsanación señaló, lo que no
+// ha cambiado: sirve para avisarle al postulante antes de que reenvíe y para
+// que el revisor lo vea de un vistazo cuando vuelve. cambios son las
+// diferencias con el envío anterior. Que algo haya cambiado no significa que
+// esté bien: eso lo decide el revisor.
+func ProblemasSinCorregir(problemas []ProblemaSubsanacion, cambios []CambioDeEnvio) []ProblemaSubsanacion {
+	var iguales []ProblemaSubsanacion
+	for _, problema := range problemas {
+		cambio := slices.ContainsFunc(cambios, func(c CambioDeEnvio) bool {
+			// Una obra añadida o quitada es un cambio del programa entero.
+			parte := c.Parte
+			if c.Campo == CampoObras {
+				parte = Parte{}
+			}
+			return c.Clase == problema.Clase && c.Campo == problema.Campo && parte == problema.Parte
+		})
+		if !cambio {
+			iguales = append(iguales, problema)
+		}
+	}
+	return iguales
 }
 
 // DiferenciasDeEnvio compara dos envíos de la misma postulación y devuelve lo

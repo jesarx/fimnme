@@ -151,7 +151,10 @@ obra (ADR 0033, §1).
 ### Pruebas por etapas
 
 1. **Postulación:** hecha a mano por la CNMO.
-2. **Revisión documental:** en curso, con `deploy/pruebas/REVISION.md`.
+2. **Revisión documental:** en curso, con `deploy/pruebas/REVISION.md`. La primera vuelta
+   dio la beta.4: revisión en serie, señalar donde se lee, observaciones para el jurado y
+   corrección en una sola página
+   ([ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md)).
 3. **Jurado:** sigue.
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
@@ -1114,8 +1117,8 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     del Foro. El descarte no se le muestra (aparece «en revisión»).
 73. **Durante una subsanación**, el mensaje completo del correo se ofrece plegado en la
     página, además de la lista de lo señalado.
-74. **Seis elementos por subsanación desde la pantalla**: si hacen falta más, se pide otra
-    cuando el postulante atienda la primera (la API admite hasta 100).
+74. **Elementos por subsanación**: resuelto en la beta.4. Se señalan donde se leen, hasta
+    100.
 75. **El revisor ve el correo del titular** en la vista de revisión.
 76. **El jurado ve la postulación completa, con los datos de contacto**, conforme a la
     decisión de que la evaluación no es a ciegas. Si sólo debiera ver los datos
@@ -1167,5 +1170,9 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
 95. **iLovePDF** es un servicio externo y las partituras son material inédito. La página
     avisa que el archivo se envía a otro sitio. Si la CNMO prefiere no recomendarlo, se
     quita el enlace.
-96. **Reenvío incompleto**: quien corrige puede reenviar aunque le falte cambiar algo de lo
-    señalado, y nada se lo advierte. ¿Se le avisa, se le impide o se deja así?
+96. **Reenvío incompleto**: resuelto en la beta.4. Se le avisa qué sigue igual y puede
+    enviarlo así.
+97. **Las observaciones para el jurado no van en su expediente en PDF**, porque sale del
+    sistema. Si la CNMO las quiere ahí, se añaden.
+98. **Tomar una postulación ya no la pone «en revisión»** para quien postula: sigue como
+    «enviada» hasta que se dictamina algo.

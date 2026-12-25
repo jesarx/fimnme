@@ -1,6 +1,6 @@
 # ADR 0018 — Documentos, envío y subsanación en las pantallas del postulante
 
-- **Estado:** aceptada
+- **Estado:** aceptada; sustituida en parte por el [ADR 0035](0035-revision-en-serie-y-correccion-en-una-pagina.md)
 - **Fecha:** 2026-11-15
 
 Decisiones del paso 11b (RF-POST-07, 09 a 11, 13 y 14; RF-DOC-01 a 04 y 07). Completa,

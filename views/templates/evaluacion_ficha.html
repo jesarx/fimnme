@@ -1,7 +1,8 @@
 {{- /*
   Ficha de evaluación de una unidad (RF-EVA-01 a 05 y 12): la postulación en
   sólo lectura, con sus documentos en el visor, y SU calificación. Nada de
-  otros jurados ni de la revisión documental. Recibe en .Datos una
+  otros jurados; de la revisión documental, sólo las observaciones escritas
+  para el jurado. Recibe en .Datos una
   vistaFicha.
 
   En Compositores la unidad es cada obra: la ficha muestra la postulación y
@@ -35,6 +36,14 @@
   </nav>
 
   <div class="revision__cuerpo">
+    {{- if $v.DeLaRevision}}
+    <section class="aviso aviso--espera" id="de-la-revision" aria-labelledby="t-de-la-revision">
+      <h2 class="aviso__titulo" id="t-de-la-revision">{{.T "evaluacion.de_la_revision"}}</h2>
+      {{- range $v.DeLaRevision}}
+      <p class="observaciones__texto">{{.Texto}}</p>
+      {{- end}}
+    </section>
+    {{- end}}
     {{- range $v.Secciones}}
     <section class="grupo resumen__paso" id="r-{{.Seccion}}" aria-labelledby="t-r-{{.Seccion}}">
       <h2 class="titulo-seccion" id="t-r-{{.Seccion}}">{{.Titulo}}</h2>

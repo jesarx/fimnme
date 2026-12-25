@@ -98,7 +98,15 @@ func (a *App) apiEvaluacionPropia(w http.ResponseWriter, r *http.Request) {
 	if a.falloDatos(w, r, err) {
 		return
 	}
-	a.responder(w, http.StatusOK, views.EvaluacionJSON(evaluacion))
+	// Lo que la revisión documental quiso advertirle al jurado, y nada más de
+	// ella: ni dictámenes, ni observaciones internas, ni quién las escribió.
+	revision, err := a.datos.RevisionDe(r.Context(), id)
+	if a.falloDatos(w, r, err) {
+		return
+	}
+	cuerpo := views.EvaluacionJSON(evaluacion)
+	cuerpo["observaciones_de_revision"] = views.ObservacionesParaJuradoJSON(models.ObservacionesParaJurado(revision.Observaciones, obraID))
+	a.responder(w, http.StatusOK, cuerpo)
 }
 
 // PUT /api/v1/postulaciones/{id}/evaluacion   — guarda la evaluación propia

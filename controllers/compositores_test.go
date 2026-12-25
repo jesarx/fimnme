@@ -125,7 +125,7 @@ func TestSubsanacionDeUnCompositor(t *testing.T) {
 		"fecha_limite": "2027-01-05T05:59:00Z",
 		"problemas":    []obj{{"clase": "campo", "campo": "compositor.semblanza", "compositor_id": compositorID, "problema": "Está incompleta."}},
 	})
-	esperar(t, ana.get(base+"/envio"), http.StatusOK, fmt.Sprintf(`href="%s/obras#c%d-compositor-semblanza"`, base, compositorID), "Está incompleta.")
+	esperar(t, ana.get(base+"/envio"), http.StatusOK, fmt.Sprintf(`action="%s/compositores/%d?desde=envio"`, base, compositorID), "Está incompleta.")
 	esperar(t, ana.get(base+"/obras"), http.StatusOK, `name="compositor.semblanza"`)
 	noAparece(t, ana.get(base+"/obras"), `name="obra.compositor"`)
 	if estado, _ := ana.api("PATCH", fmt.Sprintf("/api/v1/obras/%d", obraID), obj{"campos": obj{"obra.compositor": "Otra persona"}}); estado != http.StatusUnprocessableEntity {

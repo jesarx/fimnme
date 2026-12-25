@@ -61,6 +61,16 @@ func EvaluacionJSON(e models.Evaluacion) map[string]any {
 	}
 }
 
+// ObservacionesParaJuradoJSON describe las observaciones de la revisión que
+// ve el jurado. No lleva el nombre de quien las escribió: no le hace falta.
+func ObservacionesParaJuradoJSON(observaciones []models.ObservacionRevision) []map[string]any {
+	lista := make([]map[string]any, 0, len(observaciones))
+	for _, o := range observaciones {
+		lista = append(lista, map[string]any{"obra_id": ceroANulo(o.ObraID), "texto": o.Texto, "creado_at": marcaJSON(o.CreadoAt)})
+	}
+	return lista
+}
+
 // ListaDeJuradoJSON es la lista de trabajo de un jurado: las unidades por
 // evaluar, el estado de su evaluación de cada una y su avance («has evaluado
 // 34 de 87», RF-EVA-07). abierta indica si aún puede calificar.

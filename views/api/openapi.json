@@ -2856,6 +2856,128 @@
         ]
       }
     },
+    "/api/v1/convocatorias/{id}/tomas": {
+      "post": {
+        "tags": [
+          "Revisión"
+        ],
+        "summary": "Toma o libera varias postulaciones a la vez",
+        "x-perfiles": [
+          "revisor_documental de la convocatoria",
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuántas cambiaron",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "cambiadas": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Las que no son de la convocatoria o ya no se revisan se pasan por alto. Tomar no cambia el estado de la postulación ni bloquea a otros revisores.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "postulaciones": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "tomar": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "false las libera"
+                  }
+                },
+                "required": [
+                  "postulaciones"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
     "/api/v1/convocatorias/{id}/tablero": {
       "get": {
         "tags": [
@@ -7427,7 +7549,7 @@
         "tags": [
           "Revisión"
         ],
-        "summary": "Dictamina la postulación: validada o descartada",
+        "summary": "Dictamina la postulación: validada, descartada o de vuelta a revisión",
         "x-perfiles": [
           "revisor_documental de la convocatoria",
           "admin_sistema"
@@ -7494,7 +7616,7 @@
             }
           }
         },
-        "description": "No se comunica nada al postulante.",
+        "description": "Validar da por válidos los documentos sin dictaminar y no se admite con documentos inválidos o señalamientos sin pedir. Descartar exige motivo. «en_revision» deshace un dictamen, o retoma una postulación cuya subsanación venció. No se comunica nada al postulante.",
         "parameters": [
           {
             "name": "id",
@@ -7517,7 +7639,8 @@
                     "type": "string",
                     "enum": [
                       "validada",
-                      "descartada"
+                      "descartada",
+                      "en_revision"
                     ]
                   },
                   "motivo": {
@@ -8688,7 +8811,7 @@
         "tags": [
           "Revisión"
         ],
-        "summary": "Añade una observación interna",
+        "summary": "Añade una observación de la revisión",
         "x-perfiles": [
           "revisor_documental de la convocatoria",
           "admin_sistema"
@@ -8755,7 +8878,7 @@
             }
           }
         },
-        "description": "El postulante no ve las observaciones.",
+        "description": "El postulante no ve las observaciones; el jurado, sólo las que llevan para_jurado.",
         "parameters": [
           {
             "name": "id",
@@ -8780,6 +8903,11 @@
                   },
                   "texto": {
                     "type": "string"
+                  },
+                  "para_jurado": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Si también la ve el jurado"
                   }
                 },
                 "required": [
@@ -8789,6 +8917,232 @@
             }
           }
         },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      }
+    },
+    "/api/v1/postulaciones/{id}/senalamientos": {
+      "put": {
+        "tags": [
+          "Revisión"
+        ],
+        "summary": "Señala algo por corregir",
+        "x-perfiles": [
+          "revisor_documental de la convocatoria",
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "Postulación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postulacion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Un campo, una lista o un documento que falta, con su motivo. No se le avisa al postulante: lo señalado se le pide junto, al solicitar la subsanación. Señalar de nuevo lo mismo cambia el motivo.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clase": {
+                    "type": "string",
+                    "enum": [
+                      "campo",
+                      "documento"
+                    ]
+                  },
+                  "campo": {
+                    "type": "string",
+                    "description": "Ruta del campo o clave del documento"
+                  },
+                  "obra_id": {
+                    "type": "integer"
+                  },
+                  "compositor_id": {
+                    "type": "integer"
+                  },
+                  "problema": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "clase",
+                  "campo",
+                  "problema"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sesion": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Revisión"
+        ],
+        "summary": "Retira un señalamiento",
+        "x-perfiles": [
+          "revisor_documental de la convocatoria",
+          "admin_sistema"
+        ],
+        "responses": {
+          "200": {
+            "description": "Postulación",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postulacion"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición mal formada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sin sesión",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Sin permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No existe",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Una regla no se cumple",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorValidacion"
+                }
+              }
+            }
+          }
+        },
+        "description": "Quita algo que se había marcado y aún no se pide.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "elemento",
+            "in": "query",
+            "required": true,
+            "description": "«clase|campo|parte», como lo devuelve revision.senalamientos",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "security": [
           {
             "sesion": []
@@ -11618,6 +11972,10 @@
                       "type": "string",
                       "format": "date-time",
                       "description": "ISO-8601 con desfase; se guarda en UTC"
+                    },
+                    "para_jurado": {
+                      "type": "boolean",
+                      "description": "También la ve el jurado"
                     }
                   }
                 }
@@ -11808,6 +12166,43 @@
               },
               "subsanacion_vencida": {
                 "type": "boolean"
+              },
+              "senalamientos": {
+                "type": "array",
+                "description": "Lo marcado por corregir que aún no se le pide al postulante",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "elemento": {
+                      "type": "string",
+                      "description": "«clase|campo|parte»"
+                    },
+                    "clase": {
+                      "type": "string"
+                    },
+                    "campo": {
+                      "type": "string"
+                    },
+                    "obra_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "compositor_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "etiqueta": {
+                      "type": "string"
+                    },
+                    "problema": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             },
             "description": "Sólo para quien revisa o supervisa; el postulante no lo recibe"
@@ -12070,6 +12465,10 @@
                 "subsanada": {
                   "type": "boolean",
                   "description": "El postulante reenvió y falta volver a revisarla"
+                },
+                "solicitudes_pendientes": {
+                  "type": "integer",
+                  "description": "Solicitudes de desbloqueo sin responder"
                 }
               }
             }
@@ -12137,6 +12536,28 @@
               "string",
               "null"
             ]
+          },
+          "observaciones_de_revision": {
+            "type": "array",
+            "description": "Lo que la revisión documental advierte al jurado sobre esta unidad (sólo al consultarla)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "obra_id": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "texto": {
+                  "type": "string"
+                },
+                "creado_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },

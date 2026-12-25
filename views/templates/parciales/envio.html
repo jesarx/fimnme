@@ -3,59 +3,165 @@
   también la pantalla de una postulación ya enviada: su estado y sus acuses.
 */ -}}
 
-{{- /* "subsanacion_detalle": lo señalado, las solicitudes de desbloqueo y la de una nueva. */ -}}
-{{define "subsanacion_detalle"}}
-{{- $e := .Datos.Envio}}
-{{- with .Datos.Subsanacion}}
-<section id="subsanacion" class="grupo subsanacion" aria-labelledby="t-subsanacion">
-  <h3 class="titulo-seccion" id="t-subsanacion">{{$.T "subsanacion.lo_senalado"}}</h3>
-  <ul class="problemas">
-    {{- range .Problemas}}
-    <li><a href="{{.URL}}">{{.Etiqueta}}</a>{{if .Problema}}<span class="problemas__motivo">{{.Problema}}</span>{{end}}</li>
-    {{- end}}
-  </ul>
-  {{- if .Mensaje}}
-  {{- /* El correo repite la lista; aquí se ofrece completo, plegado, por la nota del revisor. */}}
-  <details class="subsanacion__mensaje">
-    <summary>{{$.T "subsanacion.mensaje_completo"}}</summary>
-    <div class="prosa">{{.Mensaje}}</div>
-  </details>
-  {{- end}}
+{{- /*
+  "correcciones": durante una subsanación, todo en una página: cada cosa por
+  corregir, con su motivo y el control para corregirla ahí mismo, y un botón
+  para volver a enviar. Quien postula no pide permiso para lo señalado: ya
+  está abierto. Lo demás —otro error, los acuses— va después y plegado.
+*/ -}}
+{{define "correcciones"}}
+{{- $e := .Datos.Envio}}{{$s := .Datos.Subsanacion}}
+<div class="paso correcciones-pagina">
+  <h2>{{.T "subsanacion.titulo"}}</h2>
+  <p class="correcciones-pagina__plazo">{{.T "subsanacion.plazo"}} <strong><time datetime="{{.ISO $s.FechaLimite}}">{{.FechaHora $s.FechaLimite}}</time></strong>.</p>
+  <p>{{.T "subsanacion.explicacion"}}</p>
 
-  <h4>{{$.T "subsanacion.otro_error"}}</h4>
-  <p class="nota">{{$.T "subsanacion.otro_error_nota"}}</p>
-  {{- if .Solicitudes}}
-  <ul class="solicitudes">
-    {{- range .Solicitudes}}
-    <li>
-      <span class="estado estado--{{.Clase}}">{{$.T .Estado}}</span> <strong>{{.Etiqueta}}</strong>
-      <span class="solicitudes__texto">{{.Justificacion}}</span>
-      {{- if .Motivo}}<span class="solicitudes__respuesta">{{$.T "subsanacion.respuesta"}} {{.Motivo}}</span>{{end}}
+  {{- if $e.AvisarSinCorregir}}
+  <div class="aviso aviso--error" role="alert" id="sin-corregir">
+    <p class="aviso__titulo">{{.T "subsanacion.no_cambiaste"}}</p>
+    <ul>
+      {{- range $s.Correcciones}}{{if not .Corregido}}<li><a href="#correccion-{{.Numero}}">{{.Etiqueta}}</a></li>{{end}}{{end}}
+    </ul>
+    <p>{{.T "subsanacion.no_cambiaste_nota"}}</p>
+    <form method="post" action="{{.Datos.Base}}/envio">
+      <button class="boton boton--menor boton--secundario" type="submit" name="asi" value="1" data-espera-guardado>{{.T "subsanacion.enviar_asi"}}</button>
+    </form>
+  </div>
+  {{- end}}
+  <ol class="correcciones-lista" id="correcciones">
+    {{- range $s.Correcciones}}
+    <li class="grupo correccion" id="correccion-{{.Numero}}">
+      <div class="correccion__cabeza">
+        <h3 id="t-correccion-{{.Numero}}">{{.Numero}}. {{.Etiqueta}}</h3>
+        {{template "estado_correccion" (dict "P" $ "C" .)}}
+      </div>
+      {{- if .Problema}}<p class="senalado">{{.Problema}}</p>{{end}}
+      <div class="correccion__control{{if not .Lista}} correccion__control--uno{{end}}">
+        {{- if .Requisito}}
+        <ul class="requisitos">{{template "requisito" (dict "P" $ "R" .Requisito)}}</ul>
+        {{- else if .Campo}}
+        <form method="post" action="{{.Ruta}}{{$.Datos.Desde}}" novalidate data-autoguardado
+          hx-post="{{.Ruta}}{{$.Datos.Desde}}" hx-trigger="input changed delay:1200ms, change" hx-swap="none" hx-sync="closest .paso:queue all">
+          <input type="hidden" name="seccion" value="{{.Seccion}}">
+          {{template "pcampo" (dict "P" $ "C" .Campo)}}
+          <p class="lista__acciones solo-sin-js"><button class="boton boton--menor" type="submit">{{$.T "subsanacion.guardar"}}</button></p>
+        </form>
+        {{- else if eq .Lista "integrantes"}}
+        {{template "integrantes" $}}
+        {{- else if eq .Lista "videos"}}
+        {{template "videos" $}}
+        {{- else}}
+        <p><a class="boton boton--menor boton--secundario" href="{{.URL}}">{{$.T "subsanacion.corregir_en_su_paso"}}</a></p>
+        {{- end}}
+      </div>
     </li>
     {{- end}}
+  </ol>
+
+  {{- if $s.Solicitudes}}
+  <section class="grupo" aria-labelledby="t-solicitudes">
+    <h3 class="titulo-seccion" id="t-solicitudes">{{.T "subsanacion.tus_solicitudes"}}</h3>
+    <ul class="solicitudes">
+      {{- range $s.Solicitudes}}
+      <li>
+        <span class="estado estado--{{.Clase}}">{{$.T .Estado}}</span> <strong>{{.Etiqueta}}</strong>
+        <span class="solicitudes__texto">{{.Justificacion}}</span>
+        {{- if .Motivo}}<span class="solicitudes__respuesta">{{$.T "subsanacion.respuesta"}} {{.Motivo}}</span>{{end}}
+      </li>
+      {{- end}}
+    </ul>
+  </section>
+  {{- end}}
+
+  {{- if $e.Elementos}}
+  <details class="mas"{{if $e.ErrorDesbloqueo}} open{{end}}>
+    <summary>{{.T "subsanacion.otro_error"}}</summary>
+    <p class="nota">{{.T "subsanacion.otro_error_nota"}}</p>
+    <form class="desbloqueo" method="post" action="{{.Datos.Base}}/desbloqueos" novalidate>
+      <div class="campo">
+        <label for="c-elemento">{{.T "subsanacion.elemento"}}</label>
+        <select id="c-elemento" name="elemento" aria-describedby="e-desbloqueo">
+          <option value="">{{.T "form.elige"}}</option>
+          {{- range $e.Elementos}}
+          <option value="{{.Valor}}">{{.Texto}}</option>
+          {{- end}}
+        </select>
+      </div>
+      <div class="campo">
+        <label for="c-justificacion">{{.T "subsanacion.justificacion"}}</label>
+        <p class="campo__ayuda" id="a-justificacion">{{.T "subsanacion.justificacion_ayuda"}}</p>
+        <textarea id="c-justificacion" name="justificacion" rows="3" maxlength="1000" aria-describedby="a-justificacion e-desbloqueo">{{$e.Justificacion}}</textarea>
+        <p class="campo__error" id="e-desbloqueo">{{$e.ErrorDesbloqueo}}</p>
+      </div>
+      <p><button class="boton boton--menor boton--secundario" type="submit">{{.T "subsanacion.pedir"}}</button></p>
+    </form>
+  </details>
+  {{- end}}
+  <details class="mas">
+    <summary>{{.T "subsanacion.tu_envio"}}</summary>
+    {{- if $s.Mensaje}}
+    <div class="prosa">{{$s.Mensaje}}</div>
+    {{- end}}
+    <p><a href="{{.Datos.Base}}/datos">{{.T "subsanacion.ver_completa"}}</a></p>
+    {{template "acuses" .}}
+  </details>
+
+  <p class="nota">{{.T "subsanacion.declaracion"}} <a href="{{$s.Bases}}" target="_blank" rel="noopener">{{.T "envio.bases_enlace"}}<span class="oculto"> {{.T "form.otra_pestana"}}</span></a> {{.T "subsanacion.y_los"}} <a href="/terminos-y-condiciones" target="_blank" rel="noopener">{{.T "envio.terminos_enlace"}}<span class="oculto"> {{.T "form.otra_pestana"}}</span></a>.</p>
+  <div class="barra-revision barra-reenvio" role="region" aria-label="{{.T "subsanacion.volver_a_enviar"}}">
+    {{template "guardado" .}}
+    {{template "reenvio" .}}
+  </div>
+</div>
+{{end}}
+
+{{- /* "estado_correccion": si ya cambió. Argumentos: P y C. */ -}}
+{{define "estado_correccion"}}
+<span class="estado estado--{{if .C.Corregido}}abierta{{else}}proxima{{end}}" id="ec-{{.C.Numero}}"{{if .P.Datos.OOB}} hx-swap-oob="true"{{end}}>
+  {{- if .C.Corregido}}{{.P.T "subsanacion.corregido"}}{{else}}{{.P.T "subsanacion.falta_corregir"}}{{end -}}
+</span>
+{{end}}
+
+{{- /*
+  "reenvio": en qué van las correcciones y el botón para volver a enviar.
+  Mientras no se pulse no se ha recibido nada, y se dice: es lo que más se
+  olvida al corregir de última hora.
+*/ -}}
+{{define "reenvio"}}
+{{- $s := .Datos.Subsanacion}}
+<div id="reenvio" class="barra-reenvio__cuerpo"{{if .Datos.OOB}} hx-swap-oob="true"{{end}}>
+  <p class="barra-revision__estado" role="status">
+    {{- if $s.PorCompletar}}{{.T "subsanacion.por_completar"}}
+    {{- else if $s.SinCorregir}}{{.T "subsanacion.faltan_n" $s.SinCorregir (len $s.Correcciones)}}
+    {{- else}}{{.T "subsanacion.falta_enviar"}}{{end -}}
+  </p>
+  {{- if $s.PorCompletar}}
+  <ul class="faltantes__lista">
+    {{- range $s.PorCompletar}}
+    <li><a href="{{.Ancla}}">{{.Mensaje}}</a></li>
+    {{- end}}
   </ul>
   {{- end}}
-  {{- if $e.Elementos}}
-  <form class="desbloqueo" method="post" action="{{$.Datos.Base}}/desbloqueos" novalidate>
-    <div class="campo">
-      <label for="c-elemento">{{$.T "subsanacion.elemento"}}</label>
-      <select id="c-elemento" name="elemento" aria-describedby="e-desbloqueo">
-        <option value="">{{$.T "form.elige"}}</option>
-        {{- range $e.Elementos}}
-        <option value="{{.Valor}}">{{.Texto}}</option>
-        {{- end}}
-      </select>
-    </div>
-    <div class="campo">
-      <label for="c-justificacion">{{$.T "subsanacion.justificacion"}}</label>
-      <p class="campo__ayuda" id="a-justificacion">{{$.T "subsanacion.justificacion_ayuda"}}</p>
-      <textarea id="c-justificacion" name="justificacion" rows="3" maxlength="1000" aria-describedby="a-justificacion e-desbloqueo">{{$e.Justificacion}}</textarea>
-      <p class="campo__error" id="e-desbloqueo">{{$e.ErrorDesbloqueo}}</p>
-    </div>
-    <p><button class="boton boton--menor boton--secundario" type="submit">{{$.T "subsanacion.pedir"}}</button></p>
+  <form method="post" action="{{.Datos.Base}}/envio">
+    <button class="boton" type="submit" data-espera-guardado{{if $s.PorCompletar}} disabled{{end}}>{{.T "subsanacion.volver_a_enviar"}}</button>
   </form>
+</div>
+{{end}}
+
+{{- /* "estado_correcciones": lo anterior, fuera de banda, tras cada guardado. */ -}}
+{{define "estado_correcciones"}}
+{{- range .Datos.Subsanacion.Correcciones}}{{template "estado_correccion" (dict "P" $ "C" .)}}{{end}}
+{{- template "reenvio" .}}
+{{end}}
+
+{{- /* "acuses": los comprobantes de cada envío. */ -}}
+{{define "acuses"}}
+{{- if .Datos.Envio.Acuses}}
+<p class="campo__rotulo">{{.T "envio.acuses"}}</p>
+<ul class="lista-fija">
+  {{- range .Datos.Envio.Acuses}}
+  <li><a href="{{.URL}}">{{$.T "envio.acuse_n" .Version}}</a> <span class="lista-fija__detalle">{{$.FechaHora .Fecha}}</span></li>
   {{- end}}
-</section>
+</ul>
 {{- end}}
 {{end}}
 
@@ -122,24 +228,15 @@
   {{- if $e.TextoDeEstado}}
   <p>{{.T $e.TextoDeEstado}}</p>
   {{- end}}
-  {{- if $e.Acuses}}
-  <p class="campo__rotulo">{{.T "envio.acuses"}}</p>
-  <ul class="lista-fija">
-    {{- range $e.Acuses}}
-    <li><a href="{{.URL}}">{{$.T "envio.acuse_n" .Version}}</a> <span class="lista-fija__detalle">{{$.FechaHora .Fecha}}</span></li>
-    {{- end}}
-  </ul>
-  {{- end}}
+  {{template "acuses" .}}
 </section>
 {{- end}}
 
-{{template "subsanacion_detalle" .}}
-
 {{- if $e.PuedeEnviar}}
 <section class="grupo envio" aria-labelledby="t-envio">
-  <h3 class="titulo-seccion" id="t-envio">{{if $e.Reenvio}}{{.T "envio.reenviar_titulo"}}{{else}}{{.T "envio.enviar_titulo"}}{{end}}</h3>
+  <h3 class="titulo-seccion" id="t-envio">{{.T "envio.enviar_titulo"}}</h3>
   {{- if $e.Lista}}
-  <p>{{if $e.Reenvio}}{{.T "envio.lista_reenvio"}}{{else}}{{.T "envio.lista"}}{{end}}</p>
+  <p>{{.T "envio.lista"}}</p>
   {{- else}}
   <p>{{.T "envio.falta"}}</p>
   <ul class="faltantes__lista">
@@ -151,7 +248,7 @@
   <form method="post" action="{{.Datos.Base}}/envio" novalidate>
     <div class="campo campo--casilla">
       <input id="c-confirmo" name="confirmo" type="checkbox" value="1"{{if $e.ErrorConfirmo}} aria-invalid="true" aria-describedby="e-confirmo"{{end}}>
-      <label for="c-confirmo">{{if $e.Reenvio}}{{.T "envio.confirmo_reenvio"}}{{else}}{{.T "envio.confirmo"}}{{end}}</label>
+      <label for="c-confirmo">{{.T "envio.confirmo"}}</label>
       {{- if $e.ErrorConfirmo}}<p class="campo__error" id="e-confirmo">{{$e.ErrorConfirmo}}</p>{{end}}
     </div>
     <div class="campo campo--casilla">
@@ -164,7 +261,7 @@
       <label for="c-acepto_terminos">{{.T "envio.acepto_terminos"}} <a href="/terminos-y-condiciones" target="_blank" rel="noopener">{{.T "envio.terminos_enlace"}}<span class="oculto"> {{.T "form.otra_pestana"}}</span></a>.</label>
       {{- if $e.ErrorTerminos}}<p class="campo__error" id="e-acepto_terminos">{{$e.ErrorTerminos}}</p>{{end}}
     </div>
-    <p><button class="boton" type="submit"{{if not $e.Lista}} disabled{{end}}>{{if $e.Reenvio}}{{.T "envio.reenviar"}}{{else}}{{.T "envio.enviar"}}{{end}}</button></p>
+    <p><button class="boton" type="submit"{{if not $e.Lista}} disabled{{end}}>{{.T "envio.enviar"}}</button></p>
   </form>
 </section>
 {{- end}}

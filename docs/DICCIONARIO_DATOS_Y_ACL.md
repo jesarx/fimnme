@@ -576,7 +576,7 @@ Dictamen del revisor sobre cada documento (válido o inválido), con motivo obli
 
 #### `observacion_revision`
 
-Observaciones del revisor sobre una postulación.
+Observaciones del revisor sobre una postulación o una obra. Las ven la revisión y la supervisión; el jurado, sólo las marcadas para él; el postulante, ninguna.
 
 *Clase:* técnica.
 
@@ -588,6 +588,24 @@ Observaciones del revisor sobre una postulación.
 | `revisor_id` | INTEGER | no |  | → `usuario`. |
 | `texto` | TEXT | no |  |  |
 | `creado_at` | TEXT | no |  | Alta del registro. |
+| `para_jurado` | INTEGER | no | `0` | 1 si también la ve el jurado, sin el nombre de quien la escribió. Valores: `0`, `1`. |
+
+#### `senalamiento`
+
+Lo que el revisor va marcando por corregir mientras lee, con su motivo. Al pedir la subsanación pasa a `subsanacion_problema` y se borra de aquí.
+
+*Clase:* técnica.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `postulacion_id` | INTEGER | no |  | → `postulacion`, se borra con ella. |
+| `elemento` | TEXT | no |  | Qué se señala: `clase\|campo\|parte`, la misma clave que usan los formularios. |
+| `problema` | TEXT | no |  | Motivo, obligatorio: es lo que leerá el postulante. |
+| `revisor_id` | INTEGER | no |  | → `usuario`. |
+| `creado_at` | TEXT | no |  | Alta del registro. |
+
+*Únicos:* (postulacion_id, elemento).
 
 #### `subsanacion`
 
@@ -1121,6 +1139,9 @@ Respuestas de acceso:
 | `GET /api/v1/convocatorias/{id}/revision` | Revisor (de la convocatoria), Admin, Observador |
 | `POST /api/v1/postulaciones/{id}/toma` | Revisor (de la convocatoria), Admin |
 | `DELETE /api/v1/postulaciones/{id}/toma` | Revisor (de la convocatoria), Admin |
+| `POST /api/v1/convocatorias/{id}/tomas` | Revisor (de la convocatoria), Admin |
+| `PUT /api/v1/postulaciones/{id}/senalamientos` | Revisor (de la convocatoria), Admin |
+| `DELETE /api/v1/postulaciones/{id}/senalamientos` | Revisor (de la convocatoria), Admin |
 | `PUT /api/v1/documentos/{id}/dictamen` | Revisor (de la convocatoria), Admin |
 | `POST /api/v1/postulaciones/{id}/observaciones` | Revisor (de la convocatoria), Admin |
 | `POST /api/v1/postulaciones/{id}/subsanaciones` | Revisor (de la convocatoria), Admin |

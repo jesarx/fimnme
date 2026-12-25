@@ -1,13 +1,12 @@
 {{- /*
   Vista de revisión de una postulación (RF-REV-02 a 09): la postulación en
-  sólo lectura, los documentos con su visor y su dictamen, las observaciones
-  internas, lo que cambió en el último reenvío, las subsanaciones con sus
-  solicitudes de desbloqueo, y el dictamen. Recibe en .Datos una
-  vistaRevision.
+  sólo lectura, con cada dato y cada documento señalable en su lugar, los
+  documentos con su visor y su dictamen, las observaciones y las correcciones
+  que se le pedirán al postulante. La barra del pie resuelve la postulación y
+  pasa a la siguiente. Recibe en .Datos una vistaRevision.
 
-  Los formularios sólo aparecen si la sesión puede revisar (.PuedeRevisar):
-  el observador ve lo mismo, sin poder actuar. Son formularios normales, con
-  su botón; el resultado vuelve a esta página junto al formulario.
+  Los formularios sólo aparecen si la sesión puede revisar y la postulación
+  está en revisión: el observador ve lo mismo, sin poder actuar.
 */ -}}
 {{define "banda"}}
 <div class="banda">
@@ -30,20 +29,35 @@
 {{- end}}
 {{end}}
 
+{{- /* "rcampo": un dato en sólo lectura con su «Señalar» al lado. Argumentos: P y C. */ -}}
+{{define "rcampo"}}
+<div class="senalable">
+  {{template "pcampo" (dict "P" .P "C" .C)}}
+  {{- if .C.Clave}}{{template "senal" (dict "P" .P "S" (.P.Datos.Senalar .C.Clave .C.Etiqueta))}}{{end}}
+</div>
+{{end}}
+
+{{- /* "rlista": lo mismo para una lista entera. Argumentos: P y Campo. */ -}}
+{{define "rlista"}}
+{{- $etiqueta := .P.T (printf "campo.%s" .Campo)}}
+{{template "senal" (dict "P" .P "S" (.P.Datos.SenalarLista .Campo $etiqueta))}}
+{{end}}
+
 {{define "contenido"}}
 {{- $v := .Datos}}
 <p class="migas"><a href="{{$v.Bandeja}}">← {{.T "revision.volver_bandeja"}}</a></p>
+{{template "hecho" .}}
 {{template "aviso" .}}
 
 <div class="revision">
   <nav class="revision__indice" aria-label="{{.T "revision.indice"}}">
     <ul>
-      <li><a href="#r-datos">{{.T "seccion.datos"}}</a></li>
-      {{- range $v.Secciones}}{{if ne .Seccion "datos"}}<li><a href="#r-{{.Seccion}}">{{.Titulo}}</a></li>{{end}}{{end}}
+      {{- if $v.Solicitudes}}<li><a href="#solicitudes">{{.T "revision.solicitudes"}}</a></li>{{end}}
+      {{- if or $v.Devueltos $v.Cambios}}<li><a href="#cambios">{{.T "revision.cambios_indice"}}</a></li>{{end}}
+      {{- range $v.Secciones}}<li><a href="#r-{{.Seccion}}">{{.Titulo}}</a></li>{{end}}
       <li><a href="#documentos">{{.T "seccion.documentos"}}</a></li>
       <li><a href="#observaciones">{{.T "revision.observaciones"}}</a></li>
-      <li><a href="#subsanaciones">{{.T "revision.subsanaciones"}}</a></li>
-      <li><a href="#dictamen">{{.T "revision.dictamen"}}</a></li>
+      <li><a href="#correcciones">{{.T "revision.correcciones"}}</a></li>
     </ul>
   </nav>
 
@@ -54,26 +68,66 @@
       <dl class="fechas fechas--en-linea">
         <div><dt>{{.T "revision.titular"}}</dt><dd>{{$v.Titular}} · {{$v.CorreoTitular}}</dd></div>
         <div><dt>{{.T "envio.enviada_el"}}</dt><dd><time datetime="{{.ISO $v.EnviadaAt}}">{{.FechaHora $v.EnviadaAt}}</time>{{if gt $v.Envios 1}} · {{.T "revision.envios_n" $v.Envios}}{{end}}</dd></div>
-        <div><dt>{{.T "revision.columna_toma"}}</dt><dd>{{if $v.TomaPropia}}{{.T "revision.toma_por_mi"}}{{else if $v.Toma}}{{$v.Toma}}{{else}}{{.T "revision.toma_libre"}}{{end}}</dd></div>
+        <div><dt>{{.T "revision.columna_toma"}}</dt><dd>{{if $v.TomaPropia}}{{.T "revision.toma_por_mi"}}{{else if $v.Toma}}{{$v.Toma}}{{else}}{{.T "revision.toma_libre"}}{{end}}
+          {{- if $v.PuedeTomar}}
+          <form method="post" action="{{$v.Base}}/toma" class="toma">
+            {{- if $v.TomaPropia}}
+            <button class="boton-texto" type="submit" name="accion" value="liberar">{{.T "revision.liberar"}}</button>
+            {{- else}}
+            <button class="boton-texto" type="submit">{{.T "revision.tomar"}}</button>
+            {{- end}}
+          </form>
+          {{- end}}</dd></div>
       </dl>
       {{- if $v.MotivoDescarte}}<p class="aviso aviso--error">{{.T "revision.motivo_descarte"}} {{$v.MotivoDescarte}}</p>{{end}}
       {{template "error_de" (dict "P" . "En" "toma")}}
-      {{- if $v.PuedeRevisar}}
-      <form method="post" action="{{$v.Base}}/toma" class="en-linea">
-        {{- if $v.TomaPropia}}
-        <input type="hidden" name="accion" value="liberar">
-        <button class="boton boton--menor boton--secundario" type="submit">{{.T "revision.liberar"}}</button>
-        {{- else}}
-        <button class="boton boton--menor" type="submit">{{.T "revision.tomar"}}</button>
-        <span class="nota">{{.T "revision.toma_nota"}}</span>
-        {{- end}}
-      </form>
-      {{- end}}
     </section>
 
-    {{- if $v.Cambios}}
+    {{- /* Lo que el postulante espera que se le responda. */}}
+    {{- if $v.Solicitudes}}
+    <section class="grupo solicitudes-pendientes" id="solicitudes" aria-labelledby="t-solicitudes">
+      <h2 class="titulo-seccion" id="t-solicitudes">{{.T "revision.solicitudes"}}</h2>
+      <p class="nota">{{.T "revision.solicitudes_nota"}}</p>
+      {{template "error_de" (dict "P" . "En" "solicitudes")}}
+      <ul class="solicitudes">
+        {{- range $v.Solicitudes}}
+        <li><strong>{{.Etiqueta}}</strong>
+          <span class="solicitudes__texto">{{.Justificacion}}</span>
+          {{- if $v.PuedeRevisar}}
+          <div class="resolver">
+            <form method="post" action="{{$v.Base}}/desbloqueos/{{.ID}}">
+              <button class="boton boton--menor" type="submit" name="decision" value="conceder">{{$.T "revision.conceder"}}<span class="oculto"> {{.Etiqueta}}</span></button>
+            </form>
+            <form class="con-motivo" method="post" action="{{$v.Base}}/desbloqueos/{{.ID}}">
+              <div class="campo">
+                <label for="d-{{.ID}}">{{$.T "revision.motivo_negar"}}</label>
+                <input id="d-{{.ID}}" name="motivo" type="text" maxlength="2000" required>
+              </div>
+              <button class="boton boton--menor boton--secundario" type="submit" name="decision" value="negar" data-exige-motivo>{{$.T "revision.negar"}}<span class="oculto"> {{.Etiqueta}}</span></button>
+            </form>
+          </div>
+          {{- end}}
+        </li>
+        {{- end}}
+      </ul>
+    </section>
+    {{- end}}
+
+    {{- /* De vuelta de una subsanación: qué se corrigió de lo pedido y qué cambió. */}}
+    {{- if or $v.Devueltos $v.Cambios}}
     <section class="grupo cambios" id="cambios" aria-labelledby="t-cambios">
       <h2 class="titulo-seccion" id="t-cambios">{{.T "revision.cambios"}}</h2>
+      {{- if $v.Devueltos}}
+      <p class="campo__rotulo">{{.T "revision.lo_que_se_pidio"}}</p>
+      <ul class="problemas">
+        {{- range $v.Devueltos}}
+        <li><span class="estado estado--{{if .Corregido}}abierta{{else}}proxima{{end}}">{{if .Corregido}}{{$.T "revision.lo_cambio"}}{{else}}{{$.T "revision.sigue_igual"}}{{end}}</span>
+          <a href="{{.URL}}">{{.Etiqueta}}</a><span class="problemas__motivo">{{.Problema}}</span></li>
+        {{- end}}
+      </ul>
+      {{- end}}
+      {{- if $v.Cambios}}
+      <div class="tabla-contenedor">
       <table class="tabla tabla--compacta">
         <thead><tr><th scope="col">{{.T "revision.cambio_elemento"}}</th><th scope="col">{{.T "revision.cambio_antes"}}</th><th scope="col">{{.T "revision.cambio_despues"}}</th></tr></thead>
         <tbody>
@@ -82,6 +136,8 @@
           {{- end}}
         </tbody>
       </table>
+      </div>
+      {{- end}}
     </section>
     {{- end}}
 
@@ -91,198 +147,149 @@
       {{- range .Grupos}}
       {{- if and .Nota (not .Campos)}}<p class="nota">{{.Nota}}</p>{{end}}
       {{- range .Campos}}
-      {{template "pcampo" (dict "P" $ "C" .)}}
+      {{template "rcampo" (dict "P" $ "C" .)}}
       {{- end}}{{end}}
       {{- if .Integrantes}}
-      <p class="campo__rotulo">{{$.T "campo.integrantes"}}</p>
-      <ol class="lista-fija">{{range .Integrantes}}<li>{{.Nombre}} <span class="lista-fija__detalle">{{.Instrumento}}</span></li>{{end}}</ol>
+      <div class="senalable">
+        <div class="campo">
+          <p class="campo__rotulo">{{$.T "campo.integrantes"}}</p>
+          <ol class="lista-fija">{{range .Integrantes}}<li>{{.Nombre}} <span class="lista-fija__detalle">{{.Instrumento}}</span></li>{{end}}</ol>
+        </div>
+        {{template "rlista" (dict "P" $ "Campo" "integrantes")}}
+      </div>
       {{- end}}
       {{- if .Videos}}
-      <p class="campo__rotulo">{{$.T "campo.videos"}}</p>
-      <ol class="lista-fija">{{range .Videos}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> <span class="lista-fija__detalle">{{.Estado}}</span></li>{{end}}</ol>
+      <div class="senalable">
+        <div class="campo">
+          <p class="campo__rotulo">{{$.T "campo.videos"}}</p>
+          <ol class="lista-fija">{{range .Videos}}<li><a href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{.URL}}</a> <span class="lista-fija__detalle">{{.Estado}}</span></li>{{end}}</ol>
+        </div>
+        {{template "rlista" (dict "P" $ "Campo" "videos")}}
+      </div>
+      {{- end}}
+      {{- if .Obras}}
+      <div class="senalable">
+        <p class="nota">{{$.T "revision.programa_nota"}}</p>
+        {{template "rlista" (dict "P" $ "Campo" "obras")}}
+      </div>
       {{- end}}
       {{- range .Obras}}
       <div class="resumen__obra" id="obra-{{.ID}}">
         <p class="resumen__obra-titulo">{{$.T "postulacion.obra_n" .Numero}}{{if .Titulo}} · {{.Titulo}}{{end}}</p>
         {{- range .Campos}}
-        {{template "pcampo" (dict "P" $ "C" .)}}
+        {{template "rcampo" (dict "P" $ "C" .)}}
         {{- end}}
       </div>
       {{- end}}
-      {{template "resumen_compositores" (dict "P" $ "S" .)}}
+      {{- if .Compositores}}
+      <p class="campo__rotulo">{{$.T "postulacion.compositores"}}</p>
+      {{- range .Compositores}}
+      <div class="resumen__obra" id="compositor-{{.ID}}">
+        <p class="resumen__obra-titulo">{{.Nombre}}</p>
+        {{- range .Campos}}
+        {{template "rcampo" (dict "P" $ "C" .)}}
+        {{- end}}
+      </div>
+      {{- end}}
+      {{- end}}
     </section>
     {{- end}}
 
     {{- /* Documentos, con su visor y su dictamen (RF-REV-02 y 03). */}}
     <section class="grupo" id="documentos" aria-labelledby="t-documentos">
-      <h2 class="titulo-seccion" id="t-documentos">{{.T "seccion.documentos"}}</h2>
+      <div class="con-accion">
+        <h2 class="titulo-seccion" id="t-documentos">{{.T "seccion.documentos"}}</h2>
+        <button class="boton-texto" type="button" data-abrir-visores aria-pressed="false" hidden>{{.T "revision.abrir_visores"}}</button>
+      </div>
+      <datalist id="motivos-frecuentes">
+        {{- range $v.MotivosFrecuentes}}<option value="{{$.T .}}"></option>{{end -}}
+      </datalist>
       {{- range $v.Documentos}}
       <h3 class="documentos__grupo">{{.Titulo}}</h3>
       {{- range .Requisitos}}
       <div class="requisito">
         <h4 class="requisito__titulo">{{.Etiqueta}}{{if not .Obligatorio}} <span class="campo__opcional">{{$.T "form.opcional"}}</span>{{end}}</h4>
         {{- range .Documentos}}
-        <article class="documento-revision documento-revision--{{.Dictamen}}" id="{{.Ancla}}" aria-label="{{.Nombre}}">
+        <article class="documento-revision" id="{{.Ancla}}" aria-label="{{.Nombre}}">
           <p class="documento-revision__cabeza"><span class="documento-revision__nombre">{{.Nombre}}</span>
-            <span class="entregado__detalle">{{.Tamano}} · {{$.FechaHora .Subido}}</span>
-            <span class="estado estado--{{if eq .Dictamen "valido"}}abierta{{else if eq .Dictamen "invalido"}}cerrada{{else}}proxima{{end}}">{{$.T (printf "revision.dictamen_%s" .Dictamen)}}</span></p>
-          {{- if .Motivo}}<p class="senalado"><span class="senalado__rotulo">{{$.T "revision.motivo"}}</span> {{.Motivo}}</p>{{end}}
+            <span class="entregado__detalle">{{.Tamano}} · {{$.FechaHora .Subido}}</span></p>
           {{template "visor" (dict "P" $ "D" .)}}
           {{template "error_de" (dict "P" $ "En" .Ancla)}}
-          {{- if $v.PuedeRevisar}}
-          <form class="dictamen-documento" method="post" action="{{$v.Base}}/documentos/{{.ID}}/dictamen">
-            <fieldset class="opciones">
-              <legend>{{$.T "revision.dictaminar"}}</legend>
-              <label><input type="radio" name="dictamen" value="valido"{{if eq .Dictamen "valido"}} checked{{end}}> {{$.T "revision.dictamen_valido"}}</label>
-              <label><input type="radio" name="dictamen" value="invalido"{{if eq .Dictamen "invalido"}} checked{{end}}> {{$.T "revision.dictamen_invalido"}}</label>
-              <label><input type="radio" name="dictamen" value="pendiente"{{if eq .Dictamen "pendiente"}} checked{{end}}> {{$.T "revision.dictamen_pendiente"}}</label>
-            </fieldset>
-            <div class="campo">
-              <label for="m-{{.ID}}">{{$.T "revision.motivo_invalido"}} <span class="campo__opcional">{{$.T "revision.si_invalido"}}</span></label>
-              <input id="m-{{.ID}}" name="motivo" type="text" maxlength="2000" value="{{.Motivo}}">
-            </div>
-            <p><button class="boton boton--menor" type="submit">{{$.T "revision.guardar_dictamen"}}<span class="oculto"> {{.Nombre}}</span></button></p>
-          </form>
-          {{- end}}
+          {{template "dictamen_documento" (dict "P" $ "D" .)}}
         </article>
         {{- else}}
         <p class="campo__valor"><span class="campo__vacio">{{$.T "documentos.sin_entregar"}}</span></p>
         {{- end}}
+        {{- if .Senalable}}{{template "senal" (dict "P" $ "S" ($v.Senalar .Clave .Etiqueta))}}{{end}}
       </div>
       {{- end}}
       {{- end}}
     </section>
 
-    {{- /* Observaciones internas (RF-REV-04): el postulante no las ve. */}}
-    <section class="grupo" id="observaciones" aria-labelledby="t-observaciones">
-      <h2 class="titulo-seccion" id="t-observaciones">{{.T "revision.observaciones"}}</h2>
-      <p class="nota">{{.T "revision.observaciones_nota"}}</p>
-      {{- if $v.Observaciones}}
-      <ul class="observaciones">
-        {{- range $v.Observaciones}}
-        <li><p class="observaciones__texto">{{.Texto}}</p>
-          <p class="entregado__detalle">{{.Revisor}} · {{$.FechaHora .Fecha}}{{if .Obra}} · {{.Obra}}{{end}}</p></li>
-        {{- end}}
-      </ul>
-      {{- end}}
-      {{template "error_de" (dict "P" . "En" "observaciones")}}
-      {{- if $v.PuedeRevisar}}
-      <form method="post" action="{{$v.Base}}/observaciones">
+    {{template "observaciones" .}}
+
+    {{- /* Correcciones (RF-REV-05 a 09): lo señalado se junta aquí y se pide de una vez. */}}
+    <section class="grupo correcciones" id="correcciones" aria-labelledby="t-correcciones">
+      <h2 class="titulo-seccion" id="t-correcciones">{{.T "revision.correcciones"}}</h2>
+      {{- if $v.Barra.PuedeActuar}}
+      {{template "lista_correcciones" .}}
+      {{template "error_de" (dict "P" . "En" "correcciones")}}
+      <form class="correcciones__pedir" method="post" action="{{$v.Base}}/subsanacion" data-avanza>
+        <p class="nota">{{.T "revision.correcciones_nota"}}</p>
         <div class="campo">
-          <label for="c-observacion">{{.T "revision.nueva_observacion"}}</label>
-          <textarea id="c-observacion" name="texto" rows="3" maxlength="2000"></textarea>
+          <label for="c-fecha-limite">{{.T "revision.fecha_limite"}}</label>
+          <p class="campo__ayuda" id="a-fecha-limite">{{.T "revision.fecha_limite_ayuda"}} {{.T "form.formato_fecha_hora"}}</p>
+          <div class="con-boton"><input id="c-fecha-limite" name="fecha_limite" type="text" maxlength="16" placeholder="{{.T "form.marcador_fecha_hora"}}" value="{{$v.FechaPropuesta}}" aria-describedby="a-fecha-limite">{{template "calendario" (dict "P" . "Hora" "23:59")}}</div>
         </div>
-        {{- if $v.Obras}}
         <div class="campo">
-          <label for="c-obra-observacion">{{.T "revision.sobre"}}</label>
-          <select id="c-obra-observacion" name="obra">
-            <option value="">{{.T "revision.sobre_postulacion"}}</option>
-            {{- range $v.Obras}}<option value="{{.Valor}}">{{.Texto}}</option>{{end}}
-          </select>
+          <label for="c-nota">{{.T "revision.nota_correo"}} <span class="campo__opcional">{{.T "form.opcional"}}</span></label>
+          <textarea id="c-nota" name="nota" rows="2" maxlength="2000"></textarea>
         </div>
-        {{- end}}
-        <p><button class="boton boton--menor boton--secundario" type="submit">{{.T "revision.agregar_observacion"}}</button></p>
+        <p><button class="boton" type="submit">{{.T "revision.enviar_subsanacion"}}</button></p>
       </form>
       {{- end}}
-    </section>
 
-    {{- /* Subsanaciones (RF-REV-05 a 09) y solicitudes de desbloqueo. */}}
-    <section class="grupo" id="subsanaciones" aria-labelledby="t-subsanaciones">
-      <h2 class="titulo-seccion" id="t-subsanaciones">{{.T "revision.subsanaciones"}}</h2>
-      {{template "error_de" (dict "P" . "En" "subsanaciones")}}
       {{- range $v.Subsanaciones}}
       <article class="subsanacion-revision">
         <p><span class="estado estado--{{.Clase}}">{{$.T .Estado}}</span>
-          <span class="entregado__detalle">{{$.T "revision.solicitada_el"}} {{$.FechaHora .EnviadaAt}} · {{$.T "subsanacion.plazo"}} {{$.FechaHora .FechaLimite}}</span></p>
+          <span class="entregado__detalle">{{$.T "revision.solicitada_el"}} {{$.FechaHora .EnviadaAt}} · {{$.T "revision.plazo_hasta"}} {{$.FechaHora .FechaLimite}}</span></p>
         <ul class="problemas">
           {{- range .Problemas}}<li><a href="{{.URL}}">{{.Etiqueta}}</a>{{if .Problema}}<span class="problemas__motivo">{{.Problema}}</span>{{end}}</li>{{end}}
         </ul>
         {{- if .Solicitudes}}
-        <h3 class="documentos__grupo">{{$.T "revision.solicitudes"}}</h3>
+        <p class="campo__rotulo">{{$.T "revision.solicitudes"}}</p>
         <ul class="solicitudes">
           {{- range .Solicitudes}}
           <li>
             <span class="estado estado--{{.Clase}}">{{$.T .Estado}}</span> <strong>{{.Etiqueta}}</strong>
             <span class="solicitudes__texto">{{.Justificacion}}</span>
             {{- if .Motivo}}<span class="solicitudes__respuesta">{{$.T "subsanacion.respuesta"}} {{.Motivo}}</span>{{end}}
-            {{- if and .Pendiente $v.PuedeRevisar}}
-            <form class="resolver" method="post" action="{{$v.Base}}/desbloqueos/{{.ID}}">
-              <div class="campo">
-                <label for="d-{{.ID}}">{{$.T "revision.respuesta_solicitud"}} <span class="campo__opcional">{{$.T "revision.obligatoria_si_niega"}}</span></label>
-                <input id="d-{{.ID}}" name="motivo" type="text" maxlength="2000">
-              </div>
-              <p class="en-linea">
-                <button class="boton boton--menor" type="submit" name="decision" value="conceder">{{$.T "revision.conceder"}}</button>
-                <button class="boton boton--menor boton--secundario" type="submit" name="decision" value="negar">{{$.T "revision.negar"}}</button>
-              </p>
-            </form>
-            {{- end}}
           </li>
           {{- end}}
         </ul>
         {{- end}}
       </article>
       {{- else}}
-      <p class="nota">{{.T "revision.sin_subsanaciones"}}</p>
-      {{- end}}
-
-      {{- if and $v.PuedeRevisar (not $v.Abierta)}}
-      <details class="nueva-subsanacion" id="subsanacion"{{if eq $v.ErrorEn "subsanacion"}} open{{end}}>
-        <summary>{{.T "revision.solicitar_subsanacion"}}</summary>
-        {{template "error_de" (dict "P" . "En" "subsanacion")}}
-        <form method="post" action="{{$v.Base}}/subsanacion">
-          {{- if $v.InvalidosAparte}}<p class="nota">{{.T "revision.invalidos_se_suman" $v.InvalidosAparte}}</p>{{end}}
-          <p class="nota">{{.T "revision.subsanacion_nota"}}</p>
-          <ol class="renglones">
-            {{- range $v.FilasDeProblema}}
-            <li class="renglon renglon--problema">
-              <div class="campo">
-                <label for="p-elemento-{{.}}">{{$.T "revision.elemento_n" .}}</label>
-                <select id="p-elemento-{{.}}" name="elemento">
-                  <option value="">{{$.T "form.elige"}}</option>
-                  {{- range $v.Elementos}}<option value="{{.Valor}}">{{.Texto}}</option>{{end}}
-                </select>
-              </div>
-              <div class="campo">
-                <label for="p-problema-{{.}}">{{$.T "revision.que_corregir"}}</label>
-                <input id="p-problema-{{.}}" name="problema" type="text" maxlength="2000">
-              </div>
-            </li>
-            {{- end}}
-          </ol>
-          <div class="campo">
-            <label for="c-fecha-limite">{{.T "revision.fecha_limite"}}</label>
-            <p class="campo__ayuda" id="a-fecha-limite">{{.T "revision.fecha_limite_ayuda"}} {{.T "form.formato_fecha_hora"}}</p>
-            <div class="con-boton"><input id="c-fecha-limite" name="fecha_limite" type="text" maxlength="16" placeholder="{{.T "form.marcador_fecha_hora"}}" value="{{$v.FechaPropuesta}}" aria-describedby="a-fecha-limite">{{template "calendario" (dict "P" . "Hora" "23:59")}}</div>
-          </div>
-          <div class="campo">
-            <label for="c-nota">{{.T "revision.nota_correo"}} <span class="campo__opcional">{{.T "form.opcional"}}</span></label>
-            <textarea id="c-nota" name="nota" rows="3" maxlength="2000"></textarea>
-          </div>
-          <p><button class="boton" type="submit">{{.T "revision.enviar_subsanacion"}}</button></p>
-        </form>
-      </details>
+      {{- if not $v.Barra.PuedeActuar}}<p class="nota">{{.T "revision.sin_subsanaciones"}}</p>{{end}}
       {{- end}}
     </section>
 
-    {{- /* Dictamen de la postulación (RF-REV-08): no se comunica al postulante. */}}
-    <section class="grupo" id="dictamen" aria-labelledby="t-dictamen">
-      <h2 class="titulo-seccion" id="t-dictamen">{{.T "revision.dictamen"}}</h2>
-      <p class="nota">{{.T "revision.dictamen_nota"}}</p>
-      {{template "error_de" (dict "P" . "En" "dictamen")}}
-      {{- if $v.PuedeRevisar}}
-      <form method="post" action="{{$v.Base}}/dictamen">
+    {{- /* Descartar (RF-REV-08): no se comunica al postulante. */}}
+    {{- if $v.Barra.PuedeActuar}}
+    <section class="grupo" id="descartar" aria-labelledby="t-descartar">
+      <h2 class="titulo-seccion" id="t-descartar">{{.T "revision.descartar_titulo"}}</h2>
+      <p class="nota">{{.T "revision.descartar_nota"}}</p>
+      {{template "error_de" (dict "P" . "En" "descartar")}}
+      <form class="con-motivo" method="post" action="{{$v.Base}}/dictamen" data-avanza>
         <div class="campo">
-          <label for="c-motivo-dictamen">{{.T "revision.motivo_descartar"}} <span class="campo__opcional">{{.T "revision.obligatorio_si_descarta"}}</span></label>
-          <textarea id="c-motivo-dictamen" name="motivo" rows="2" maxlength="2000"></textarea>
+          <label for="c-motivo-dictamen">{{.T "revision.motivo_descartar"}}</label>
+          <input id="c-motivo-dictamen" name="motivo" type="text" maxlength="2000" required autocomplete="off">
         </div>
-        <p class="en-linea">
-          <button class="boton" type="submit" name="dictamen" value="validada">{{.T "revision.validar"}}</button>
-          <button class="boton boton--secundario" type="submit" name="dictamen" value="descartada">{{.T "revision.descartar"}}</button>
-        </p>
+        <button class="boton boton--menor boton--secundario" type="submit" name="dictamen" value="descartada" data-exige-motivo>{{.T "revision.descartar"}}</button>
       </form>
-      {{- end}}
     </section>
+    {{- end}}
   </div>
 </div>
+{{template "barra_revision" .}}
 {{end}}

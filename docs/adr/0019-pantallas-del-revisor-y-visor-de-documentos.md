@@ -1,6 +1,6 @@
 # ADR 0019 — Pantallas del revisor y visor de documentos
 
-- **Estado:** aceptada
+- **Estado:** aceptada; sustituida en parte por el [ADR 0035](0035-revision-en-serie-y-correccion-en-una-pagina.md)
 - **Fecha:** 2026-11-15
 
 Decisiones del paso 12a (§5.5, RF-REV-01 a 09; RF-DOC-08). El paso 12 se parte en dos

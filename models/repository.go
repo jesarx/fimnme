@@ -4444,6 +4444,30 @@ func tomaDe(ctx context.Context, q consultor, postulacionID int64) (*TomaRevisio
 	return &t, nil
 }
 
+// senalamientosDe devuelve lo que se ha marcado por corregir y aún no se pide,
+// en el orden en que se marcó.
+func senalamientosDe(ctx context.Context, q consultor, postulacionID int64) ([]ProblemaSubsanacion, error) {
+	filas, err := q.QueryContext(ctx, "SELECT id, elemento, problema FROM senalamiento WHERE postulacion_id = ? ORDER BY id", postulacionID)
+	if err != nil {
+		return nil, fmt.Errorf("leer señalamientos: %w", err)
+	}
+	defer filas.Close()
+	var senalados []ProblemaSubsanacion
+	for filas.Next() {
+		var s ProblemaSubsanacion
+		var elemento string
+		if err := filas.Scan(&s.ID, &elemento, &s.Problema); err != nil {
+			return nil, fmt.Errorf("leer señalamientos: %w", err)
+		}
+		var ok bool
+		if s.Clase, s.Campo, s.Parte, ok = ElementoDeClave(elemento); !ok {
+			return nil, fmt.Errorf("señalamiento %d: elemento ilegible %q", s.ID, elemento)
+		}
+		senalados = append(senalados, s)
+	}
+	return senalados, filas.Err()
+}
+
 // revisionDe reúne lo que la revisión ha dejado sobre una postulación: el
 // dictamen vigente de cada documento, las observaciones y la toma.
 func revisionDe(ctx context.Context, q consultor, postulacionID int64) (Revision, error) {
@@ -4478,7 +4502,7 @@ func revisionDe(ctx context.Context, q consultor, postulacionID int64) (Revision
 	}
 
 	filas, err = q.QueryContext(ctx, `
-		SELECT o.id, COALESCE(o.obra_id, 0), o.revisor_id, u.nombre, u.apellidos, o.texto, o.creado_at
+		SELECT o.id, COALESCE(o.obra_id, 0), o.revisor_id, u.nombre, u.apellidos, o.texto, o.para_jurado, o.creado_at
 		FROM observacion_revision o JOIN usuario u ON u.id = o.revisor_id
 		WHERE o.postulacion_id = ? ORDER BY o.id`, postulacionID)
 	if err != nil {
@@ -4487,7 +4511,7 @@ func revisionDe(ctx context.Context, q consultor, postulacionID int64) (Revision
 	for filas.Next() {
 		var o ObservacionRevision
 		var nombre, apellidos, creado string
-		if err := filas.Scan(&o.ID, &o.ObraID, &o.RevisorID, &nombre, &apellidos, &o.Texto, &creado); err != nil {
+		if err := filas.Scan(&o.ID, &o.ObraID, &o.RevisorID, &nombre, &apellidos, &o.Texto, &o.ParaJurado, &creado); err != nil {
 			filas.Close()
 			return revision, fmt.Errorf("leer observaciones: %w", err)
 		}
@@ -4501,6 +4525,9 @@ func revisionDe(ctx context.Context, q consultor, postulacionID int64) (Revision
 	filas.Close()
 	if err := filas.Err(); err != nil {
 		return revision, fmt.Errorf("leer observaciones: %w", err)
+	}
+	if revision.Senalamientos, err = senalamientosDe(ctx, q, postulacionID); err != nil {
+		return revision, err
 	}
 	revision.Toma, err = tomaDe(ctx, q, postulacionID)
 	return revision, err
@@ -4528,7 +4555,9 @@ func (r *Repositorio) BandejaDeRevision(ctx context.Context, convocatoriaID, rev
 		       COALESCE((SELECT MAX(s.fecha_limite) FROM subsanacion s
 		                 WHERE s.postulacion_id = p.id AND s.atendida_at IS NULL AND s.cerrada_at IS NULL), ''),
 		       (SELECT COUNT(*) FROM subsanacion s
-		        WHERE s.postulacion_id = p.id AND s.atendida_at IS NOT NULL AND s.cerrada_at IS NULL)
+		        WHERE s.postulacion_id = p.id AND s.atendida_at IS NOT NULL AND s.cerrada_at IS NULL),
+		       (SELECT COUNT(*) FROM solicitud_desbloqueo sd JOIN subsanacion s ON s.id = sd.subsanacion_id
+		        WHERE s.postulacion_id = p.id AND s.atendida_at IS NULL AND s.cerrada_at IS NULL AND sd.resuelta_at IS NULL)
 		FROM postulacion p
 		LEFT JOIN datos_solista ds ON ds.postulacion_id = p.id
 		LEFT JOIN datos_ensamble de ON de.postulacion_id = p.id
@@ -4549,7 +4578,7 @@ func (r *Repositorio) BandejaDeRevision(ctx context.Context, convocatoriaID, rev
 		var revisor int64
 		var atendidas int
 		if err := filas.Scan(&b.ID, &b.Folio, &estado, &subcategoria, &b.Nombre, &enviada, &b.Envios,
-			&revisor, &nombre, &apellidos, &tomada, &b.Observaciones, &b.DocumentosInvalidos, &limite, &atendidas); err != nil {
+			&revisor, &nombre, &apellidos, &tomada, &b.Observaciones, &b.DocumentosInvalidos, &limite, &atendidas, &b.SolicitudesPendientes); err != nil {
 			return nil, fmt.Errorf("leer bandeja de revisión: %w", err)
 		}
 		b.Estado, b.Subcategoria = EstadoDePostulacion(estado), Subcategoria(subcategoria)
@@ -4610,6 +4639,69 @@ func iniciarRevision(ctx context.Context, tx *sql.Tx, p Postulacion) error {
 	return err
 }
 
+// tomar deja una postulación a nombre de quien actúa, o la libera. Una fila
+// por postulación: la toma nueva sustituye a la anterior. No cambia su estado:
+// decir quién la va a revisar no es empezar a revisarla, y con cientos tomadas
+// de golpe el tablero dejaría de decir cuántas faltan por abrir.
+func (r *Repositorio) tomar(ctx context.Context, tx *sql.Tx, actor Actor, postulacionID int64, tomar bool) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM toma_revision WHERE postulacion_id = ?", postulacionID); err != nil || !tomar {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO toma_revision (postulacion_id, revisor_id, tomada_at) VALUES (?, ?, ?)",
+		postulacionID, actor.UsuarioID, r.marca())
+	return err
+}
+
+// accionDeToma es el nombre con que queda en la bitácora una toma o su fin.
+func accionDeToma(tomar bool) string {
+	if tomar {
+		return "revision.tomar"
+	}
+	return "revision.liberar"
+}
+
+// TomarPostulaciones hace lo mismo que TomarPostulacion con varias de una
+// convocatoria, en una sola transacción: es «las reviso yo» de la bandeja. Las
+// que no son de esa convocatoria o ya no están en revisión se pasan por alto,
+// porque la página pudo quedar vieja. Devuelve cuántas cambió.
+func (r *Repositorio) TomarPostulaciones(ctx context.Context, actor Actor, convocatoriaID int64, ids []int64, tomar bool) (int, error) {
+	cambiadas := 0
+	err := r.operacion(ctx, "tomar postulaciones", func(tx *sql.Tx) error {
+		cambiadas = 0
+		if len(ids) == 0 {
+			return validacion([]ErrorCampo{{Campo: "postulaciones", Clave: "error.sin_postulaciones"}})
+		}
+		c, err := convocatoriaPorID(ctx, tx, convocatoriaID)
+		if err != nil {
+			return err
+		}
+		if !AdmiteRevision(c.Estado) {
+			return validacion([]ErrorCampo{{Campo: "convocatoria", Clave: "error.fuera_de_revision"}})
+		}
+		for _, id := range ids {
+			p, err := leerPostulacion(tx.QueryRowContext(ctx, sqlPostulacion+" WHERE p.id = ? AND p.convocatoria_id = ?", id, convocatoriaID))
+			if errors.Is(err, ErrNoEncontrado) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if len(ValidarTomaDeRevision(c, p)) > 0 {
+				continue
+			}
+			if err := r.tomar(ctx, tx, actor, p.ID, tomar); err != nil {
+				return err
+			}
+			if err := r.auditar(ctx, tx, actor, accionDeToma(tomar), "postulacion", p.ID, nil, nil); err != nil {
+				return err
+			}
+			cambiadas++
+		}
+		return nil
+	})
+	return cambiadas, err
+}
+
 // TomarPostulacion marca una postulación como «en revisión por» el revisor
 // que actúa, o la libera (RF-REV-01b). Es una toma blanda: sólo informa a los
 // demás, no les impide intervenir, y cualquiera puede tomarla de nuevo.
@@ -4619,25 +4711,62 @@ func (r *Repositorio) TomarPostulacion(ctx context.Context, actor Actor, postula
 		if err != nil {
 			return err
 		}
+		if err := validacion(ValidarTomaDeRevision(cfg.Convocatoria, p)); err != nil {
+			return err
+		}
+		if err := r.tomar(ctx, tx, actor, p.ID, tomar); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, accionDeToma(tomar), "postulacion", p.ID, nil, nil)
+	})
+}
+
+// SenalarElemento anota que algo de una postulación debe corregirse, con su
+// motivo: un campo, una lista o un documento que falta. No le avisa a nadie:
+// lo señalado se junta y se pide de una vez con SolicitarSubsanacion. Señalar
+// de nuevo lo mismo cambia el motivo.
+func (r *Repositorio) SenalarElemento(ctx context.Context, actor Actor, postulacionID int64, clase ClaseProblema, campo string, parte Parte, problema string) error {
+	return r.operacion(ctx, "señalar elemento", func(tx *sql.Tx) error {
+		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
+		if err != nil {
+			return err
+		}
+		problema = strings.TrimSpace(problema)
+		if err := validacion(ValidarSenalamiento(p, cfg, clase, campo, parte, problema)); err != nil {
+			return err
+		}
+		elemento := ClaveDeElemento(clase, campo, parte)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM senalamiento WHERE postulacion_id = ? AND elemento = ?", p.ID, elemento); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			"INSERT INTO senalamiento (postulacion_id, elemento, problema, revisor_id, creado_at) VALUES (?, ?, ?, ?, ?)",
+			p.ID, elemento, problema, actor.UsuarioID, r.marca()); err != nil {
+			return err
+		}
+		if err := iniciarRevision(ctx, tx, p); err != nil {
+			return err
+		}
+		return r.auditar(ctx, tx, actor, "revision.senalar", "postulacion", p.ID, nil, map[string]any{"elemento": elemento})
+	})
+}
+
+// QuitarSenalamiento retira algo que se había marcado por corregir y aún no se
+// pide. Si no estaba marcado no es un error: el resultado es el mismo.
+func (r *Repositorio) QuitarSenalamiento(ctx context.Context, actor Actor, postulacionID int64, clase ClaseProblema, campo string, parte Parte) error {
+	return r.operacion(ctx, "quitar señalamiento", func(tx *sql.Tx) error {
+		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
+		if err != nil {
+			return err
+		}
 		if err := validacion(ValidarAccionDeRevision(cfg.Convocatoria, p)); err != nil {
 			return err
 		}
-		// Una fila por postulación: la toma nueva sustituye a la anterior.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM toma_revision WHERE postulacion_id = ?", p.ID); err != nil {
+		elemento := ClaveDeElemento(clase, campo, parte)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM senalamiento WHERE postulacion_id = ? AND elemento = ?", p.ID, elemento); err != nil {
 			return err
 		}
-		accion := "revision.liberar"
-		if tomar {
-			accion = "revision.tomar"
-			if _, err := tx.ExecContext(ctx, "INSERT INTO toma_revision (postulacion_id, revisor_id, tomada_at) VALUES (?, ?, ?)",
-				p.ID, actor.UsuarioID, r.marca()); err != nil {
-				return err
-			}
-			if err := iniciarRevision(ctx, tx, p); err != nil {
-				return err
-			}
-		}
-		return r.auditar(ctx, tx, actor, accion, "postulacion", p.ID, nil, nil)
+		return r.auditar(ctx, tx, actor, "revision.quitar_senalamiento", "postulacion", p.ID, map[string]any{"elemento": elemento}, nil)
 	})
 }
 
@@ -4682,23 +4811,21 @@ func (r *Repositorio) DictaminarDocumento(ctx context.Context, actor Actor, docu
 }
 
 // ObservarPostulacion añade una observación del revisor a la postulación o a
-// una de sus obras (RF-REV-04). Las observaciones son internas.
-func (r *Repositorio) ObservarPostulacion(ctx context.Context, actor Actor, postulacionID, obraID int64, texto string) error {
+// una de sus obras (RF-REV-04). El postulante no las ve; el jurado, las que se
+// escribieron para él (paraJurado).
+func (r *Repositorio) ObservarPostulacion(ctx context.Context, actor Actor, postulacionID, obraID int64, texto string, paraJurado bool) error {
 	return r.operacion(ctx, "observar postulación", func(tx *sql.Tx) error {
 		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
 		if err != nil {
 			return err
 		}
-		if err := validacion(ValidarAccionDeRevision(cfg.Convocatoria, p)); err != nil {
-			return err
-		}
 		texto = strings.TrimSpace(texto)
-		if err := validacion(ValidarObservacion(p, obraID, texto)); err != nil {
+		if err := validacion(ValidarObservacion(cfg.Convocatoria, p, obraID, texto)); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx,
-			"INSERT INTO observacion_revision (postulacion_id, obra_id, revisor_id, texto, creado_at) VALUES (?, ?, ?, ?, ?)",
-			p.ID, nuloSiCero(obraID), actor.UsuarioID, texto, r.marca())
+			"INSERT INTO observacion_revision (postulacion_id, obra_id, revisor_id, texto, para_jurado, creado_at) VALUES (?, ?, ?, ?, ?, ?)",
+			p.ID, nuloSiCero(obraID), actor.UsuarioID, texto, paraJurado, r.marca())
 		if err != nil {
 			return err
 		}
@@ -4711,7 +4838,7 @@ func (r *Repositorio) ObservarPostulacion(ctx context.Context, actor Actor, post
 		}
 		// La bitácora no guarda el texto: puede mencionar al postulante.
 		return r.auditar(ctx, tx, actor, "revision.observar", "postulacion", p.ID, nil,
-			map[string]any{"observacion_id": id, "obra_id": obraID})
+			map[string]any{"observacion_id": id, "obra_id": obraID, "para_jurado": paraJurado})
 	})
 }
 
@@ -4792,6 +4919,10 @@ func (r *Repositorio) SolicitarSubsanacion(ctx context.Context, actor Actor, pos
 			if err := r.insertarProblema(ctx, tx, subsanacionID, p, cfg, problema); err != nil {
 				return err
 			}
+		}
+		// Lo que se fue señalando ya está en la subsanación.
+		if _, err := tx.ExecContext(ctx, "DELETE FROM senalamiento WHERE postulacion_id = ?", p.ID); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE postulacion SET estado = ?, actualizado_at = ? WHERE id = ?",
 			string(PostulacionEnSubsanacion), marca, p.ID); err != nil {
@@ -4893,27 +5024,54 @@ func (r *Repositorio) ResolverDesbloqueo(ctx context.Context, actor Actor, postu
 }
 
 // DictaminarPostulacion termina la revisión documental de una postulación:
-// validada o descartada, con motivo obligatorio al descartar (RF-REV-08).
-// Cierra las subsanaciones que hubiera. No se comunica nada al postulante.
+// validada o descartada, con motivo obligatorio al descartar (RF-REV-08); o
+// la devuelve a revisión si el dictamen fue un error. Cierra las subsanaciones
+// que hubiera. No se comunica nada al postulante.
+//
+// Validar da por válidos los documentos que nadie había dictaminado: quien
+// revisó la postulación y la encontró en orden no tiene que decirlo además
+// documento por documento. Cada uno conserva su dictamen y quién lo emitió.
 func (r *Repositorio) DictaminarPostulacion(ctx context.Context, actor Actor, postulacionID int64, dictamen EstadoDePostulacion, motivo string) error {
 	return r.operacion(ctx, "dictaminar postulación", func(tx *sql.Tx) error {
 		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
 		if err != nil {
 			return err
 		}
+		senalados, err := senalamientosDe(ctx, tx, p.ID)
+		if err != nil {
+			return err
+		}
 		motivo = strings.TrimSpace(motivo)
-		if err := validacion(ValidarDictamenDePostulacion(cfg.Convocatoria, p, dictamen, motivo, r.ahora())); err != nil {
+		if err := validacion(ValidarDictamenDePostulacion(cfg.Convocatoria, p, len(senalados), dictamen, motivo, r.ahora())); err != nil {
 			return err
 		}
 		marca := r.marca()
+		dadosPorValidos := 0
+		if dictamen == PostulacionValidada {
+			for _, documento := range p.Documentos {
+				if documento.Dictamen != "pendiente" {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx,
+					"INSERT INTO revision_documento (documento_id, revisor_id, dictamen, creado_at) VALUES (?, ?, 'valido', ?)",
+					documento.ID, actor.UsuarioID, marca); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx, "UPDATE documento SET dictamen = 'valido' WHERE id = ?", documento.ID); err != nil {
+					return err
+				}
+				dadosPorValidos++
+			}
+		}
 		var validadaAt, motivoDescarte sql.NullString
 		estado := dictamen
-		if dictamen == PostulacionValidada {
+		switch dictamen {
+		case PostulacionValidada:
 			validadaAt = nuloSiVacio(marca)
 			// Si la evaluación ya empezó, la postulación validada se suma de
 			// inmediato a lo que el jurado tiene por calificar.
 			estado = EstadoAlValidar(cfg.Convocatoria.Estado)
-		} else {
+		case PostulacionDescartada:
 			motivoDescarte = nuloSiVacio(motivo)
 		}
 		if _, err := tx.ExecContext(ctx,
@@ -4928,7 +5086,7 @@ func (r *Repositorio) DictaminarPostulacion(ctx context.Context, actor Actor, po
 		// El motivo del descarte sí queda en la bitácora: es un acto del
 		// proceso, no un dato personal.
 		return r.auditar(ctx, tx, actor, "postulacion.dictaminar", "postulacion", p.ID,
-			map[string]any{"estado": p.Estado}, map[string]any{"estado": estado, "motivo": motivo})
+			map[string]any{"estado": p.Estado}, map[string]any{"estado": estado, "motivo": motivo, "documentos_dados_por_validos": dadosPorValidos})
 	})
 }
 
@@ -4957,6 +5115,37 @@ func (r *Repositorio) DiferenciasDelUltimoEnvio(ctx context.Context, postulacion
 		return nil, err
 	}
 	return DiferenciasDeEnvio(snapshots[1], snapshots[0]), nil
+}
+
+// CambiosSinReenviar compara lo último que se envió de una postulación con
+// cómo está ahora: durante una subsanación, lo que el postulante ya corrigió y
+// aún no reenvía. Lo ajeno no existe (ErrNoEncontrado).
+func (r *Repositorio) CambiosSinReenviar(ctx context.Context, usuarioID, postulacionID int64) ([]CambioDeEnvio, error) {
+	p, err := r.PostulacionPorID(ctx, postulacionID)
+	if err != nil {
+		return nil, err
+	}
+	if p.UsuarioID != usuarioID {
+		return nil, ErrNoEncontrado
+	}
+	cfg, err := configuracion(ctx, r.lectura, p.ConvocatoriaID)
+	if err != nil {
+		return nil, err
+	}
+	var texto string
+	err = r.lectura.QueryRowContext(ctx,
+		"SELECT snapshot FROM acuse WHERE postulacion_id = ? ORDER BY version DESC LIMIT 1", postulacionID).Scan(&texto)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("leer el último envío: %w", err)
+	}
+	var enviado SnapshotEnvio
+	if err := json.Unmarshal([]byte(texto), &enviado); err != nil {
+		return nil, fmt.Errorf("snapshot que no es JSON válido: %w", err)
+	}
+	return DiferenciasDeEnvio(enviado, SnapshotDeEnvio(p, cfg, Usuario{}, p.Folio, p.Envios, r.ahora())), nil
 }
 
 // =============================================================================
@@ -6960,6 +7149,7 @@ func (r *Repositorio) AnonimizarPostulacion(ctx context.Context, actor Actor, po
 			  WHERE postulacion_id = ?`, []any{TextoAnonimizado, TextoAnonimizado, p.ID}},
 			{"UPDATE integrante SET nombre = ? WHERE postulacion_id = ?", []any{TextoAnonimizado, p.ID}},
 			{"DELETE FROM enlace_video WHERE postulacion_id = ?", []any{p.ID}},
+			{"DELETE FROM senalamiento WHERE postulacion_id = ?", []any{p.ID}},
 			{"UPDATE propuesta_concierto SET sede_contacto = NULL WHERE postulacion_id = ?", []any{p.ID}},
 			{"UPDATE obra SET liga_media = NULL, liga_media_estado = 'pendiente', campos_extra = '{}' WHERE postulacion_id = ?", []any{p.ID}},
 			// 4. Lo que repite sus datos: acuses, subsanaciones y correos.

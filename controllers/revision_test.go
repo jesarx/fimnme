@@ -146,7 +146,7 @@ func TestRevisionSubsanacionYDictamen(t *testing.T) {
 
 	// Toma blanda: informa, no bloquea (RN-14b).
 	vista = rita.exige(http.StatusOK, "POST", ruta+"/toma", nil)
-	if vista["estado"] != "en_revision" || vista["revision"].(obj)["toma"].(obj)["revisor"] != "Persona Interna" {
+	if vista["estado"] != "enviada" || vista["revision"].(obj)["toma"].(obj)["revisor"] != "Persona Interna" {
 		t.Errorf("tras tomarla: %v %v", vista["estado"], vista["revision"].(obj)["toma"])
 	}
 	if mias := lista(rita.exige(http.StatusOK, "GET", bandeja+"?toma=mia", nil), "postulaciones"); len(mias) != 1 || id(mias[0]["id"]) != postulacionID {

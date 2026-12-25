@@ -1,6 +1,42 @@
 # Notas de versión
 
-## Siguiente versión
+## 1.0.0-beta.4 · 24 de diciembre de 2026
+
+Revisión documental y correcciones, más rápidas. Decisiones en el
+[ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md).
+
+### Para quien revisa
+
+- **Validar es un clic.** «Todo en orden: validar» da por válidos los documentos sin
+  marcar y **pasa a la siguiente**, donde se puede deshacer.
+- **La barra de acciones está siempre a la vista**, al pie de la página.
+- **«Válido» e «Inválido» son botones** y no recargan la página. «Inválido» se activa al
+  escribir el motivo.
+- **Cada dato se señala donde se lee.** Pedir las correcciones ya no exige repetir nada: se
+  reúnen solas, con el plazo propuesto.
+- **En la bandeja**, casillas para tomar varias o todas con «Las reviso yo», y «Empezar a
+  revisar».
+- **Observaciones para el jurado**: cada una se marca como interna o para el jurado.
+
+### Para quien postula
+
+- **Todo se corrige en una sola página**: qué está mal, su control ahí mismo y un botón,
+  «Volver a enviar». El archivo se sube al elegirlo.
+- Si algo de lo pedido sigue igual, se avisa antes de enviar; se puede enviar así.
+- Un dato que no se pidió corregir ya no puede impedir el reenvío.
+
+### Para el jurado
+
+- Las observaciones que la revisión le dejó aparecen al principio de cada ficha.
+
+### Al actualizar
+
+`make deploy` aplica sola la **migración 0013**. No hay nada que hacer a mano. Las
+observaciones ya escritas siguen siendo internas.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.4`.
+
+### Otros cambios
 
 - **Revisión:** «Lo que cambió en el último reenvío» muestra las opciones y las fechas por
   su texto, y dice «Archivo nuevo» en vez de una clave.

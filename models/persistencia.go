@@ -138,14 +138,18 @@ type Persistencia interface {
 	RevisionDe(ctx context.Context, postulacionID int64) (Revision, error)
 	BandejaDeRevision(ctx context.Context, convocatoriaID, revisorID int64, filtro FiltroBandeja) ([]PostulacionEnBandeja, error)
 	TomarPostulacion(ctx context.Context, actor Actor, postulacionID int64, tomar bool) error
+	TomarPostulaciones(ctx context.Context, actor Actor, convocatoriaID int64, ids []int64, tomar bool) (int, error)
+	SenalarElemento(ctx context.Context, actor Actor, postulacionID int64, clase ClaseProblema, campo string, parte Parte, problema string) error
+	QuitarSenalamiento(ctx context.Context, actor Actor, postulacionID int64, clase ClaseProblema, campo string, parte Parte) error
 	DictaminarDocumento(ctx context.Context, actor Actor, documentoID int64, dictamen, motivo string) (int64, error)
-	ObservarPostulacion(ctx context.Context, actor Actor, postulacionID, obraID int64, texto string) error
+	ObservarPostulacion(ctx context.Context, actor Actor, postulacionID, obraID int64, texto string, paraJurado bool) error
 	SolicitarSubsanacion(ctx context.Context, actor Actor, postulacionID int64, n NuevaSubsanacion,
 		componer func(Postulacion, ConfiguracionConvocatoria, Usuario, NuevaSubsanacion) (CorreoSaliente, error)) error
 	SolicitarDesbloqueo(ctx context.Context, actor Actor, usuarioID, postulacionID int64, s SolicitudDesbloqueo) error
 	ResolverDesbloqueo(ctx context.Context, actor Actor, postulacionID, solicitudID int64, concedida bool, motivo string) error
 	DictaminarPostulacion(ctx context.Context, actor Actor, postulacionID int64, dictamen EstadoDePostulacion, motivo string) error
 	DiferenciasDelUltimoEnvio(ctx context.Context, postulacionID int64) ([]CambioDeEnvio, error)
+	CambiosSinReenviar(ctx context.Context, usuarioID, postulacionID int64) ([]CambioDeEnvio, error)
 
 	// Evaluación por jurado. El aislamiento entre jurados es estructural:
 	// ParaJurado sólo da acceso a las evaluaciones de ese jurado; lo que

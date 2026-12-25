@@ -81,8 +81,23 @@ func TestPantallasDelJurado(t *testing.T) {
 	w = j1.get(ficha)
 	esperar(t, w, http.StatusOK, "Ana López Ruiz", "Preludio a Colón", `class="visor__marco"`, `name="puntaje_realizacion" value="5"`,
 		"Guardar borrador", "Enviar evaluación", "Excusarme de calificar esto", "1 de 1 en tu lista")
-	// Nada de la revisión documental.
+	// Nada de la revisión documental…
 	noAparece(t, w, "Dictamen", "Observaciones internas", "luis@ejemplo.mx")
+	// …salvo lo que la revisión escribió para el jurado. Lo interno, nunca.
+	observaciones := x.rutaLuis + "/observaciones"
+	x.revisora.exige(http.StatusCreated, "POST", observaciones, obj{"texto": "SECRETO-INTERNO"})
+	x.revisora.exige(http.StatusCreated, "POST", observaciones, obj{"texto": "Pide piano preparado.", "para_jurado": true})
+	esperar(t, j1.get(ficha), http.StatusOK, "Pide piano preparado.")
+	apiEvaluacion := fmt.Sprint(j1.exige(http.StatusOK, "GET", x.rutaLuis+"/evaluacion", nil))
+	if !strings.Contains(apiEvaluacion, "Pide piano preparado.") {
+		t.Error("la API debe dar al jurado las observaciones que son para él")
+	}
+	for nombre, texto := range map[string]string{"ficha": j1.get(ficha).Body.String(), "evaluación": apiEvaluacion,
+		"postulación": fmt.Sprint(j1.exige(http.StatusOK, "GET", x.rutaLuis, nil)), "expediente": expedienteDe(t, j1, x.rutaLuis, "")} {
+		if strings.Contains(texto, "SECRETO-INTERNO") {
+			t.Errorf("FUGA: el jurado vio una observación interna en %s", nombre)
+		}
+	}
 
 	// Borrador incompleto: se guarda. Enviar incompleto o fuera de escala: no.
 	redirige(t, j1.post(ficha+"/evaluacion", url.Values{"accion": {"borrador"}, "puntaje_realizacion": {"4"}, "observaciones": {"Buen programa."}}),
