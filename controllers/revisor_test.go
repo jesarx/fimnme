@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -222,6 +223,26 @@ func TestVistaDeRevision(t *testing.T) {
 
 // Los documentos se dejan mostrar en un marco de la propia plataforma, y de
 // ninguna otra; las páginas admiten marcos y audio del propio origen.
+// La comparación tras un reenvío se lee como el resto de la página: opciones y
+// fechas por su texto, y de un archivo, que es nuevo; nunca claves ni sumas.
+func TestCambiosLegiblesTrasElReenvio(t *testing.T) {
+	x := nuevaRevisionDePrueba(t)
+	x.admin.estado(x.interpretes, "revision_documental", "Inicio de la revisión, en la prueba")
+	base := fmt.Sprintf("/revision/postulaciones/%d", x.idLuis)
+	limite := x.e.reloj.Ahora().In(views.ZonaMexico()).AddDate(0, 0, 10).Format("2006-01-02") + "T23:59"
+	redirige(t, x.rita.post(base+"/subsanacion", url.Values{"elemento": {"campo|datos.genero|0", "campo|datos.fecha_nacimiento|0", "documento|fotografia|0"},
+		"problema": {"Corregir.", "Corregir.", "Corregir."}, "fecha_limite": {limite}}), base+"?aviso=subsanacion#subsanacion")
+
+	api := fmt.Sprintf("/api/v1/postulaciones/%d", x.idLuis)
+	x.luis.exige(http.StatusOK, "PATCH", api, obj{"campos": obj{"datos.genero": "no_binario", "datos.fecha_nacimiento": "1977-02-03"}})
+	x.luis.documento(api, "fotografia", 0, "otra.jpg", append(slices.Clone(contenidoJPEG), "otra"...))
+	x.luis.exige(http.StatusOK, "POST", api+"/envio", obj{"confirmo": true, "acepto_bases": true, "acepto_terminos": true})
+
+	w := x.rita.get(base)
+	esperar(t, w, http.StatusOK, "<td>No binario</td>", "<td>3 de febrero de 1977</td>", "<td>Archivo anterior</td><td>Archivo nuevo</td>")
+	noAparece(t, w, "<td>no_binario</td>")
+}
+
 func TestCabecerasDelVisor(t *testing.T) {
 	x := nuevaRevisionDePrueba(t)
 	partitura := x.documentoDeLaBase(x.idLuis, "partitura")

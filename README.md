@@ -322,6 +322,7 @@ deploy/             systemd, proxy inverso y guiones de instalación y actualiza
   correo/             Postfix y OpenDKIM: instalación y comprobación
   contenedor/         Containerfile, compose.yaml y unidades Quadlet
   carga/              prueba de carga (RNF-01)
+  pruebas/            postulaciones de prueba para ensayar la revisión documental
   accesibilidad/      auditoría con axe-core (sus dependencias, fuera del repositorio)
 internal/
   pdf/                escritor mínimo de PDF, con la biblioteca estándar
@@ -690,6 +691,19 @@ sudo runuser -u fimnme -- /opt/fimnme/bin/verify_and_migrate_mariadb.sh fimnme
 
 Mudar los datos no hace que la aplicación funcione sobre MariaDB: eso es un paso
 posterior (véase el ADR).
+
+### Ensayar la revisión documental
+
+`deploy/pruebas` crea dos revisores y cinco postulaciones enviadas, casi todas con un
+problema puesto a propósito. El guion para recorrerlas está en
+[`deploy/pruebas/REVISION.md`](deploy/pruebas/REVISION.md).
+
+```bash
+make postulaciones-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas
+```
+
+Sólo en una instalación de pruebas: deja cuentas `…@prueba.invalid` con una contraseña
+conocida.
 
 ### Prueba de carga
 

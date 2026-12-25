@@ -1,5 +1,14 @@
 # Notas de versión
 
+## Siguiente versión
+
+- **Revisión:** «Lo que cambió en el último reenvío» muestra las opciones y las fechas por
+  su texto, y dice «Archivo nuevo» en vez de una clave.
+- **Obras:** una dotación retirada del catálogo sigue apareciendo con su nombre en las
+  obras que ya la eligieron.
+- **Pruebas:** `make postulaciones-de-prueba` prepara la revisión documental en un servidor
+  de pruebas; el guion está en `deploy/pruebas/REVISION.md`.
+
 ## 1.0.0-beta.3 · 24 de diciembre de 2026
 
 Segunda lista de cambios de las pruebas. Decisiones en el

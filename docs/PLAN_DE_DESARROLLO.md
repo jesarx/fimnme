@@ -148,6 +148,12 @@ obra (ADR 0033, §1).
 
 **Pendiente:** revisión jurídica de los términos y condiciones.
 
+### Pruebas por etapas
+
+1. **Postulación:** hecha a mano por la CNMO.
+2. **Revisión documental:** en curso, con `deploy/pruebas/REVISION.md`.
+3. **Jurado:** sigue.
+
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
 **Decisiones:** [ADR 0032](adr/0032-segundo-factor-tema-fechas-y-ajustes.md).
@@ -1161,3 +1167,5 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
 95. **iLovePDF** es un servicio externo y las partituras son material inédito. La página
     avisa que el archivo se envía a otro sitio. Si la CNMO prefiere no recomendarlo, se
     quita el enlace.
+96. **Reenvío incompleto**: quien corrige puede reenviar aunque le falte cambiar algo de lo
+    señalado, y nada se lo advierte. ¿Se le avisa, se le impide o se deja así?

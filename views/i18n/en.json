@@ -1018,6 +1018,8 @@
   "revision.cambio_elemento": "Item",
   "revision.cambio_antes": "Before",
   "revision.cambio_despues": "After",
+  "revision.cambio_archivo_antes": "Previous file",
+  "revision.cambio_archivo_despues": "New file",
   "revision.dictamen_valido": "Valid",
   "revision.dictamen_invalido": "Invalid",
   "revision.dictamen_pendiente": "Not reviewed",

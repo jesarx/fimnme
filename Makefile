@@ -31,7 +31,7 @@ BANDERAS := -trimpath -buildvcs=false -ldflags '-s -w -buildid= -X main.version=
 VPS  ?=
 SUDO ?= sudo
 
-.PHONY: build dev test verificar formato limpiar reiniciar-datos deploy instalar-vps imagen
+.PHONY: build dev test verificar formato limpiar reiniciar-datos deploy instalar-vps postulaciones-de-prueba imagen
 
 ## build: compila fimnme-web y fimnme-cli como ELF estáticos, sin CGO.
 build:
@@ -88,6 +88,14 @@ deploy: build
 		deploy/fimnme-restauracion.service deploy/fimnme-restauracion.timer deploy/verify_and_migrate_mariadb.sh \
 		deploy/correo/instalar_correo.sh deploy/correo/comprobar_correo.sh deploy/correo/opendkim.conf $(VPS):/tmp/fimnme-despliegue/
 	ssh -t $(VPS) '$(SUDO) sh /tmp/fimnme-despliegue/actualizar_vps.sh'
+
+## postulaciones-de-prueba: en un VPS de PRUEBAS, crea revisores y postulaciones para ensayar la revisión documental.
+postulaciones-de-prueba:
+	@test -n "$(VPS)" -a -n "$(CLAVE)" || (echo "Ejemplo: make postulaciones-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas"; exit 1)
+	CGO_ENABLED=0 GOOS=$(GOOS) GOARCH=$(GOARCH) $(GO) build $(BANDERAS) -o $(BIN)/fimnme-pruebas ./deploy/pruebas
+	ssh $(VPS) 'mkdir -p -m 0700 /tmp/fimnme-pruebas'
+	scp $(BIN)/fimnme-pruebas deploy/pruebas/preparar_vps.sh $(VPS):/tmp/fimnme-pruebas/
+	ssh -t $(VPS) "$(SUDO) sh /tmp/fimnme-pruebas/preparar_vps.sh '$(CLAVE)'"
 
 ## imagen: construye la imagen de contenedor con los binarios de make build (Podman o Docker).
 CONTENEDOR ?= $(shell command -v podman >/dev/null 2>&1 && echo podman || echo docker)
