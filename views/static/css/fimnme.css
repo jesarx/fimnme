@@ -2487,6 +2487,20 @@ html:has(.barra-revision) {
   scroll-padding-bottom: 8rem;
 }
 
+html:has(.barra-evaluacion) {
+  scroll-padding-bottom: 14rem;
+}
+
+/* Lo que está en la propia barra ya se ve: que recibir el foco, o escribir ahí,
+   no mueva la página de donde se estaba leyendo. */
+html:has(.barra-revision:focus-within) {
+  scroll-padding-bottom: 0;
+}
+
+.barra-revision * {
+  scroll-margin-bottom: -14rem;
+}
+
 /* Sin nada señalado no hay qué pedir. */
 .correcciones:has(#lista-correcciones):not(:has(#lista-correcciones .problemas)) .correcciones__pedir {
   display: none;
@@ -2521,6 +2535,10 @@ html:has(.barra-revision) {
 .hecho p,
 .hecho form {
   margin: 0;
+}
+
+.hecho a {
+  color: inherit;
 }
 
 /* Corregir y volver a enviar, todo en una página. */
@@ -2751,23 +2769,131 @@ html:has(.barra-revision) {
   font-weight: 700;
 }
 
-.criterio {
-  margin: 0 0 var(--e5);
-  padding: 0;
-  border: 0;
+/* La ficha del jurado: compacta, para llegar pronto a la música. */
+.ficha__serie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e1) var(--e4);
 }
 
-.criterio legend {
-  margin-bottom: var(--e1);
-  padding: 0;
+.ficha__campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--e3) var(--e5);
+  margin-bottom: var(--e3);
+}
+
+.ficha__campos .campo {
+  margin: 0;
+}
+
+.ficha__ancho {
+  grid-column: 1 / -1;
+}
+
+.ficha__criterios dt {
   font-weight: 700;
+}
+
+.ficha__criterios dd {
+  margin: 0 0 var(--e3);
+}
+
+/* La barra con que califica: los criterios en un renglón si caben. */
+.barra-evaluacion__form {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+/* El estado del guardado, dentro de la barra: no flota ni lleva fondo. */
+.barra-evaluacion .guardado {
+  position: static;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.barra-evaluacion .guardado--error {
+  color: var(--error);
+}
+
+.barra-evaluacion__criterios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e2) var(--e4);
+}
+
+.criterio {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e1) var(--e2);
+}
+
+.criterio__nombre {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.criterio .campo__error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.criterio .campo__error:empty {
+  display: none;
+}
+
+.barra-evaluacion__observaciones {
+  margin: var(--e2) 0 0;
+}
+
+.barra-evaluacion__observaciones summary {
+  color: var(--acento);
+  cursor: pointer;
+}
+
+.barra-evaluacion__observaciones .campo {
+  margin: var(--e1) 0 0;
+}
+
+.barra-evaluacion__observaciones textarea {
+  min-height: 5.5rem;
+}
+
+.barra-evaluacion__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e2) var(--e5);
+  margin-top: var(--e2);
+}
+
+@media (max-width: 40rem) {
+  .criterio {
+    flex: 1 1 100%;
+  }
+
+  .criterio__nombre {
+    flex: 1 1 5rem;
+  }
+}
+
+/* En una pantalla muy baja (un teléfono acostado) taparía lo que se lee. */
+@media (max-height: 30rem) {
+  .barra-evaluacion {
+    position: static;
+  }
 }
 
 /* La escala, en botones grandes: se elige con un toque también en móvil. */
 .escala {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--e2);
+  gap: var(--e1);
 }
 
 .escala__valor {
@@ -2786,8 +2912,8 @@ html:has(.barra-revision) {
 .escala__valor span {
   display: grid;
   place-items: center;
-  width: 3rem;
-  height: 3rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border: 2px solid var(--borde-fuerte);
   border-radius: 50%;
   background: var(--superficie);

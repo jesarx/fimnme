@@ -6941,11 +6941,13 @@
         "tags": [
           "Postulaciones"
         ],
-        "summary": "Una postulación con todo lo capturado y lo que le falta",
+        "summary": "Una postulación con todo lo capturado y lo que le falta. El jurado la recibe sin teléfono, correos, fecha de nacimiento, género ni contacto de la sede",
         "x-perfiles": [
           "titular de la postulación",
           "admin_sistema",
-          "coordinacion_nacional"
+          "coordinacion_nacional",
+          "revisor_documental",
+          "jurado"
         ],
         "responses": {
           "200": {
@@ -7106,11 +7108,12 @@
         "tags": [
           "Postulaciones"
         ],
-        "summary": "Descarga un acuse de recibo en PDF",
+        "summary": "Descarga un acuse de recibo en PDF. No está disponible para el jurado: lleva datos personales reservados",
         "x-perfiles": [
           "titular de la postulación",
           "admin_sistema",
-          "coordinacion_nacional"
+          "coordinacion_nacional",
+          "revisor_documental"
         ],
         "responses": {
           "200": {

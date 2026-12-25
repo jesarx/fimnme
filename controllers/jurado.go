@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,8 +39,12 @@ import (
 // escriben evaluaciones por a.datos.ParaJurado(id de la sesión), que no tiene
 // modo de devolver nada de otro jurado; nunca usan Supervision(). De la
 // revisión documental sólo muestran las observaciones que se escribieron para
-// el jurado (ADR 0035): ni dictámenes, ni notas internas, ni descartes. Una prueba barre todas estas páginas con la sesión de cada
-// jurado buscando lo que escribieron los demás.
+// el jurado (ADR 0035): ni dictámenes, ni notas internas, ni descartes. Una
+// prueba barre todas estas páginas con la sesión de cada jurado buscando lo que
+// escribieron los demás.
+//
+// Están pensadas para calificar en serie (ADR 0036): los puntajes van en una
+// barra siempre a la vista, se guardan solos, y enviar pasa a la siguiente.
 
 // --- Modelos de vista ----------------------------------------------------------
 
@@ -76,6 +81,7 @@ type vistaListaDelJurado struct {
 	Total              int
 	Pendientes         int
 	SiguientePendiente string
+	Hecho              *vistaHecho // lo que se acaba de enviar, al terminar la lista
 }
 
 // vistaCriterio es un criterio con su escala, listo para el formulario.
@@ -116,6 +122,15 @@ type vistaFicha struct {
 	Error                                   string
 	Anterior, Siguiente, SiguientePendiente string
 	Posicion, Total                         int
+	Quedan                                  int         // por evaluar, sin contar ésta
+	Hecho                                   *vistaHecho // lo que se acaba de resolver en la anterior
+	GuardadaAhora                           bool        // responde a un guardado automático
+}
+
+// ConDescripciones indica si algún criterio se explica: sólo entonces la ficha
+// lleva la sección que los describe.
+func (v *vistaFicha) ConDescripciones() bool {
+	return slices.ContainsFunc(v.Criterios, func(c vistaCriterio) bool { return c.Descripcion != "" })
 }
 
 // --- Portada y lista de trabajo -------------------------------------------------
@@ -221,6 +236,7 @@ func (a *App) listaDelJurado(w http.ResponseWriter, r *http.Request) {
 		v.Unidades = append(v.Unidades, vistaUnidadDelJurado{URL: urlDeUnidad(u.UnidadDeEvaluacion), Folio: u.Folio, Nombre: u.Nombre,
 			Obra: u.Obra, Estado: estado, Clase: clase})
 	}
+	v.Hecho = hechoEnEvaluacion(r, unidades)
 	p := a.pagina(r, "evaluacion.titulo")
 	p.Titulo = a.vistas.T(idioma, "evaluacion.lista") + " · " + v.Titulo
 	p.Datos = v
@@ -290,7 +306,8 @@ func (a *App) abrirUnidad(w http.ResponseWriter, r *http.Request) (*unidadDelJur
 	}
 	// La postulación, en sólo lectura y con los campos extendidos que el
 	// jurado puede ver.
-	ab := &postulacionAbierta{p: p, cfg: cfg, formulario: models.FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria),
+	// Los datos personales reservados no se le muestran (ADR 0036).
+	ab := &postulacionAbierta{p: models.SinDatosReservados(p), cfg: cfg, formulario: models.FormularioDe(cfg.Convocatoria.Tipo, p.Subcategoria),
 		motivo: "error.postulacion_enviada", senalados: map[string]string{}}
 	revision, err := a.datos.RevisionDe(r.Context(), p.ID)
 	if err != nil {
@@ -323,12 +340,11 @@ func (a *App) vistaDeFicha(r *http.Request, u *unidadDelJurado) *vistaFicha {
 	if u.posicion+1 < len(u.unidades) {
 		v.Siguiente = urlDeUnidad(u.unidades[u.posicion+1].UnidadDeEvaluacion)
 	}
-	for _, otra := range u.unidades {
-		if !otra.Enviada && !otra.Excusada && otra.UnidadDeEvaluacion != propia.UnidadDeEvaluacion {
-			v.SiguientePendiente = urlDeUnidad(otra.UnidadDeEvaluacion)
-			break
-		}
+	siguiente, quedan := models.SiguientePorEvaluar(u.unidades, u.posicion)
+	if v.Quedan = quedan; siguiente >= 0 {
+		v.SiguientePendiente = urlDeUnidad(u.unidades[siguiente].UnidadDeEvaluacion)
 	}
+	v.Hecho = hechoEnEvaluacion(r, u.unidades)
 	// Lo que la revisión quiso advertirle, sin decir quién lo escribió.
 	for _, o := range u.deLaRevision {
 		v.DeLaRevision = append(v.DeLaRevision, vistaObservacion{Texto: o.Texto, Fecha: o.CreadoAt})
@@ -384,12 +400,59 @@ func (a *App) vistaDeFicha(r *http.Request, u *unidadDelJurado) *vistaFicha {
 	return v
 }
 
-// avisosDeFicha son los mensajes que una redirección pide mostrar.
+// avisosDeFicha son los mensajes que una redirección a la misma ficha pide
+// mostrar.
 var avisosDeFicha = map[string]views.Aviso{
 	"borrador": {Tipo: "exito", Clave: "evaluacion.aviso_borrador"},
-	"enviada":  {Tipo: "exito", Clave: "evaluacion.aviso_enviada"},
-	"excusa":   {Tipo: "exito", Clave: "evaluacion.aviso_excusa"},
 	"retirada": {Tipo: "exito", Clave: "evaluacion.aviso_retirada"},
+}
+
+// hechosDeEvaluacion son los resultados que se cuentan al pasar a la siguiente.
+var hechosDeEvaluacion = map[string]string{
+	"enviada":    "evaluacion.hecho_enviada",
+	"modificada": "evaluacion.hecho_modificada",
+	"excusa":     "evaluacion.hecho_excusa",
+}
+
+// hechoEnEvaluacion lee de la URL (?hecho=enviada&de=12&deobra=34) lo que el
+// jurado acaba de resolver, para contarlo en la página siguiente. Sólo si la
+// unidad está en su lista: la dirección puede venir de cualquier parte.
+func hechoEnEvaluacion(r *http.Request, unidades []models.UnidadPropia) *vistaHecho {
+	clave, hay := hechosDeEvaluacion[r.URL.Query().Get("hecho")]
+	id, errID := strconv.ParseInt(r.URL.Query().Get("de"), 10, 64)
+	obraID, errObra := enteroOpcional(r.URL.Query().Get("deobra"))
+	if !hay || errID != nil || errObra != nil {
+		return nil
+	}
+	i := slices.IndexFunc(unidades, func(u models.UnidadPropia) bool { return u.PostulacionID == id && u.ObraID == obraID })
+	if i < 0 {
+		return nil
+	}
+	return &vistaHecho{Folio: strings.TrimSuffix(unidades[i].Folio+" · "+unidades[i].Obra, " · "),
+		URL: urlDeUnidad(unidades[i].UnidadDeEvaluacion), Texto: clave}
+}
+
+// seguir arma la dirección a la que lleva resolver una unidad: la siguiente
+// por evaluar o, si no queda ninguna, la lista. Ahí se dice qué se hizo.
+func seguir(u *unidadDelJurado, hecho string) string {
+	resuelta := u.unidades[u.posicion]
+	datos := url.Values{"hecho": {hecho}, "de": {strconv.FormatInt(resuelta.PostulacionID, 10)}}
+	if resuelta.ObraID != 0 {
+		datos.Set("deobra", strconv.FormatInt(resuelta.ObraID, 10))
+	}
+	destino := fmt.Sprintf("/evaluacion/convocatorias/%d", u.ab.p.ConvocatoriaID)
+	if siguiente, _ := models.SiguientePorEvaluar(u.unidades, u.posicion); siguiente >= 0 {
+		destino = urlDeUnidad(u.unidades[siguiente].UnidadDeEvaluacion)
+	}
+	return conParametros(destino, datos)
+}
+
+// conParametros añade parámetros a una ruta que ya puede llevar otros.
+func conParametros(ruta string, datos url.Values) string {
+	if strings.Contains(ruta, "?") {
+		return ruta + "&" + datos.Encode()
+	}
+	return ruta + "?" + datos.Encode()
 }
 
 // pintarFicha envía la ficha de evaluación.
@@ -413,22 +476,17 @@ func (a *App) fichaDeEvaluacion(w http.ResponseWriter, r *http.Request) {
 	a.pintarFicha(w, r, http.StatusOK, a.vistaDeFicha(r, u), aviso)
 }
 
-// tras arma la dirección a la que vuelve una acción sobre una unidad.
-func tras(u *unidadDelJurado, aviso, ancla string) string {
-	ruta := urlDeUnidad(u.unidades[u.posicion].UnidadDeEvaluacion)
-	separador := "?"
-	if strings.Contains(ruta, "?") {
-		separador = "&"
-	}
-	return ruta + separador + "aviso=" + aviso + "#" + ancla
-}
-
 // POST /evaluacion/postulaciones/{id}/evaluacion   — guarda la evaluación propia
 //
 // Campos: obra (en Compositores), puntaje_<criterio> por cada criterio,
 // observaciones y accion («borrador» o «enviar»). En borrador puede quedar
-// incompleta; enviarla exige todos los criterios obligatorios. Es el mismo
-// guardado de la API, por el acceso de ESTE jurado.
+// incompleta; enviarla exige todos los criterios obligatorios y pasa a la
+// siguiente por evaluar. Es el mismo guardado de la API, por el acceso de ESTE
+// jurado.
+//
+// Con htmx el borrador se guarda solo al elegir un puntaje: la respuesta es
+// sólo el estado del guardado. Lo que ya se envió únicamente cambia con su
+// botón: un guardado automático que llega tarde no lo toca.
 func (a *App) guardarEvaluacionDesdeLaFicha(w http.ResponseWriter, r *http.Request) {
 	u, ok := a.abrirUnidad(w, r)
 	if !ok {
@@ -445,15 +503,27 @@ func (a *App) guardarEvaluacionDesdeLaFicha(w http.ResponseWriter, r *http.Reque
 			entrada.Puntajes[criterio.Clave] = puntaje
 		}
 	}
-	_, err := u.jurado.Guardar(r.Context(), a.actorDe(r), u.ab.p.ID, entrada)
+	var err error
+	if entrada.Enviar || !u.evaluacion.Enviada {
+		var guardada models.Evaluacion
+		if guardada, err = u.jurado.Guardar(r.Context(), a.actorDe(r), u.ab.p.ID, entrada); err == nil && !entrada.Enviar {
+			u.evaluacion = guardada
+		}
+	}
 	var regla *models.ErrorValidacion
 	switch {
-	case err == nil:
-		aviso := "borrador"
-		if entrada.Enviar || u.evaluacion.Enviada {
-			aviso = "enviada"
+	case err == nil && entrada.Enviar:
+		hecho := "enviada"
+		if u.evaluacion.Enviada {
+			hecho = "modificada"
 		}
-		http.Redirect(w, r, tras(u, aviso, "calificacion"), http.StatusSeeOther)
+		http.Redirect(w, r, seguir(u, hecho), http.StatusSeeOther)
+	case err == nil && esHTMX(r):
+		v := a.vistaDeFicha(r, u)
+		v.GuardadaAhora = true
+		a.pintarEstadoDeEvaluacion(w, r, v)
+	case err == nil:
+		http.Redirect(w, r, conParametros(urlDeUnidad(u.unidades[u.posicion].UnidadDeEvaluacion), url.Values{"aviso": {"borrador"}}), http.StatusSeeOther)
 	case errors.As(err, &regla):
 		// Se vuelve a pintar con lo que escribió y el motivo de cada rechazo.
 		v := a.vistaDeFicha(r, u)
@@ -478,11 +548,24 @@ func (a *App) guardarEvaluacionDesdeLaFicha(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// pintarEstadoDeEvaluacion responde a un guardado automático: sólo en qué va
+// la evaluación.
+func (a *App) pintarEstadoDeEvaluacion(w http.ResponseWriter, r *http.Request, v *vistaFicha) {
+	p := a.pagina(r, "evaluacion.titulo")
+	p.Datos = v
+	w.Header().Set("Cache-Control", "no-store")
+	if err := a.vistas.RenderFragmento(w, http.StatusOK, "evaluacion_ficha.html", "estado_evaluacion", p); err != nil {
+		a.log.Error("no se pudo pintar el fragmento", "bloque", "estado_evaluacion", "error", err)
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+	}
+}
+
 // POST /evaluacion/postulaciones/{id}/excusa   — se excusa por conflicto de interés (obra, motivo)
 // POST /evaluacion/postulaciones/{id}/excusa/retirar   — retira la excusa (obra)
 //
 // La excusa es de la unidad: en Compositores, de la obra que se está viendo.
-// No perjudica a la postulación (decisión de la CNMO).
+// No perjudica a la postulación (decisión de la CNMO). Al excusarse pasa a la
+// siguiente por evaluar; al retirar la excusa se queda, para calificarla.
 func (a *App) excusaDesdeLaFicha(retirar bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, ok := a.abrirUnidad(w, r)
@@ -491,16 +574,17 @@ func (a *App) excusaDesdeLaFicha(retirar bool) http.HandlerFunc {
 		}
 		obraID := u.unidades[u.posicion].ObraID
 		var err error
-		aviso := "excusa"
+		destino := seguir(u, "excusa")
 		if retirar {
-			err, aviso = u.jurado.RetirarExcusa(r.Context(), a.actorDe(r), u.ab.p.ID, obraID), "retirada"
+			err = u.jurado.RetirarExcusa(r.Context(), a.actorDe(r), u.ab.p.ID, obraID)
+			destino = conParametros(urlDeUnidad(u.unidades[u.posicion].UnidadDeEvaluacion), url.Values{"aviso": {"retirada"}})
 		} else {
 			err = u.jurado.Excusarse(r.Context(), a.actorDe(r), u.ab.p.ID, obraID, textoDeFormulario(r.PostFormValue("motivo")))
 		}
 		var regla *models.ErrorValidacion
 		switch {
 		case err == nil:
-			http.Redirect(w, r, tras(u, aviso, "excusa"), http.StatusSeeOther)
+			http.Redirect(w, r, destino, http.StatusSeeOther)
 		case errors.As(err, &regla) && len(regla.Errores) > 0:
 			v := a.vistaDeFicha(r, u)
 			v.ErrorExcusa = a.vistas.T(idiomaDe(r), regla.Errores[0].Clave)

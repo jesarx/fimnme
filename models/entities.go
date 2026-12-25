@@ -1435,6 +1435,9 @@ type RecorteDeExpediente struct {
 	// Supervision: las evaluaciones de todos los jurados, la suma y el
 	// resultado del proceso. Administrador y observador.
 	Supervision bool
+	// Reservados: teléfono, correos, fecha de nacimiento, género y contacto de
+	// la sede. Todos menos el jurado.
+	Reservados bool
 }
 
 // Expediente es todo lo que el expediente en PDF de una postulación muestra a

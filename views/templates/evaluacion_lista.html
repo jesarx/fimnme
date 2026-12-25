@@ -16,6 +16,7 @@
 {{define "contenido"}}
 {{- with .Datos}}
 <p class="migas"><a href="/evaluacion">← {{$.T "evaluacion.titulo"}}</a></p>
+{{template "hecho" $}}
 {{- if not .Abierta}}
 <div class="aviso aviso--info"><p>{{$.T "evaluacion.cerrada"}}</p></div>
 {{- end}}

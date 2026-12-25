@@ -581,3 +581,20 @@ func TestEstadoAlValidar(t *testing.T) {
 		t.Error("la revisión se admite en revisión documental y en evaluación")
 	}
 }
+
+// En la ficha del jurado, la siguiente por evaluar es la primera pendiente
+// después de la actual, dando la vuelta; las excusadas y las enviadas no.
+func TestSiguientePorEvaluar(t *testing.T) {
+	pendiente, borrador, enviada, excusada := UnidadPropia{}, UnidadPropia{Iniciada: true}, UnidadPropia{Enviada: true}, UnidadPropia{Excusada: true}
+	unidades := []UnidadPropia{pendiente, enviada, borrador, excusada, pendiente}
+	for _, caso := range []struct{ actual, siguiente, quedan int }{
+		{0, 2, 2}, {1, 2, 3}, {2, 4, 2}, {4, 0, 2}, // la última vuelve al principio
+	} {
+		if siguiente, quedan := SiguientePorEvaluar(unidades, caso.actual); siguiente != caso.siguiente || quedan != caso.quedan {
+			t.Errorf("desde %d: sigue %d y quedan %d; se esperaba %d y %d", caso.actual, siguiente, quedan, caso.siguiente, caso.quedan)
+		}
+	}
+	if siguiente, quedan := SiguientePorEvaluar([]UnidadPropia{pendiente, enviada}, 0); siguiente != -1 || quedan != 0 {
+		t.Errorf("sin más pendientes: sigue %d y quedan %d", siguiente, quedan)
+	}
+}

@@ -5386,6 +5386,11 @@ func (j JuradoRepo) Guardar(ctx context.Context, actor Actor, postulacionID int6
 		}
 		// La bitácora registra que el jurado guardó o envió, no qué calificó:
 		// la administra gente que no debe conocer puntajes sueltos por esa vía.
+		// De un borrador se registra sólo que se empezó: se guarda solo con cada
+		// puntaje que se elige, y todavía no cuenta.
+		if !enviada && previa.ID != 0 {
+			return nil
+		}
 		accion := "evaluacion.guardar"
 		if entrada.Enviar && !previa.Enviada {
 			accion = "evaluacion.enviar"
@@ -5864,9 +5869,13 @@ func condicionesDeListado(ctx context.Context, q consultor, alcance AlcanceDeCon
 			lista, ids := marcadores(alcance.ComoRevisor)
 			ramas, valores = append(ramas, "(p.convocatoria_id IN ("+lista+") AND p.estado <> 'borrador')"), append(valores, ids...)
 		}
-		if len(alcance.ComoJurado) > 0 {
+		// El jurado no ve el género (ADR 0036): tampoco lo deduce filtrando.
+		if len(alcance.ComoJurado) > 0 && f.Genero == "" {
 			lista, ids := marcadores(alcance.ComoJurado)
 			ramas, valores = append(ramas, "(p.convocatoria_id IN ("+lista+") AND p.estado IN ('en_evaluacion', 'evaluada'))"), append(valores, ids...)
+		}
+		if len(ramas) == 0 {
+			return nil, nil, true, nil
 		}
 		donde("("+strings.Join(ramas, " OR ")+")", valores...)
 	}

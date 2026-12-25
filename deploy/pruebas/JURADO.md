@@ -44,11 +44,13 @@ Usa dos ventanas: una para `jurado1` y otra para tu cuenta de administración.
 - [ ] Entra a Intérpretes y pulsa **Siguiente por evaluar**.
 - [ ] Mira la propuesta, las fotografías, las partituras y los videos sin salir de la página.
 - [ ] La observación que dejó la revisión aparece al principio, sin decir quién la escribió. Está en una de las postulaciones.
-- [ ] Pulsa **Enviar evaluación** sin elegir puntajes: no la guarda y marca lo que falta.
-- [ ] Elige los dos puntajes, escribe una observación y pulsa **Guardar borrador**. En la lista dice «Borrador».
-- [ ] Vuelve y pulsa **Enviar evaluación**. El avance sube.
-- [ ] Cambia un puntaje ya enviado y pulsa **Guardar cambios**. Se puede hasta que cierre la etapa.
-- [ ] Califica las que falten.
+- [ ] Baja por la página: los puntajes siguen a la vista, en la barra del pie.
+- [ ] Elige un solo puntaje. La barra dice «Borrador guardado», y la página no se mueve de donde estabas.
+- [ ] Pulsa **Enviar y seguir**: no la envía y dice en la barra qué puntaje falta.
+- [ ] Elige el otro, abre **Añadir observaciones**, escribe algo y pulsa **Enviar y seguir**. Pasa a la siguiente y arriba dice cuál enviaste.
+- [ ] Pulsa **Volver a ella**, cambia un puntaje y pulsa **Guardar cambios**. Se puede hasta que cierre la etapa.
+- [ ] En otra, elige un puntaje y pulsa **Dejarla para después**. En la lista dice «Borrador».
+- [ ] Califica las que falten. Después de la última vuelves a la lista.
 
 ## 2. Compositores: se califica cada obra
 
@@ -58,12 +60,13 @@ Usa dos ventanas: una para `jurado1` y otra para tu cuenta de administración.
 
 ## 3. Conflicto de interés
 
-- [ ] En una ficha abre **Excusarme de calificar esto**, escribe el motivo y confirma. Ya no pide puntajes.
-- [ ] Pulsa **Retirar la excusa y calificar** y califícala.
+- [ ] En una ficha abre **Excusarme de calificar esto**, escribe el motivo y confirma. Pasa a la siguiente.
+- [ ] Pulsa **Volver a ella**: ya no pide puntajes. Pulsa **Retirar la excusa y calificar** y califícala.
 
 ## 4. Lo que el jurado no debe ver
 
 - [ ] En ninguna página de `jurado1` aparecen puntajes, nombres ni observaciones de los otros jurados, tampoco en **Archivo**.
+- [ ] Tampoco teléfonos, correos, fechas de nacimiento ni género de quien postula, ni en la ficha ni en el **expediente** en PDF del Archivo.
 - [ ] No tiene **Revisión**, **Supervisión** ni **Administración**.
 - [ ] Quien postula no recibe ningún aviso y no ve calificaciones.
 

@@ -164,7 +164,7 @@ func (e *ExpedientePDF) Agregar(x models.Expediente, fotografia []byte) {
 		d.Campo(e.t("acuse.enviada"), e.fecha(p.EnviadaAt))
 		d.Campo(e.t("expediente.envios"), strconv.Itoa(p.Envios))
 	}
-	d.Campo(e.t("acuse.cuenta"), strings.TrimSpace(x.Titular.Nombre+" "+x.Titular.Apellidos)+" · "+x.Titular.Email)
+	d.Campo(e.t("acuse.cuenta"), strings.TrimSuffix(strings.TrimSpace(x.Titular.Nombre+" "+x.Titular.Apellidos)+" · "+x.Titular.Email, " · "))
 	if p.DictamenFinal != "" {
 		d.Campo(e.t("expediente.resultado"), e.t("resultado."+p.DictamenFinal))
 	}

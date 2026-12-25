@@ -67,7 +67,7 @@
       {{template "filtro" (dict "P" . "Nombre" "entidad_residencia" "Etiqueta" "archivo.filtro_entidad_residencia" "Opciones" $v.Entidades)}}
       {{template "filtro" (dict "P" . "Nombre" "pais" "Etiqueta" "archivo.filtro_pais" "Opciones" $v.Paises)}}
       {{template "filtro" (dict "P" . "Nombre" "nacionalidad" "Etiqueta" "archivo.filtro_nacionalidad" "Opciones" $v.Nacionalidades)}}
-      {{template "filtro" (dict "P" . "Nombre" "genero" "Etiqueta" "archivo.filtro_genero" "Opciones" $v.Generos)}}
+      {{- if $v.Generos}}{{template "filtro" (dict "P" . "Nombre" "genero" "Etiqueta" "archivo.filtro_genero" "Opciones" $v.Generos)}}{{end}}
       {{template "filtro" (dict "P" . "Nombre" "estreno" "Etiqueta" "archivo.filtro_estreno" "Opciones" $v.Estrenos)}}
       <div class="campo"><label for="f-enviada_desde">{{.T "archivo.filtro_enviada_desde"}}</label>
         <div class="con-boton"><input id="f-enviada_desde" name="enviada_desde" type="text" maxlength="10" placeholder="{{.T "form.marcador_fecha"}}" value="{{$v.EnviadaDesde}}">{{template "calendario" (dict "P" . "Hora" "")}}</div></div>

@@ -193,18 +193,18 @@ func TestRecorteDelExpediente(t *testing.T) {
 		sesion   *Sesion
 		esperado string // puede, revisión, evaluación propia, supervisión
 	}{
-		"sin sesión":      {nil, "false false false false"},
-		"titular":         {sesion(100, []Perfil{PerfilPostulante}), "true false false false"},
-		"otro postulante": {sesion(101, []Perfil{PerfilPostulante}), "false false false false"},
-		"administrador":   {sesion(1, []Perfil{PerfilAdminSistema}), "true true false true"},
-		"observador":      {sesion(2, []Perfil{PerfilCoordinacionNacional}), "true true false true"},
-		"revisor":         {sesion(3, nil, Asignacion{ConvocatoriaID: 7, Perfil: PerfilRevisorDocumental}), "true true false false"},
-		"jurado":          {sesion(4, nil, Asignacion{ConvocatoriaID: 7, Perfil: PerfilJurado}), "true false true false"},
-		"jurado de otra":  {sesion(4, nil, Asignacion{ConvocatoriaID: 8, Perfil: PerfilJurado}), "false false false false"},
-		"revisor de otra": {sesion(3, nil, Asignacion{ConvocatoriaID: 8, Perfil: PerfilRevisorDocumental}), "false false false false"},
+		"sin sesión":      {nil, "false false false false false"},
+		"titular":         {sesion(100, []Perfil{PerfilPostulante}), "true false false false true"},
+		"otro postulante": {sesion(101, []Perfil{PerfilPostulante}), "false false false false false"},
+		"administrador":   {sesion(1, []Perfil{PerfilAdminSistema}), "true true false true true"},
+		"observador":      {sesion(2, []Perfil{PerfilCoordinacionNacional}), "true true false true true"},
+		"revisor":         {sesion(3, nil, Asignacion{ConvocatoriaID: 7, Perfil: PerfilRevisorDocumental}), "true true false false true"},
+		"jurado":          {sesion(4, nil, Asignacion{ConvocatoriaID: 7, Perfil: PerfilJurado}), "true false true false false"},
+		"jurado de otra":  {sesion(4, nil, Asignacion{ConvocatoriaID: 8, Perfil: PerfilJurado}), "false false false false false"},
+		"revisor de otra": {sesion(3, nil, Asignacion{ConvocatoriaID: 8, Perfil: PerfilRevisorDocumental}), "false false false false false"},
 	} {
 		recorte, puede := RecorteDelExpediente(caso.sesion, p)
-		if obtenido := fmt.Sprint(puede, recorte.Revision, recorte.EvaluacionPropia, recorte.Supervision); obtenido != caso.esperado {
+		if obtenido := fmt.Sprint(puede, recorte.Revision, recorte.EvaluacionPropia, recorte.Supervision, recorte.Reservados); obtenido != caso.esperado {
 			t.Errorf("%s: %s, se esperaba %s", nombre, obtenido, caso.esperado)
 		}
 	}
@@ -219,7 +219,9 @@ func TestRecorteDelExpediente(t *testing.T) {
 	completo := func(recorte RecorteDeExpediente) Expediente {
 		return Expediente{
 			Postulacion: Postulacion{Estado: PostulacionDescartada, MotivoDescarte: "No cumple.", DictamenFinal: DictamenSeleccionada,
-				Subsanaciones: []Subsanacion{{ID: 1}}, Documentos: []Documento{{ID: 9, Dictamen: "invalido"}}},
+				Subsanaciones: []Subsanacion{{ID: 1}}, Documentos: []Documento{{ID: 9, Dictamen: "invalido"}},
+				Campos: map[string]string{"datos.telefono": "55 1234 5678", "datos.semblanza": "Pianista."}, Acuses: []Acuse{{ID: 1}}},
+			Titular:    Usuario{Email: "ana@ejemplo.mx"},
 			Recorte:    recorte,
 			Revision:   Revision{Observaciones: []ObservacionRevision{{Texto: "interna"}}, Dictamenes: []DictamenDocumento{{DocumentoID: 9, Motivo: "ilegible"}}},
 			Propias:    []Evaluacion{{Observaciones: "propia"}},
@@ -236,16 +238,22 @@ func TestRecorteDelExpediente(t *testing.T) {
 		recorte  RecorteDeExpediente
 		esperado string
 	}{
-		"titular":     {RecorteDeExpediente{}, "en_revision|||0|0 0 0 0 0"},
+		"titular":     {RecorteDeExpediente{Reservados: true}, "en_revision|||0|0 0 0 0 0"},
 		"jurado":      {RecorteDeExpediente{EvaluacionPropia: true}, "en_revision|||0|0 0 1 0 0"},
-		"revisor":     {RecorteDeExpediente{Revision: true}, "descartada|No cumple.||1invalido|1 1 0 0 0"},
-		"supervisión": {RecorteDeExpediente{Revision: true, Supervision: true}, "descartada|No cumple.|seleccionada|1invalido|1 1 0 1 1"},
+		"revisor":     {RecorteDeExpediente{Reservados: true, Revision: true}, "descartada|No cumple.||1invalido|1 1 0 0 0"},
+		"supervisión": {RecorteDeExpediente{Reservados: true, Revision: true, Supervision: true}, "descartada|No cumple.|seleccionada|1invalido|1 1 0 1 1"},
 	} {
 		x := completo(caso.recorte)
-		original := x.Postulacion.Documentos
+		original, campos := x.Postulacion.Documentos, x.Postulacion.Campos
 		RecortarExpediente(&x)
 		if obtenido := resumen(x); obtenido != caso.esperado {
 			t.Errorf("%s: %s, se esperaba %s", nombre, obtenido, caso.esperado)
+		}
+		if tiene := x.Postulacion.Campos["datos.telefono"] != "" && x.Titular.Email != "" && len(x.Postulacion.Acuses) == 1; tiene != caso.recorte.Reservados {
+			t.Errorf("%s: datos reservados presentes: %t", nombre, tiene)
+		}
+		if campos["datos.telefono"] == "" || x.Postulacion.Campos["datos.semblanza"] == "" {
+			t.Errorf("%s: recortar alteró la postulación original o quitó de más", nombre)
 		}
 		if original[0].Dictamen != "invalido" {
 			t.Errorf("%s: recortar el expediente alteró los documentos de la postulación original", nombre)

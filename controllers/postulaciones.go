@@ -114,6 +114,10 @@ func (a *App) responderPostulacion(w http.ResponseWriter, r *http.Request, estad
 	// Campos extendidos: se quitan de la postulación los que esta persona no
 	// puede ver, y la vista recibe sólo los demás.
 	extendidos := models.ExtendidosVisibles(&p, cfg.Convocatoria.Tipo, cfg.Extendidos, sesion)
+	// El jurado no recibe los datos personales reservados (ADR 0036).
+	if !models.VeDatosReservados(sesion, p) {
+		p = models.SinDatosReservados(p)
+	}
 	cuerpo := views.PostulacionJSON(p, cfg, editable, a.bloqueadoresDeEnvio(r, bloqueadores), a.etiquetas(r), extendidos)
 	nombrar := a.nombreDeElemento(idiomaDe(r), cfg)
 	cuerpo["subsanacion"] = views.SubsanacionPendienteJSON(p, ahora, nombrar)

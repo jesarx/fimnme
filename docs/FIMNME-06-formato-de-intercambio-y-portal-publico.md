@@ -1,6 +1,6 @@
 # FIMNME-06 · Formato de intercambio y portal público
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.4
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.5
 
 El portal público del Foro es un sitio estático (Hugo) que **no se conecta** a la
 plataforma de postulaciones. Se alimenta de un JSON **sanitizado** que la plataforma

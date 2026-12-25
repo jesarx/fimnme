@@ -132,8 +132,9 @@ func (m *Motor) escribirPostulacion(d *pdf.Documento, s models.SnapshotEnvio, no
 			d.Seccion(t("seccion." + seccion))
 		}
 		// Un campo condicional que no aplicó (los datos de la sede, cuando el
-		// concierto es en la Ciudad de México) no se imprime vacío.
-		if def.Condicion != "" && s.Campos[def.Ruta] == "" {
+		// concierto es en la Ciudad de México) no se imprime vacío. Uno
+		// reservado, tampoco: en el expediente de un jurado no viene.
+		if (def.Condicion != "" || models.EsCampoReservado(def.Ruta)) && s.Campos[def.Ruta] == "" {
 			continue
 		}
 		d.Campo(t("campo."+def.Ruta), valor(def, s.Campos[def.Ruta]))
