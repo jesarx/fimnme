@@ -1300,7 +1300,7 @@ type Concierto struct {
 	Telefono       string
 	Semblanza      string
 	Requerimientos string
-	Pago           int // en pesos; 0 = sin definir
+	Pago           int // el de su agrupación en el tabulador, en pesos; 0 si es directo: se paga fuera del sistema
 
 	Programacion
 	Sede  *Sede // la de SedeID; nil si falta

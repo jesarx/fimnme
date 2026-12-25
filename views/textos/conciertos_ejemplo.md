@@ -15,7 +15,6 @@
 - Responsable: Nombre de Ejemplo
 - Correo: contacto@ejemplo.mx
 - Teléfono: 55 0000 0000
-- Pago: 32,000
 
 ## Integrantes
 - Primera Persona, violín I

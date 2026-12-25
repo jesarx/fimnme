@@ -200,7 +200,6 @@ func TestConciertosDirectos(t *testing.T) {
 	r := f.r
 	leidos, sueltos := LeerConciertos(`# Cuarteto Arcano
 - **Sede:** Teatro Nuevo
-- Pago: $35,000
 
 ## Programa
 ### Obra
@@ -224,7 +223,7 @@ func TestConciertosDirectos(t *testing.T) {
 		t.Errorf("la misma sede se agrega una vez: %d", n)
 	}
 	c, err := r.ConciertoPorID(ctx, ids[0])
-	if err != nil || !c.Directo() || c.Pago != 35000 || c.Sede == nil || c.Sede.Nombre != "Teatro Nuevo" || len(c.Obras) != 1 {
+	if err != nil || !c.Directo() || c.Sede == nil || c.Sede.Nombre != "Teatro Nuevo" || len(c.Obras) != 1 {
 		t.Errorf("concierto directo: %+v %v", c, err)
 	}
 	c.Nombre, c.Integrantes = "Cuarteto Arcano de Xalapa", []Integrante{{Nombre: "Ana", Instrumento: "viola"}}
@@ -335,7 +334,6 @@ Sede: sala ponce
 - Responsable: Ana López
 - Correo electrónico: Ana@Ejemplo.MX
 - Teléfono:
-- Pago: $ 35,000.00
 
 ## INTEGRANTES
 - Ana López, violín
@@ -375,7 +373,7 @@ Nació en Santiago Papasquiaro.
 		t.Fatalf("lectura: %+v %v", leidos, sueltos)
 	}
 	c := leidos[0].Concierto
-	if c.Nombre != "Cuarteto Arcano" || c.Fecha != "2027-11-12" || c.Hora != "19:30" || c.Email != "Ana@Ejemplo.MX" || c.Pago != 35000 || len(c.Integrantes) != 2 ||
+	if c.Nombre != "Cuarteto Arcano" || c.Fecha != "2027-11-12" || c.Hora != "19:30" || c.Email != "Ana@Ejemplo.MX" || len(c.Integrantes) != 2 ||
 		c.Semblanza != "Uno.\n\nDos." || c.Requerimientos != "Cuatro atriles." {
 		t.Errorf("concierto: %+v", c)
 	}
@@ -423,7 +421,7 @@ Texto.
 			avisos = append(avisos, fmt.Sprintf("%d:%s", p.Linea, p.Clave[strings.Index(p.Clave, ".")+1:]))
 		}
 	}
-	const esperadas = "[2:texto_fecha 3:texto_hora 4:texto_pago 5:texto_etiqueta 6:texto_linea 7:texto_seccion 10:texto_integrante 12:texto_obra_sin_titulo " +
+	const esperadas = "[2:texto_fecha 3:texto_hora 4:texto_etiqueta 5:texto_etiqueta 6:texto_linea 7:texto_seccion 10:texto_integrante 12:texto_obra_sin_titulo " +
 		"13:url_invalida 14:texto_duracion 15:texto_estreno 16:texto_etiqueta_obra 19:texto_compositor_sin_obra 22:fecha_fuera_del_foro]"
 	if fmt.Sprint(avisos) != esperadas {
 		t.Errorf("problemas:\n%v\n%v", avisos, esperadas)

@@ -72,8 +72,8 @@ datos van en lista y los textos bajo su título. La pantalla da un ejemplo para 
   agrega. Lo que no se entiende se dice con su número de línea. Entra todo o nada.
 - Lo dudoso —una sede nueva o parecida, un nombre repetido— exige confirmación.
 - Lo mismo por la API, en JSON, para quien prefiera un programa.
-- El **pago** de un concierto directo es informativo: no sale del presupuesto de la
-  convocatoria ni entra en la nómina.
+- **El pago de un concierto directo no se registra.** Tiene su propio presupuesto, que se
+  lleva fuera del sistema. Aquí sólo se pagan los de la convocatoria de Intérpretes.
 - Un concierto directo **se puede borrar**, con confirmación y asiento en la bitácora. No es
   material del proceso evaluatorio: lo capturó la administración.
 

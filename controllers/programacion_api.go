@@ -99,12 +99,11 @@ type entradaDatosDeConcierto struct {
 	Telefono       string `json:"telefono"`
 	Semblanza      string `json:"semblanza"`
 	Requerimientos string `json:"requerimientos"`
-	Pago           int    `json:"pago"`
 }
 
 func (e entradaDatosDeConcierto) entidad(id int64) models.Concierto {
 	c := models.Concierto{ID: id, Nombre: strings.TrimSpace(e.Nombre), Responsable: strings.TrimSpace(e.Responsable), Email: models.NormalizarEmail(e.Email),
-		Telefono: strings.TrimSpace(e.Telefono), Semblanza: strings.TrimSpace(e.Semblanza), Requerimientos: strings.TrimSpace(e.Requerimientos), Pago: e.Pago}
+		Telefono: strings.TrimSpace(e.Telefono), Semblanza: strings.TrimSpace(e.Semblanza), Requerimientos: strings.TrimSpace(e.Requerimientos)}
 	for _, i := range e.Integrantes {
 		c.Integrantes = append(c.Integrantes, models.Integrante{Nombre: strings.TrimSpace(i.Nombre), Instrumento: strings.TrimSpace(i.Instrumento)})
 	}

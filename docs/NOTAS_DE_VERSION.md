@@ -17,7 +17,8 @@ en el [ADR 0038](adr/0038-programacion-del-foro.md).
   obras. Los programas de mano salen ya corregidos.
 - **Sedes**: catálogo con domicilio, contacto y notas, que sirve para todos los años.
 - **Conciertos de asignación directa** desde un archivo de texto con todos sus datos: se
-  revisa y se agrega. La pantalla da un ejemplo para llenar.
+  revisa y se agrega. La pantalla da un ejemplo para llenar. Su pago no se registra: tiene
+  un presupuesto aparte, fuera del sistema.
 
 Se edita desde que cierra la convocatoria de Intérpretes y hasta que se archiva. La ven el
 administrador y la coordinación; sólo el administrador la cambia.

@@ -28,7 +28,6 @@
       <dl class="seleccionada__datos">
         <div><dt>{{$.T "ficha.contacto"}}</dt><dd>{{if or $c.Responsable $c.Email $c.Telefono}}{{$c.Responsable}}{{if $c.Email}}<br>{{$c.Email}}{{end}}{{if $c.Telefono}}<br>{{$c.Telefono}}{{end}}{{else}}—{{end}}</dd></div>
         <div><dt>{{$.T "campo.integrantes"}}</dt><dd>{{len $c.Integrantes}}</dd></div>
-        {{- if $c.Pago}}<div><dt>{{$.T "nomina.pago"}}</dt><dd>{{$c.Pago}}</dd></div>{{end}}
       </dl>
       {{- if .Problemas}}
       <div class="aviso aviso--error seleccionada__avisos"><ul>{{range .Problemas}}<li>{{$.T "conciertos.linea" .Linea}}: {{.Mensaje}}</li>{{end}}</ul></div>
@@ -81,7 +80,7 @@
       <tbody>
         <tr><td><code># Cuarteto Arcano</code></td><td>{{.T "conciertos.f_nombre"}}</td></tr>
         <tr><td><code>- Fecha: 12/11/2027</code><br><code>- Hora: 19:30</code><br><code>- Sede: Sala Ponce</code></td><td>{{.T "conciertos.f_cuando"}}</td></tr>
-        <tr><td><code>- Responsable: …</code><br><code>- Correo: …</code><br><code>- Teléfono: …</code><br><code>- Pago: 32,000</code></td><td>{{.T "conciertos.f_contacto"}}</td></tr>
+        <tr><td><code>- Responsable: …</code><br><code>- Correo: …</code><br><code>- Teléfono: …</code></td><td>{{.T "conciertos.f_contacto"}}</td></tr>
         <tr><td><code>## Integrantes</code><br><code>- Ana López, violín</code></td><td>{{.T "conciertos.f_integrantes"}}</td></tr>
         <tr><td><code>## Programa</code><br><code>### Título de la obra</code><br><code>- Compositor: …</code><br><code>- Duración: 12</code><br><code>- Estreno: mundial</code><br><code>- Liga: https://…</code></td><td>{{.T "conciertos.f_programa"}}</td></tr>
         <tr><td><code>## Semblanza</code><br><code>## Requerimientos técnicos</code><br><code>## Notas de producción</code></td><td>{{.T "conciertos.f_textos"}}</td></tr>

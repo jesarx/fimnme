@@ -255,10 +255,6 @@
                         "requerimientos": {
                           "type": "string"
                         },
-                        "pago": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
                         "fecha": {
                           "type": "string",
                           "description": "AAAA-MM-DD, un día del foro; vacía, sin fecha"
@@ -630,10 +626,6 @@
                   },
                   "requerimientos": {
                     "type": "string"
-                  },
-                  "pago": {
-                    "type": "integer",
-                    "minimum": 0
                   }
                 },
                 "required": [
@@ -16181,8 +16173,11 @@
             "type": "string"
           },
           "pago": {
-            "type": "integer",
-            "description": "En pesos sin centavos; 0, sin especificar"
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "El de su agrupación en el tabulador, en pesos; 0, sin definir. null en los de asignación directa, que se pagan fuera del sistema"
           },
           "fecha": {
             "type": "string",

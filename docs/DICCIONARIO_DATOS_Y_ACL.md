@@ -752,7 +752,7 @@ Catálogo de sedes, común a todas las ediciones.
 
 Un concierto del foro. Uno por postulación seleccionada en Intérpretes, creado al seleccionarla, o de asignación directa (`postulacion_id` nulo).
 
-*Clase:* datos personales. De `nombre` a `pago` sólo se llenan en los de asignación directa: los de una postulación se leen de ella, para no repetir datos personales.
+*Clase:* datos personales. De `nombre` a `requerimientos` sólo se llenan en los de asignación directa: los de una postulación se leen de ella, para no repetir datos personales.
 
 | Columna | Tipo | Nula | Por omisión | Descripción |
 |---|---|---|---|---|
@@ -765,7 +765,6 @@ Un concierto del foro. Uno por postulación seleccionada en Intérpretes, creado
 | `telefono` | TEXT | sí |  |  |
 | `semblanza` | TEXT | sí |  |  |
 | `requerimientos` | TEXT | sí |  | Requerimientos técnicos. |
-| `pago` | INTEGER | no | `0` | En pesos sin centavos; 0 = sin especificar. No cuenta en el presupuesto de la convocatoria. |
 | `fecha` | TEXT | sí |  | «AAAA-MM-DD», un día del foro. |
 | `hora` | TEXT | sí |  | «HH:MM», hora del lugar. |
 | `sede_id` | INTEGER | sí |  | → `sede`. |
@@ -774,7 +773,7 @@ Un concierto del foro. Uno por postulación seleccionada en Intérpretes, creado
 | `actualizado_at` | TEXT | no |  | Última modificación. |
 
 *Únicos:* (postulacion_id).  
-*Restricciones:* `pago >= 0`; `postulacion_id` o `nombre`, al menos uno.
+*Restricciones:* `postulacion_id` o `nombre`, al menos uno.
 
 #### `concierto_integrante`
 

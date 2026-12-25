@@ -53,13 +53,12 @@ CREATE TABLE concierto (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     edicion_id      INTEGER NOT NULL REFERENCES edicion(id) ON DELETE RESTRICT,
     postulacion_id  INTEGER UNIQUE REFERENCES postulacion(id) ON DELETE CASCADE,
-    nombre          TEXT,      -- de aqui a pago: solo asignacion directa
+    nombre          TEXT,      -- de aqui a requerimientos: solo asignacion directa
     responsable     TEXT,
     email           TEXT COLLATE NOCASE,
     telefono        TEXT,
     semblanza       TEXT,
     requerimientos  TEXT,
-    pago            INTEGER NOT NULL DEFAULT 0 CHECK (pago >= 0),  -- pesos; 0 = sin definir
     fecha           TEXT,      -- 'AAAA-MM-DD'
     hora            TEXT,      -- 'HH:MM', hora del lugar
     sede_id         INTEGER REFERENCES sede(id) ON DELETE RESTRICT,

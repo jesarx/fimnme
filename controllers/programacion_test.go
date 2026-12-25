@@ -121,7 +121,7 @@ func TestEditarElPrograma(t *testing.T) {
 }
 
 // conciertosDePrueba es un archivo con dos conciertos.
-const conciertosDePrueba = "# Cuarteto Arcano\r\n- Fecha: 12 de noviembre\r\n- Hora: 20 h\r\n- Sede: Sala Ponce\r\n- Correo: arcano@ejemplo.mx\r\n- Pago: 32,000\r\n\r\n" +
+const conciertosDePrueba = "# Cuarteto Arcano\r\n- Fecha: 12 de noviembre\r\n- Hora: 20 h\r\n- Sede: Sala Ponce\r\n- Correo: arcano@ejemplo.mx\r\n\r\n" +
 	"## Integrantes\r\n- Ana López, violín\r\n\r\n## Programa\r\n### Música de feria\r\n- Compositor: Silvestre Revueltas\r\n- Duración: 9\r\n\r\nNota.\r\n\r\n# Recital\r\n"
 
 // Los conciertos directos entran completos desde un archivo: primero se
@@ -142,7 +142,7 @@ func TestAgregarConciertosDesdeUnArchivo(t *testing.T) {
 
 	// Se revisa el archivo; la sede nueva pide confirmación.
 	w = x.admin.subirAlFormulario(agregar, "conciertos.md", []byte(conciertosDePrueba))
-	esperar(t, w, http.StatusOK, "Cuarteto Arcano", "viernes 12 de noviembre de 2027, 20:00", "$32,000", "La sede «Sala Ponce» no está en la lista", "Agregar conciertos (2)")
+	esperar(t, w, http.StatusOK, "Cuarteto Arcano", "viernes 12 de noviembre de 2027, 20:00", "La sede «Sala Ponce» no está en la lista", "Agregar conciertos (2)")
 	if n := len(lista(x.admin.exige(http.StatusOK, "GET", "/api/v1/ediciones/2/conciertos", nil), "conciertos")); n != 1 {
 		t.Errorf("revisar no guarda: %d conciertos", n)
 	}
@@ -156,7 +156,6 @@ func TestAgregarConciertosDesdeUnArchivo(t *testing.T) {
 	datos := url.Values{"nombre": {"Cuarteto Arcano"}, "integrantes": {"Ana López"}}
 	esperar(t, x.admin.post("/programacion/conciertos/2/datos", datos), http.StatusUnprocessableEntity, "nombre, instrumento")
 	datos.Set("integrantes", "Ana López, viola\n\nLuis, arpa")
-	datos.Set("pago", "$30,000")
 	redirige(t, x.admin.post("/programacion/conciertos/2/datos", datos), "/programacion/conciertos/2?aviso=datos")
 	esperar(t, x.admin.post("/programacion/conciertos/1/datos", datos), http.StatusUnprocessableEntity)
 	esperar(t, x.admin.post("/programacion/conciertos/2/borrar", nil), http.StatusUnprocessableEntity, "Marca la casilla")
@@ -167,7 +166,7 @@ func TestAgregarConciertosDesdeUnArchivo(t *testing.T) {
 	r := x.admin.exige(http.StatusCreated, "POST", "/api/v1/ediciones/2/conciertos", obj{"conciertos": []obj{{"nombre": "Trío", "fecha": "2027-11-06",
 		"hora": "18:00", "sede": "Sala Ponce", "integrantes": []obj{{"nombre": "Uno", "instrumento": "tuba"}}, "obras": []obj{{"titulo": "Obra", "duracion_min": 8}}}}})
 	c := x.admin.exige(http.StatusOK, "GET", fmt.Sprintf("/api/v1/conciertos/%v", r["ids"].([]any)[0]), nil)
-	if c["directo"] != true || c["termina"] != "18:08" || len(lista(c, "integrantes")) != 1 || len(c["pendientes"].([]any)) != 0 {
+	if c["directo"] != true || c["pago"] != nil || c["termina"] != "18:08" || len(lista(c, "integrantes")) != 1 || len(c["pendientes"].([]any)) != 0 {
 		t.Errorf("concierto creado por la API: %v", c)
 	}
 }

@@ -8397,7 +8397,7 @@ func (r *Repositorio) ExportarParaMigrar(ctx context.Context, escribir func(tabl
 // ningún lado: conciertoVigente lo filtra.
 const sqlConcierto = `
 SELECT k.id, k.edicion_id, COALESCE(k.postulacion_id, 0), COALESCE(k.nombre, ''), COALESCE(k.responsable, ''), COALESCE(k.email, ''),
-       COALESCE(k.telefono, ''), COALESCE(k.semblanza, ''), COALESCE(k.requerimientos, ''), k.pago, COALESCE(k.fecha, ''),
+       COALESCE(k.telefono, ''), COALESCE(k.semblanza, ''), COALESCE(k.requerimientos, ''), COALESCE(k.fecha, ''),
        COALESCE(k.hora, ''), COALESCE(k.sede_id, 0), COALESCE(k.notas, ''),
        COALESCE(s.nombre, ''), COALESCE(s.domicilio, ''), COALESCE(s.entidad, ''), COALESCE(s.contacto, ''), COALESCE(s.notas, '')
 FROM concierto k LEFT JOIN sede s ON s.id = k.sede_id LEFT JOIN postulacion p ON p.id = k.postulacion_id `
@@ -8419,7 +8419,7 @@ func leerConciertos(ctx context.Context, q consultor, condicion string, args ...
 		var postulacionID int64
 		var sede Sede
 		if err := filas.Scan(&c.ID, &c.EdicionID, &postulacionID, &c.Nombre, &c.Responsable, &c.Email, &c.Telefono, &c.Semblanza,
-			&c.Requerimientos, &c.Pago, &c.Fecha, &c.Hora, &c.SedeID, &c.Notas,
+			&c.Requerimientos, &c.Fecha, &c.Hora, &c.SedeID, &c.Notas,
 			&sede.Nombre, &sede.Domicilio, &sede.Entidad, &sede.Contacto, &sede.Notas); err != nil {
 			filas.Close()
 			return nil, fmt.Errorf("leer conciertos: %w", err)
@@ -8783,10 +8783,10 @@ func (r *Repositorio) CrearConciertos(ctx context.Context, actor Actor, edicionI
 			}
 			ahora := r.marca()
 			res, err := tx.ExecContext(ctx, `
-				INSERT INTO concierto (edicion_id, nombre, responsable, email, telefono, semblanza, requerimientos, pago, fecha, hora, sede_id, notas, creado_at, actualizado_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				INSERT INTO concierto (edicion_id, nombre, responsable, email, telefono, semblanza, requerimientos, fecha, hora, sede_id, notas, creado_at, actualizado_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				edicionID, c.Nombre, nuloSiVacio(c.Responsable), nuloSiVacio(c.Email), nuloSiVacio(c.Telefono), nuloSiVacio(c.Semblanza),
-				nuloSiVacio(c.Requerimientos), c.Pago, nuloSiVacio(c.Fecha), nuloSiVacio(c.Hora), nuloSiCero(c.SedeID), nuloSiVacio(c.Notas), ahora, ahora)
+				nuloSiVacio(c.Requerimientos), nuloSiVacio(c.Fecha), nuloSiVacio(c.Hora), nuloSiCero(c.SedeID), nuloSiVacio(c.Notas), ahora, ahora)
 			if err != nil {
 				return err
 			}
@@ -8845,15 +8845,15 @@ func (r *Repositorio) ActualizarConcierto(ctx context.Context, actor Actor, c Co
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE concierto SET nombre = ?, responsable = ?, email = ?, telefono = ?, semblanza = ?,
-			requerimientos = ?, pago = ?, actualizado_at = ? WHERE id = ?`, c.Nombre, nuloSiVacio(c.Responsable), nuloSiVacio(c.Email),
-			nuloSiVacio(c.Telefono), nuloSiVacio(c.Semblanza), nuloSiVacio(c.Requerimientos), c.Pago, r.marca(), c.ID); err != nil {
+			requerimientos = ?, actualizado_at = ? WHERE id = ?`, c.Nombre, nuloSiVacio(c.Responsable), nuloSiVacio(c.Email),
+			nuloSiVacio(c.Telefono), nuloSiVacio(c.Semblanza), nuloSiVacio(c.Requerimientos), r.marca(), c.ID); err != nil {
 			return err
 		}
 		if err := guardarIntegrantesDeConcierto(ctx, tx, c.ID, c.Integrantes); err != nil {
 			return err
 		}
 		return r.auditar(ctx, tx, actor, "concierto.actualizar", "concierto", c.ID,
-			map[string]any{"nombre": antes.Nombre, "pago": antes.Pago}, map[string]any{"nombre": c.Nombre, "pago": c.Pago})
+			map[string]any{"nombre": antes.Nombre}, map[string]any{"nombre": c.Nombre})
 	})
 }
 

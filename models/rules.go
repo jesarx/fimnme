@@ -3489,9 +3489,6 @@ func ValidarConciertoDirecto(c Concierto) []ErrorCampo {
 		errores = append(errores, ErrorCampo{Campo: "email", Clave: "error.email_invalido"})
 	}
 	errores = maximoDeTexto(errores, "telefono", c.Telefono, 60)
-	if c.Pago < 0 || c.Pago > MontoMaximo {
-		errores = append(errores, ErrorCampo{Campo: "pago", Clave: "error.monto_directo"})
-	}
 	errores = maximoDeTexto(errores, "semblanza", c.Semblanza, LimiteTextoLargo)
 	return maximoDeTexto(errores, "requerimientos", c.Requerimientos, LimiteTextoLargo)
 }

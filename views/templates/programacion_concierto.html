@@ -188,8 +188,10 @@
       {{- range $c.Requerimientos}}
       {{if .Nombre}}<article class="ficha__obra"><h4><cite>{{.Nombre}}</cite></h4><p class="ficha__texto">{{.Texto}}</p></article>{{else}}<p class="ficha__texto">{{.Texto}}</p>{{end}}
       {{- else}}<p class="nota">—</p>{{end}}
+      {{- if not $c.Directo}}
       <h3 class="ficha__apartado">{{.T "nomina.pago"}}</h3>
       <p>{{if $c.Pago}}{{$c.Pago}}{{if $c.Agrupacion}} <span class="nota">{{.T $c.Agrupacion}}</span>{{end}}{{else}}<span class="nota">{{.T "programacion.sin_pago"}}</span>{{end}}</p>
+      {{- end}}
       {{- if $v.Propuesta}}
       <h3 class="ficha__apartado">{{.T "programacion.propuesta"}}</h3>
       {{template "datos_de_ficha" $v.Propuesta}}
@@ -211,10 +213,7 @@
       {{template "error_concierto" (dict "P" . "En" "datos")}}
       <form method="post" action="{{$c.URL}}/datos" class="admin__form">
         <div class="campo"><label for="d-nombre">{{.T "programacion.nombre"}}</label><input id="d-nombre" name="nombre" type="text" maxlength="200" required value="{{index $v.Datos "nombre"}}"></div>
-        <div class="admin__fila">
-          <div class="campo"><label for="d-responsable">{{.T "nomina.responsable"}}</label><input id="d-responsable" name="responsable" type="text" maxlength="200" value="{{index $v.Datos "responsable"}}"></div>
-          <div class="campo"><label for="d-pago">{{.T "programacion.pago"}}</label><input id="d-pago" name="pago" type="text" inputmode="numeric" maxlength="16" value="{{index $v.Datos "pago"}}"></div>
-        </div>
+        <div class="campo"><label for="d-responsable">{{.T "nomina.responsable"}}</label><input id="d-responsable" name="responsable" type="text" maxlength="200" value="{{index $v.Datos "responsable"}}"></div>
         <div class="admin__fila">
           <div class="campo"><label for="d-email">{{.T "cuenta.email"}}</label><input id="d-email" name="email" type="email" value="{{index $v.Datos "email"}}"></div>
           <div class="campo"><label for="d-telefono">{{.T "campo.datos.telefono"}}</label><input id="d-telefono" name="telefono" type="text" maxlength="60" value="{{index $v.Datos "telefono"}}"></div>

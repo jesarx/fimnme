@@ -1190,10 +1190,10 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     aviso de privacidad y un acceso más restringido.
 100. **Edición, producción y contabilidad entran como `coordinacion_nacional`**: resuelto.
     La CNMO confirmó que así está bien, aunque ese perfil también ve las calificaciones.
-101. **Presupuesto en Compositores**: no hay. Si las obras seleccionadas también se pagan,
-    falta saber cuánto y según qué.
-102. **Pago de los conciertos de asignación directa**: es informativo y no sale del
-    presupuesto de la convocatoria. Si comparten bolsa, hay que sumarlo a la nómina.
+101. **Presupuesto en Compositores**: resuelto. El sistema sólo contempla pagos a los
+    intérpretes de la convocatoria.
+102. **Pago de los conciertos de asignación directa**: resuelto. Tienen un presupuesto aparte
+    que no se lleva aquí, y el sistema no registra su pago.
 103. **Tiempo de montaje entre conciertos**: no se calcula. El aviso de empalme sólo compara
     la hora de inicio y la duración del programa. Si cada sede tiene un margen fijo, se
     añade.

@@ -317,15 +317,6 @@ func (l *lectorDeConciertos) leerDato(c *Concierto, linea string) {
 	case "telefono", "tel", "celular":
 		c.Telefono = valor
 		l.anotar("telefono")
-	case "pago", "honorarios":
-		if valor != "" {
-			monto, valido := montoEscrito(valor)
-			if !valido {
-				l.problema("conciertos.texto_pago", valor)
-			}
-			c.Pago = monto
-		}
-		l.anotar("pago")
 	default:
 		antes, _, _ := strings.Cut(sinAsteriscos(dato), ":")
 		l.problema("conciertos.texto_etiqueta", strings.TrimSpace(antes))
@@ -573,16 +564,6 @@ func estrenoEscrito(texto string) (string, bool) {
 		return "no_es_estreno", true
 	}
 	return "", false
-}
-
-// montoEscrito lee un monto en pesos: «$ 35,000», «35 000», «35000.00 MXN».
-func montoEscrito(texto string) (int, bool) {
-	texto = strings.ToLower(texto)
-	for _, sobra := range []string{"mxn", "pesos", "m.n.", "$", ",", " "} {
-		texto = strings.ReplaceAll(texto, sobra, "")
-	}
-	monto, err := strconv.Atoi(strings.TrimSuffix(texto, ".00"))
-	return monto, err == nil && monto >= 0
 }
 
 // EnlazarSedes busca en el catálogo la sede de cada concierto leído, por su

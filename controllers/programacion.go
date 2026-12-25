@@ -838,12 +838,8 @@ func datosDeConciertoDirecto(c models.Concierto) map[string]string {
 	for _, i := range c.Integrantes {
 		integrantes = append(integrantes, i.Nombre+", "+i.Instrumento)
 	}
-	datos := map[string]string{"nombre": c.Nombre, "responsable": c.Responsable, "email": c.Email, "telefono": c.Telefono, "semblanza": c.Semblanza,
+	return map[string]string{"nombre": c.Nombre, "responsable": c.Responsable, "email": c.Email, "telefono": c.Telefono, "semblanza": c.Semblanza,
 		"requerimientos": c.Requerimientos, "integrantes": strings.Join(integrantes, "\n")}
-	if c.Pago > 0 {
-		datos["pago"] = strings.TrimPrefix(views.Pesos(c.Pago), "$")
-	}
-	return datos
 }
 
 // --- Cambios -----------------------------------------------------------------------------
@@ -1080,13 +1076,13 @@ func (a *App) datosDeConciertoDesdePantalla(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	escrito := make(map[string]string)
-	for _, campo := range []string{"nombre", "responsable", "email", "telefono", "pago", "integrantes", "semblanza", "requerimientos"} {
+	for _, campo := range []string{"nombre", "responsable", "email", "telefono", "integrantes", "semblanza", "requerimientos"} {
 		escrito[campo] = textoDeFormulario(r.PostFormValue(campo))
 	}
 	cambiado := c
 	cambiado.Nombre, cambiado.Responsable, cambiado.Telefono = escrito["nombre"], escrito["responsable"], escrito["telefono"]
-	cambiado.Email, cambiado.Pago = models.NormalizarEmail(escrito["email"]), montoDeFormulario(escrito["pago"])
-	cambiado.Semblanza, cambiado.Requerimientos, cambiado.Integrantes = escrito["semblanza"], escrito["requerimientos"], nil
+	cambiado.Email, cambiado.Semblanza = models.NormalizarEmail(escrito["email"]), escrito["semblanza"]
+	cambiado.Requerimientos, cambiado.Integrantes = escrito["requerimientos"], nil
 	var err error
 	for _, linea := range strings.Split(escrito["integrantes"], "\n") {
 		if linea = strings.TrimSpace(linea); linea == "" {

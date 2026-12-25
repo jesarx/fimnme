@@ -278,7 +278,7 @@ func ConciertoJSON(c models.Concierto, choques []int64) map[string]any {
 	}
 	descripcion := map[string]any{"id": c.ID, "edicion_id": c.EdicionID, "directo": c.Directo(), "postulacion_id": nil, "folio": nil,
 		"nombre": c.Nombre, "agrupacion": string(c.Agrupacion), "integrantes": integrantes, "responsable": c.Responsable, "email": c.Email,
-		"telefono": c.Telefono, "semblanza": c.Semblanza, "requerimientos": c.Requerimientos, "pago": c.Pago, "fecha": c.Fecha, "hora": c.Hora,
+		"telefono": c.Telefono, "semblanza": c.Semblanza, "requerimientos": c.Requerimientos, "pago": nil, "fecha": c.Fecha, "hora": c.Hora,
 		"termina": c.HoraDeTermino(), "duracion_min": c.Duracion(), "sede": nil, "notas": c.Notas, "obras": obrasDeConciertoJSON(c.Obras),
 		"obras_retiradas": obrasDeConciertoJSON(c.Retiradas), "pendientes": pendientes, "choques": choques}
 	if c.Sede != nil {
@@ -287,7 +287,7 @@ func ConciertoJSON(c models.Concierto, choques []int64) map[string]any {
 		descripcion["sede"] = sede
 	}
 	if !c.Directo() {
-		descripcion["postulacion_id"], descripcion["folio"] = c.Postulacion.ID, c.Postulacion.Folio
+		descripcion["postulacion_id"], descripcion["folio"], descripcion["pago"] = c.Postulacion.ID, c.Postulacion.Folio, c.Pago
 	}
 	return descripcion
 }
