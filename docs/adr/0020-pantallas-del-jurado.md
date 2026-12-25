@@ -41,7 +41,9 @@ el administrador ven los resultados en la matriz (paso 13).
 - La postulación en sólo lectura —la misma vista de cada paso del postulante—, con sus
   documentos en el visor del 12a. En Compositores, sólo la obra que se califica.
 - La evaluación **no es a ciegas** (decisión de la CNMO): el jurado ve la postulación
-  completa, también sus datos de contacto.
+  completa, también sus datos de contacto. *(Desde el
+  [ADR 0036](0036-calificar-en-serie-y-datos-reservados-al-jurado.md), sin los datos de
+  contacto, la fecha de nacimiento ni el género; y la calificación está en una barra fija.)*
 - **La escala** de cada criterio son botones grandes (radios con su etiqueta), que se
   eligen con un toque en el móvil y con las flechas en el teclado.
 - **Borrador o envío**: el borrador puede quedar incompleto y no cuenta; enviar exige todos

@@ -1028,7 +1028,7 @@ Una postulación la **ven**:
 | Su **titular** | Siempre. Ve también «en evaluación» y «evaluada», pero nunca el descarte ni el dictamen final. |
 | **Admin** y **Observador** | Siempre, incluidos los borradores. |
 | **Revisor** de su convocatoria | Desde que se envía (nunca un borrador). |
-| **Jurado** de su convocatoria | Desde que pasa a evaluación, completa: la evaluación no es a ciegas. |
+| **Jurado** de su convocatoria | Desde que pasa a evaluación, con nombre: no es a ciegas. **Sin los datos reservados**: teléfono, correos, fecha de nacimiento, género y contacto de la sede (ADR 0036). |
 
 **Modificación:**
 
@@ -1067,7 +1067,8 @@ después.
 3. **El observador no escribe.** Toda operación que modifica algo exige
    `admin_sistema` o el perfil operativo correspondiente.
 4. **El expediente se recorta al generarse** según quien lo pide, porque el PDF sale
-   del sistema: el de un jurado sólo trae su propia evaluación.
+   del sistema: el de un jurado sólo trae su propia evaluación y no lleva los datos
+   reservados.
 5. **La nómina sale al portal sólo por acción explícita del administrador**, después
    del cierre.
 6. **Toda descarga queda registrada** (`descarga`), y toda operación en la bitácora
@@ -1135,7 +1136,7 @@ Respuestas de acceso:
 | `DELETE /api/v1/documentos/{id}` | Titular, mientras pueda editar (§II.3) |
 | `GET /api/v1/documentos/{id}/archivo` | Ver postulación (§II.3) |
 | `POST /api/v1/postulaciones/{id}/envio` | Titular, mientras pueda editar (§II.3) |
-| `GET /api/v1/postulaciones/{id}/acuses/{version}` | Ver postulación (§II.3) |
+| `GET /api/v1/postulaciones/{id}/acuses/{version}` | Ver postulación (§II.3), **menos el jurado**: lleva los datos reservados |
 | `GET /api/v1/convocatorias/{id}/revision` | Revisor (de la convocatoria), Admin, Observador |
 | `POST /api/v1/postulaciones/{id}/toma` | Revisor (de la convocatoria), Admin |
 | `DELETE /api/v1/postulaciones/{id}/toma` | Revisor (de la convocatoria), Admin |

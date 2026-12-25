@@ -84,7 +84,7 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | **V-JUR-01** | RN-15, §8.4 | A | `go test ./controllers -run TestAislamientoEntreJurados -v` | Pasa. Cada jurado deja una marca única en sus observaciones; la prueba recorre **todas** las operaciones de la API y las páginas con la sesión de cada jurado, probando cada identificador, y falla si la marca de otro aparece en cualquier respuesta. |
 | **V-JUR-02** | §8.4 (1–3) | A | `go test ./models -run TestAislamientoEstructuralDelRepositorio -v` | Pasa. Analiza `repository.go`: toda consulta de `JuradoRepo` sobre las tablas de evaluación lleva `jurado_id = ?`; fuera de `JuradoRepo` y `SupervisionRepo` no hay SQL sobre ellas; `JuradoRepo` no usa `v_resultado`. |
 | V-JUR-03 | §8.4 | M | Con el jurado 1 en sesión: abrir la ficha de evaluación de una postulación; cambiar en la barra de direcciones el identificador por el de otra convocatoria y por el de la evaluación de otro jurado; pedir el expediente de la convocatoria; buscar en `/archivo` | Nunca aparece un puntaje, observación ni suma de otro jurado. Lo ajeno responde «no encontrado». |
-| V-JUR-04 | §2.2, C | A+M | `TestExpedientePorPerfil`, `TestRecorteDelExpediente`; a mano, comparar el expediente PDF pedido por un jurado con el del observador | El del jurado sólo trae su propia evaluación; el del observador, las tres y la suma. |
+| V-JUR-04 | §2.2, C | A+M | `TestExpedientePorPerfil`, `TestRecorteDelExpediente`; a mano, comparar el expediente PDF pedido por un jurado con el del observador | El del jurado sólo trae su propia evaluación, sin teléfono, correos, fecha de nacimiento ni género; el del observador, las tres y la suma. |
 | V-JUR-05 | §8.4 (4) | M | Con el observador, abrir la matriz de resultados; luego, en *Administración › Bitácora*, filtrar por la acción `evaluacion.consultar` | La consulta que cruza jurados queda registrada con quién y cuándo. Guardar, enviar y excusarse de cada jurado también quedan (`evaluacion.*`). |
 | V-JUR-06 | Perfil §1.A | M | Tras cerrar y archivar la convocatoria, repetir V-JUR-03 | El resultado es el mismo en el histórico. |
 
@@ -137,6 +137,8 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-EVA-03 | §1.B | A | `TestAvanceDeEtapaPorCalendario` | Las etapas avanzan solas por fecha, con las mismas reglas. |
 | V-EVA-04 | §1.A | M | El guion `deploy/pruebas/JURADO.md`, tras `make jurado-de-prueba`; con el observador, abrir la matriz de resultados | Ve la suma de los tres y cada calificación. |
 | V-EVA-05 | Perfil §2.B | M | Con el administrador: intentar capturar una evaluación | No puede calificar en nombre de un jurado. |
+| V-EVA-06 | ADR 0036 | A+M | `TestPantallasDelJurado`, `TestSiguientePorEvaluar`; a mano, calificar tres seguidas sin volver a la lista | Los puntajes se guardan solos, «Enviar y seguir» pasa a la siguiente y lo ya enviado sólo cambia con su botón. |
+| V-EVA-07 | ADR 0036 | A | `TestPantallasDelJurado`, `TestRecorteDelExpediente` | El jurado no recibe teléfono, correos, fecha de nacimiento, género ni contacto de la sede por ninguna salida; quien revisa, sí. |
 
 ### 3.7 Archivo, búsqueda, descargas y expediente
 
@@ -223,7 +225,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **247 pruebas, 0 fallas** (versión 1.0.0-beta.4). |
+| V-ENT-01 | `make verificar` en verde: **248 pruebas, 0 fallas** (versión 1.0.0-beta.5). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

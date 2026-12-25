@@ -440,6 +440,49 @@
     document.addEventListener(falla, function () { decirEnLaBarra("fallo"); });
   });
 
+  // La calificación del jurado. Enviarla sin un puntaje obligatorio se dice en
+  // la barra, sin ir y volver del servidor, que es quien decide.
+  function marcarCriterio(criterio, mensaje) {
+    criterio.classList.toggle("criterio--error", mensaje !== "");
+    criterio.querySelector(".campo__error").textContent = mensaje;
+  }
+
+  document.addEventListener("submit", function (evento) {
+    var formulario = evento.target;
+    if (!formulario.matches("form[data-calificacion]") || !evento.submitter || evento.submitter.value !== "enviar") return;
+    var vacios = Array.prototype.filter.call(formulario.querySelectorAll(".criterio[data-obligatorio]"), function (criterio) {
+      return !criterio.querySelector("input:checked");
+    });
+    vacios.forEach(function (criterio) { marcarCriterio(criterio, formulario.getAttribute("data-falta")); });
+    if (vacios.length) {
+      evento.preventDefault();
+      vacios[0].querySelector("input").focus({ preventScroll: true });
+    }
+  });
+
+  document.addEventListener("change", function (evento) {
+    var criterio = evento.target.closest ? evento.target.closest(".criterio") : null;
+    if (criterio) marcarCriterio(criterio, "");
+  });
+
+  // Lo ya enviado no se guarda solo: si se cambió algo y no se pulsó su botón,
+  // el navegador pregunta antes de salir.
+  var enviadaConCambios = false;
+  document.addEventListener("input", function (evento) {
+    if (evento.target.closest && evento.target.closest("form[data-cambios]")) enviadaConCambios = true;
+  });
+  window.addEventListener("beforeunload", function (evento) {
+    if (enviadaConCambios) evento.preventDefault();
+  });
+
+  // Un formulario que se envía entero ya no tiene nada pendiente: sin esto, al
+  // salir se mandaría otra vez como borrador.
+  document.addEventListener("submit", function (evento) {
+    if (evento.defaultPrevented) return;
+    pendientes.delete(evento.target);
+    if (evento.target.matches("form[data-cambios]")) enviadaConCambios = false;
+  });
+
   // «Abrir siempre los PDF»: quien revisa muchas no tiene que desplegarlos uno
   // por uno. Se recuerda en este navegador.
   var abrirVisores = document.querySelector("[data-abrir-visores]");

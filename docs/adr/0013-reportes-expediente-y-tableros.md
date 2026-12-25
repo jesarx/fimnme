@@ -12,6 +12,9 @@ especificación menciona sin definir, y la plantilla de correo `exportacion_list
 **El requisito** (RF-ARCH-41, RN-26). El contenido depende de quién lo pide, y se decide al
 generar el PDF: el archivo sale del sistema y después no hay forma de controlarlo.
 
+> Desde el [ADR 0036](0036-calificar-en-serie-y-datos-reservados-al-jurado.md) el del
+> jurado no lleva los datos de contacto, la fecha de nacimiento ni el género.
+
 **Decisión.**
 
 | Quien lo pide | Recibe |

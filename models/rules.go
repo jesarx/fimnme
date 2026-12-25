@@ -1369,7 +1369,8 @@ func ValidarEdicionDePostulacion(p Postulacion, c Convocatoria, ahora time.Time)
 
 // PuedeVerPostulacion: una postulación la ven su titular, el administrador y
 // el observador; el revisor de su convocatoria, desde que se envía; y el
-// jurado de su convocatoria, desde que pasa a evaluación.
+// jurado de su convocatoria, desde que pasa a evaluación, sin los datos
+// reservados (SinDatosReservados).
 func PuedeVerPostulacion(s *Sesion, p Postulacion) bool {
 	if s == nil {
 		return false
@@ -1382,8 +1383,8 @@ func PuedeVerPostulacion(s *Sesion, p Postulacion) bool {
 	if p.Estado != PostulacionBorrador && s.TieneAsignacion(p.ConvocatoriaID, PerfilRevisorDocumental) {
 		return true
 	}
-	// El jurado ve sólo las que pasaron a evaluación (RN-20), y las ve
-	// completas: la evaluación NO es a ciegas (decisión de la CNMO).
+	// El jurado ve sólo las que pasaron a evaluación (RN-20), con nombre: la
+	// evaluación NO es a ciegas (decisión de la CNMO).
 	return EnEvaluacion(p.Estado) && s.TieneAsignacion(p.ConvocatoriaID, PerfilJurado)
 }
 
@@ -2212,6 +2213,35 @@ func RevisionesDe(s *Sesion) []int64 {
 	return ids
 }
 
+// camposReservados son los datos personales que no hacen falta para calificar:
+// cómo localizar a quien postula o a la sede, su fecha de nacimiento y su
+// género. El jurado no los ve en ninguna salida: ni en la ficha, ni en la API, ni en el
+// expediente en PDF (ADR 0036). La evaluación sigue sin ser a ciegas: ve el
+// nombre, la semblanza y la propuesta completa.
+var camposReservados = []string{"datos.telefono", "datos.email_contacto", "datos.fecha_nacimiento", "datos.genero", "concierto.sede_contacto"}
+
+// EsCampoReservado indica si un campo es de los que el jurado no ve.
+func EsCampoReservado(ruta string) bool {
+	return slices.Contains(camposReservados, ruta)
+}
+
+// VeDatosReservados indica si la sesión puede ver los datos personales
+// reservados de una postulación: su titular, quienes la revisan y quienes supervisan.
+func VeDatosReservados(s *Sesion, p Postulacion) bool {
+	return s != nil && (s.Usuario.ID == p.UsuarioID || PuedeVerRevision(s, p.ConvocatoriaID))
+}
+
+// SinDatosReservados devuelve la postulación sin los datos reservados y sin
+// sus acuses, que los llevan impresos. No altera la original.
+func SinDatosReservados(p Postulacion) Postulacion {
+	p.Campos = maps.Clone(p.Campos)
+	for _, ruta := range camposReservados {
+		delete(p.Campos, ruta)
+	}
+	p.Acuses = nil
+	return p
+}
+
 // EvaluacionesDe devuelve las convocatorias en que la sesión es jurado.
 func EvaluacionesDe(s *Sesion) []int64 {
 	if s == nil {
@@ -3010,6 +3040,25 @@ func ValidarDictamenFinal(c Convocatoria, p Postulacion, dictamen string) []Erro
 	return nil
 }
 
+// SiguientePorEvaluar dice qué unidad de la lista de un jurado sigue después
+// de la que está en la posición actual, para calificar en serie, y cuántas le
+// quedan sin contarla. Va en el orden de la lista y vuelve al principio al
+// llegar al final. Devuelve -1 si no queda ninguna.
+func SiguientePorEvaluar(unidades []UnidadPropia, actual int) (siguiente, quedan int) {
+	siguiente = -1
+	for i := 1; i < len(unidades); i++ {
+		posicion := (actual + i) % len(unidades)
+		if unidades[posicion].Enviada || unidades[posicion].Excusada {
+			continue
+		}
+		quedan++
+		if siguiente < 0 {
+			siguiente = posicion
+		}
+	}
+	return siguiente, quedan
+}
+
 // --- Excusa por conflicto de interés (RF-EVA-12) ------------------------------
 
 // UnidadesParaExcusa devuelve las unidades de las que un jurado se excusa. En
@@ -3282,6 +3331,7 @@ func ValidarVistaGuardada(nombre, ruta string, existentes int) []ErrorCampo {
 //
 //   - Lo pide quien puede ver la postulación: su titular, la supervisión, los
 //     revisores de la convocatoria y, si pasó a evaluación, sus jurados.
+//   - Los datos personales reservados (contacto, nacimiento, género), para todos ellos menos el jurado.
 //   - La revisión documental, para revisores y supervisión.
 //   - La evaluación propia, para el jurado. Nunca la de otro jurado.
 //   - Todas las evaluaciones, la suma y el resultado, sólo para la supervisión.
@@ -3293,6 +3343,7 @@ func RecorteDelExpediente(s *Sesion, p Postulacion) (RecorteDeExpediente, bool) 
 		Revision:         PuedeVerRevision(s, p.ConvocatoriaID),
 		EvaluacionPropia: PuedeEvaluar(s, p.ConvocatoriaID) && EnEvaluacion(p.Estado),
 		Supervision:      PuedeSupervisar(s),
+		Reservados:       VeDatosReservados(s, p),
 	}, true
 }
 
@@ -3315,6 +3366,10 @@ func RecortarExpediente(x *Expediente) {
 			// Para su titular el descarte no existe (decisión de la CNMO).
 			p.Estado = EstadoParaTitular(p.Estado)
 		}
+	}
+	if !x.Recorte.Reservados {
+		*p = SinDatosReservados(*p)
+		x.Titular.Email = ""
 	}
 	if !x.Recorte.EvaluacionPropia {
 		x.Propias = nil

@@ -156,7 +156,10 @@ obra (ADR 0033, §1).
    corrección en una sola página
    ([ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md)).
 3. **Jurado:** en curso, con `deploy/pruebas/JURADO.md`. `make jurado-de-prueba` crea los
-   tres jurados y lleva las convocatorias a evaluación.
+   tres jurados y lleva las convocatorias a evaluación. Antes de empezar dio la beta.5:
+   puntajes siempre a la vista, borrador que se guarda solo, avance a la siguiente y datos
+   personales reservados
+   ([ADR 0036](adr/0036-calificar-en-serie-y-datos-reservados-al-jurado.md)).
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
@@ -666,7 +669,7 @@ tiempos de espera de los ejemplos de `deploy/` ya contemplan descargas largas).
   pruebas que leen el código y una que barre todos los endpoints con la sesión de cada
   jurado.
 - **Evaluación no a ciegas** (decisión de la CNMO). El jurado ve la postulación completa
-  y descarga sus documentos.
+  y descarga sus documentos. (Desde la beta.5, sin los datos personales reservados.)
 - **Paso a evaluación** (RN-20). Las validadas pasan al jurado. La convocatoria avanza
   aunque queden postulaciones en revisión: se validan después y se suman.
 - **Excusa por conflicto de interés** (RF-EVA-12). El jurado se excusa de una unidad, con
@@ -1048,8 +1051,8 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
 40. **La tolerancia a erratas del buscador es por fragmento** («arril» encuentra
     «Carrillo»), no por parecido («Carillo» no la encuentra). Lo segundo exigiría una
     extensión de SQLite, es decir, una dependencia (ADR 0012, §3).
-41. **El buscador incluye los correos** de la cuenta y de contacto. Como la evaluación no
-    es a ciegas, el jurado también puede buscar por ellos.
+41. **El buscador incluye los correos** de la cuenta y de contacto. El jurado
+    también puede buscar por ellos, aunque no se le muestran (ADR 0036).
 42. **El titular puede generar el expediente de su propia postulación** (§2.2), sin nada
     interno. El pie de cada página lleva el nombre de quien lo generó.
 43. **El jurado puede pedir el expediente de su convocatoria** —su carpeta de trabajo—,
@@ -1121,9 +1124,8 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
 74. **Elementos por subsanación**: resuelto en la beta.4. Se señalan donde se leen, hasta
     100.
 75. **El revisor ve el correo del titular** en la vista de revisión.
-76. **El jurado ve la postulación completa, con los datos de contacto**, conforme a la
-    decisión de que la evaluación no es a ciegas. Si sólo debiera ver los datos
-    artísticos, se recortan en la ficha.
+76. **Datos de contacto ante el jurado**: resuelto en la beta.5. Ya no los ve, ni la fecha
+    de nacimiento ni el género (ADR 0036). La evaluación sigue sin ser a ciegas.
 77. **Las fechas del calendario se escriben en hora de la Ciudad de México**, no en la del
     navegador de quien configura.
 78. **Las dotaciones no se borran**, ni por la API ni desde la pantalla: se retiran. Si se

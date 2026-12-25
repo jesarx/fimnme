@@ -80,7 +80,7 @@ func TestPantallasDelJurado(t *testing.T) {
 	// La ficha: la postulación con sus documentos en el visor, y la escala.
 	w = j1.get(ficha)
 	esperar(t, w, http.StatusOK, "Ana López Ruiz", "Preludio a Colón", `class="visor__marco"`, `name="puntaje_realizacion" value="5"`,
-		"Guardar borrador", "Enviar evaluación", "Excusarme de calificar esto", "1 de 1 en tu lista")
+		"Guardar borrador", "Enviar evaluación", "Excusarme de calificar esto", "1 de 1 en tu lista", "Sin calificar.")
 	// Nada de la revisión documental…
 	noAparece(t, w, "Dictamen", "Observaciones internas", "luis@ejemplo.mx")
 	// …salvo lo que la revisión escribió para el jurado. Lo interno, nunca.
@@ -99,10 +99,46 @@ func TestPantallasDelJurado(t *testing.T) {
 		}
 	}
 
+	// Los datos personales que no hacen falta para calificar no le llegan por
+	// ninguna salida; a quien revisa, sí. El acuse, que los lleva, tampoco.
+	reservados := []string{"55 1234 5678", "17/05/1990", "17 de mayo de 1990", "1990-05-17", "luis@ejemplo.mx"}
+	salidas := func(c *cliente) string {
+		return fmt.Sprint(c.exige(http.StatusOK, "GET", x.rutaLuis, nil)) + expedienteDe(t, c, x.rutaLuis, "")
+	}
+	delJurado, deRevision := j1.get(ficha).Body.String()+salidas(j1), salidas(x.revisora)
+	for _, dato := range reservados {
+		if strings.Contains(delJurado, dato) {
+			t.Errorf("el jurado recibió un dato reservado: %q", dato)
+		}
+	}
+	if !strings.Contains(deRevision, "55 1234 5678") || !strings.Contains(deRevision, "luis@ejemplo.mx") {
+		t.Error("la revisión sí ve los datos de contacto: la prueba no tendría con qué fallar")
+	}
+	if w := j1.bajar(x.rutaLuis + "/acuses/1"); w.Code != http.StatusNotFound {
+		t.Errorf("el acuse para un jurado: estado %d", w.Code)
+	}
+	if w := x.revisora.bajar(x.rutaLuis + "/acuses/1"); w.Code != http.StatusOK {
+		t.Errorf("el acuse para la revisora: estado %d", w.Code)
+	}
+	// Tampoco deduce el género filtrando el archivo.
+	noAparece(t, j1.get("/archivo"), `name="genero"`)
+	for _, genero := range []string{"mujer", "hombre", "no_binario", "otro", "prefiero_no_decir"} {
+		if total := fmt.Sprint(j1.exige(http.StatusOK, "GET", "/api/v1/archivo?genero="+genero, nil)["total"]); total != "0" {
+			t.Errorf("filtrar por género %s le dio %s resultados al jurado", genero, total)
+		}
+	}
+
 	// Borrador incompleto: se guarda. Enviar incompleto o fuera de escala: no.
 	redirige(t, j1.post(ficha+"/evaluacion", url.Values{"accion": {"borrador"}, "puntaje_realizacion": {"4"}, "observaciones": {"Buen programa."}}),
-		ficha+"?aviso=borrador#calificacion")
-	esperar(t, j1.get(ficha+"?aviso=borrador"), http.StatusOK, "Borrador guardado", `value="4" checked`, "Buen programa.")
+		ficha+"?aviso=borrador")
+	esperar(t, j1.get(ficha+"?aviso=borrador"), http.StatusOK, "Borrador guardado", "Falta enviarla", `value="4" checked`, "Buen programa.")
+	// Con htmx se guarda solo: responde únicamente el estado.
+	w = j1.htmx(ficha+"/evaluacion", url.Values{"puntaje_realizacion": {"4"}, "observaciones": {"Buen programa."}})
+	esperar(t, w, http.StatusOK, `id="guardado"`, `hx-swap-oob="true"`, "Borrador guardado a las", "Falta enviarla")
+	noAparece(t, w, "<html", "puntaje_realizacion")
+	if n := len(x.e.asientos("evaluacion.guardar")); n != 1 {
+		t.Errorf("la bitácora registra que se empezó el borrador, no cada guardado: %d asientos", n)
+	}
 	w = j1.post(ficha+"/evaluacion", url.Values{"accion": {"enviar"}, "puntaje_realizacion": {"4"}})
 	esperar(t, w, http.StatusUnprocessableEntity, "La evaluación no se guardó", `id="ce-artistico">`)
 	esperar(t, j1.post(ficha+"/evaluacion", url.Values{"accion": {"enviar"}, "puntaje_realizacion": {"9"}, "puntaje_artistico": {"3"}}),
@@ -112,7 +148,13 @@ func TestPantallasDelJurado(t *testing.T) {
 		t.Fatalf("tras los rechazos debe quedar el borrador: %+v (%v)", evaluacion, err)
 	}
 	redirige(t, j1.post(ficha+"/evaluacion", url.Values{"accion": {"enviar"}, "puntaje_realizacion": {"4"}, "puntaje_artistico": {"5"}, "observaciones": {"SECRETO-J1"}}),
-		ficha+"?aviso=enviada#calificacion")
+		fmt.Sprintf("%s?de=%d&hecho=enviada", lista, luis))
+	esperar(t, j1.get(fmt.Sprintf("%s?de=%d&hecho=enviada", lista, luis)), http.StatusOK, "Enviaste tu evaluación de FIM50-INT-0001.", "Volver a ella")
+	noAparece(t, j1.get(fmt.Sprintf("%s?de=%d&hecho=enviada", lista, ana)), "Volver a ella") // no está en su lista
+	// Lo enviado no lo cambia un guardado automático que llega tarde.
+	if w := j1.htmx(ficha+"/evaluacion", url.Values{"puntaje_realizacion": {"1"}}); w.Code != http.StatusOK {
+		t.Errorf("guardado tardío: estado %d", w.Code)
+	}
 	if evaluacion, _ = x.e.repo.ParaJurado(x.idsInt[0]).Evaluacion(context.Background(), luis, 0); !evaluacion.Enviada || evaluacion.Puntajes["artistico"] != 5 {
 		t.Fatalf("tras enviar: %+v", evaluacion)
 	}
@@ -123,13 +165,13 @@ func TestPantallasDelJurado(t *testing.T) {
 	w = j2.get(ficha)
 	noAparece(t, w, "SECRETO-J1", "checked")
 	redirige(t, j2.post(ficha+"/evaluacion", url.Values{"accion": {"enviar"}, "puntaje_realizacion": {"2"}, "puntaje_artistico": {"2"}, "observaciones": {"SECRETO-J2"}}),
-		ficha+"?aviso=enviada#calificacion")
+		fmt.Sprintf("%s?de=%d&hecho=enviada", lista, luis))
 	for nombre, caso := range map[string]struct {
 		c             *cliente
 		propia, ajena string
 	}{"j1": {j1, "SECRETO-J1", "SECRETO-J2"}, "j2": {j2, "SECRETO-J2", "SECRETO-J1"}} {
 		vistoLoPropio := false
-		for _, ruta := range []string{"/evaluacion", lista, ficha, ficha + "?aviso=enviada", ficha + "?obra=0", ficha + "?jurado=1"} {
+		for _, ruta := range []string{"/evaluacion", lista, ficha, fmt.Sprintf("%s?de=%d&hecho=enviada", lista, luis), ficha + "?obra=0", ficha + "?jurado=1"} {
 			w := caso.c.get(ruta)
 			if strings.Contains(w.Body.String(), caso.ajena) {
 				t.Errorf("FUGA: %s vio %q en %s", nombre, caso.ajena, ruta)
@@ -173,18 +215,19 @@ func TestFichaPorObraYExcusa(t *testing.T) {
 	// Excusa de una obra: exige motivo; no toca la otra; se retira.
 	base := fmt.Sprintf("/evaluacion/postulaciones/%d", eva)
 	esperar(t, jc.post(base+"/excusa", url.Values{"obra": {fmt.Sprint(obra1)}}), http.StatusUnprocessableEntity, `role="alert"`)
-	redirige(t, jc.post(base+"/excusa", url.Values{"obra": {fmt.Sprint(obra1)}, "motivo": {"Fui maestro del compositor."}}), ficha1+"&aviso=excusa#excusa")
+	redirige(t, jc.post(base+"/excusa", url.Values{"obra": {fmt.Sprint(obra1)}, "motivo": {"Fui maestro del compositor."}}), fmt.Sprintf("%s?obra=%d&de=%d&deobra=%d&hecho=excusa", base, obra2, eva, obra1)) // pasa a la obra que sigue
 	w = jc.get(ficha1)
 	esperar(t, w, http.StatusOK, "Te excusaste de calificar esto", "Fui maestro del compositor.", "Retirar la excusa")
 	noAparece(t, w, `name="puntaje_realizacion"`)
 	esperar(t, jc.get(fmt.Sprintf("/evaluacion/convocatorias/%d", x.compositores)), http.StatusOK, "Te excusaste de 1", "Te excusaste", "Sin empezar")
-	redirige(t, jc.post(base+"/excusa/retirar", url.Values{"obra": {fmt.Sprint(obra1)}}), ficha1+"&aviso=retirada#excusa")
+	redirige(t, jc.post(base+"/excusa/retirar", url.Values{"obra": {fmt.Sprint(obra1)}}), ficha1+"&aviso=retirada")
 	esperar(t, jc.get(ficha1), http.StatusOK, `name="puntaje_realizacion"`)
 
 	// Calificar la segunda obra por su ficha.
 	ficha2 := fmt.Sprintf("%s?obra=%d", base, obra2)
 	redirige(t, jc.post(base+"/evaluacion", url.Values{"obra": {fmt.Sprint(obra2)}, "accion": {"enviar"}, "puntaje_realizacion": {"3"}, "puntaje_artistico": {"4"}}),
-		ficha2+"&aviso=enviada#calificacion")
+		fmt.Sprintf("%s&de=%d&deobra=%d&hecho=enviada", ficha1, eva, obra2)) // da la vuelta: la primera sigue pendiente
+	esperar(t, jc.get(fmt.Sprintf("%s&de=%d&deobra=%d&hecho=enviada", ficha1, eva, obra2)), http.StatusOK, "Enviaste tu evaluación de", "Cuarteto n.º 2.", ficha2)
 	evaluacion, err := x.e.repo.ParaJurado(idDeJurado(t, x, jc)).Evaluacion(context.Background(), eva, obra2)
 	if err != nil || !evaluacion.Enviada || evaluacion.Puntajes["artistico"] != 4 {
 		t.Errorf("evaluación de la obra 2: %+v (%v)", evaluacion, err)

@@ -269,7 +269,9 @@ func (a *App) pintarArchivo(w http.ResponseWriter, r *http.Request, consulta url
 	for _, e := range []string{"estreno_mundial", "estreno_mexico", "no_es_estreno"} {
 		estrenos = append(estrenos, vistaOpcion{Valor: e, Texto: t("opcion." + e)})
 	}
-	v.Generos = opcionesConTodos(todos, consulta.Get("genero"), generos)
+	if alcance := models.AlcanceDe(sesionDe(r)); alcance.Todo || len(alcance.ComoRevisor) > 0 {
+		v.Generos = opcionesConTodos(todos, consulta.Get("genero"), generos)
+	}
 	v.Estrenos = opcionesConTodos(todos, consulta.Get("estreno"), estrenos)
 	siNo := []vistaOpcion{{Valor: "si", Texto: t("archivo.si")}, {Valor: "no", Texto: t("archivo.no")}}
 	v.Subsanaciones = opcionesConTodas(todas, consulta.Get("con_subsanaciones"), siNo)

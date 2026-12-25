@@ -1,6 +1,6 @@
 # FIMNME-03 · Especificación de la API y de la interfaz
 
-**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.4
+**Plataforma de Postulaciones FIMNME (CNMO / INBAL)** · Versión 1.0.0-beta.5
 
 Este documento describe cómo se habla con el sistema: las convenciones de la API REST,
 sus errores, el mapa de pantallas y las operaciones de cada módulo, con ejemplos.
@@ -236,7 +236,7 @@ de este módulo están en el [ADR 0007](adr/0007-captura-de-postulaciones.md).
 | `DELETE /api/v1/documentos/{id}` | Retira un documento del borrador (no lo borra) |
 | `GET /api/v1/documentos/{id}/archivo` | Descarga un documento. Con `?descargar=1` se ofrece como descarga en vez de mostrarse. Queda registrada |
 | `POST /api/v1/postulaciones/{id}/envio` | **Envía la postulación; es irreversible.** Cuerpo: `{"confirmo": true, "acepto_bases": true, "acepto_terminos": true}`. Si falta algo responde `422` con código `incompleta` y la lista |
-| `GET /api/v1/postulaciones/{id}/acuses/{version}` | Descarga el acuse en PDF |
+| `GET /api/v1/postulaciones/{id}/acuses/{version}` | Descarga el acuse en PDF. No para el jurado: lleva los datos reservados (ADR 0036) |
 | `PUT` · `DELETE /api/v1/convocatorias/{id}/archivos/{clase}` | Sólo `admin_sistema`. Carga o retira `bases_pdf_es`, `bases_pdf_en` o `imagen` (formulario con `archivo`) |
 
 El formato de cada archivo se reconoce **por su contenido**, no por la extensión. Se
@@ -408,7 +408,7 @@ Decisiones de este módulo: [ADR 0012](adr/0012-archivo-busqueda-y-descargas-mas
 | Quien lo pide | Recibe |
 |---|---|
 | Titular | Su postulación. Nada interno |
-| Jurado | La postulación y **su** evaluación; nunca la de otro jurado ni la suma |
+| Jurado | La postulación, sin los datos reservados (ADR 0036), y **su** evaluación; nunca la de otro jurado ni la suma |
 | Revisor | La postulación y la revisión documental; ninguna evaluación |
 | Administrador y observador | Todo |
 

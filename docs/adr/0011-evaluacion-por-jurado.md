@@ -65,6 +65,9 @@ registran: no cruzan a nadie y llenarían la bitácora.
 
 ## 3. La evaluación no es a ciegas
 
+> Desde el [ADR 0036](0036-calificar-en-serie-y-datos-reservados-al-jurado.md) el jurado
+> no ve los datos de contacto, la fecha de nacimiento ni el género.
+
 Decisión de la CNMO del 13 de noviembre de 2026. El jurado ve la postulación completa:
 nombre, semblanza, obras y todos los documentos, que puede descargar (queda registrado).
 No ve la revisión documental ni el dictamen final.

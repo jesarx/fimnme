@@ -380,6 +380,11 @@ func (a *App) apiDescargarAcuse(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// El acuse lleva impresos los datos reservados: no es para el jurado.
+	if !models.VeDatosReservados(sesionDe(r), p) {
+		a.errorAPI(w, r, http.StatusNotFound, "no_encontrado")
+		return
+	}
 	acuse, err := a.datos.AcusePorVersion(r.Context(), p.ID, version)
 	if a.falloDatos(w, r, err) {
 		return

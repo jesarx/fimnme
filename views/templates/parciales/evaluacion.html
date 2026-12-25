@@ -1,0 +1,99 @@
+{{- /*
+  Parciales de la ficha del jurado (§5.6): la barra con que califica, siempre a
+  la vista al pie de la pantalla.
+*/ -}}
+
+{{- /*
+  "barra_evaluacion": los puntajes propios, las observaciones y el envío, que
+  pasa a la siguiente por evaluar. Recibe la página, con una vistaFicha.
+
+  - Sin enviar, lo elegido se guarda solo como borrador (htmx); sin JavaScript
+    está el botón «Guardar borrador».
+  - Ya enviada, sólo cambia con su botón: por eso no lleva autoguardado.
+  - Si se excusó no hay puntajes, sino cómo retirar la excusa.
+*/ -}}
+{{define "barra_evaluacion"}}
+{{- $v := .Datos}}
+<section id="barra" class="barra-revision barra-evaluacion" aria-labelledby="t-calificacion"
+  data-fallo="{{.T "revision.accion_fallo"}}" data-sin-guardar-aviso="{{.T "revision.sin_guardar"}}">
+  <h2 class="oculto" id="t-calificacion">{{.T "evaluacion.calificacion"}}</h2>
+  {{- if $v.Excusado}}
+  <p class="barra-revision__estado">{{.T "evaluacion.excusado"}}
+    <span class="barra-revision__quedan">{{.T "revision.motivo"}} {{$v.MotivoExcusa}}</span></p>
+  <div class="barra-revision__acciones">
+    {{- if and $v.Abierta $v.SiguientePendiente}}<a class="boton" href="{{$v.SiguientePendiente}}">{{.T "evaluacion.siguiente_pendiente"}}</a>{{end}}
+    {{- if $v.Abierta}}
+    <form method="post" action="{{template "ruta_evaluacion" $v}}/excusa/retirar">
+      {{- if $v.EsObra}}<input type="hidden" name="obra" value="{{$v.ObraID}}">{{end}}
+      <button class="boton boton--secundario" type="submit">{{.T "evaluacion.retirar_excusa"}}</button>
+    </form>
+    {{- end}}
+  </div>
+  {{- else}}
+  <form class="barra-evaluacion__form" id="calificacion" method="post" action="{{template "ruta_evaluacion" $v}}/evaluacion" novalidate
+    {{- if $v.Abierta}} data-avanza data-calificacion data-falta="{{.T "error.puntaje_requerido"}}"
+    {{- if $v.Enviada}} data-cambios{{else}} data-autoguardado hx-post="{{template "ruta_evaluacion" $v}}/evaluacion" hx-trigger="change, input changed delay:1200ms from:find textarea" hx-swap="none" hx-sync="this:queue last"{{end}}{{end}}>
+    {{- if $v.EsObra}}<input type="hidden" name="obra" value="{{$v.ObraID}}">{{end}}
+    <div class="barra-evaluacion__criterios">
+      {{- range $v.Criterios}}
+      {{- $c := .}}
+      <div class="criterio{{if .Error}} criterio--error{{end}}" role="radiogroup" aria-labelledby="ct-{{.Clave}}" aria-describedby="{{if .Descripcion}}cd-{{.Clave}} {{end}}ce-{{.Clave}}"
+        {{- if .Obligatorio}} aria-required="true" data-obligatorio{{end}}>
+        <p class="criterio__nombre" id="ct-{{.Clave}}">{{.Etiqueta}}{{if not .Obligatorio}} <span class="campo__opcional">{{$.T "form.opcional"}}</span>{{end}}</p>
+        <div class="escala">
+          {{- range .Valores}}
+          <label class="escala__valor"><input type="radio" name="puntaje_{{$c.Clave}}" value="{{.}}"{{if eq . $c.Elegido}} checked{{end}}{{if not $v.Abierta}} disabled{{end}}><span>{{.}}</span></label>
+          {{- end}}
+        </div>
+        <p class="campo__error" id="ce-{{.Clave}}">{{.Error}}</p>
+      </div>
+      {{- end}}
+    </div>
+    {{- if or $v.Abierta $v.Observaciones}}
+    <details class="barra-evaluacion__observaciones">
+      <summary>{{if $v.Observaciones}}{{.T "evaluacion.ver_observaciones"}}{{else}}{{.T "evaluacion.anadir_observaciones"}}{{end}}</summary>
+      <div class="campo">
+        <label class="oculto" for="c-observaciones">{{.T "evaluacion.observaciones"}}</label>
+        <p class="campo__ayuda" id="a-observaciones">{{.T "evaluacion.observaciones_ayuda"}}</p>
+        <textarea id="c-observaciones" name="observaciones" rows="3" maxlength="2000" aria-describedby="a-observaciones"{{if not $v.Abierta}} disabled{{end}}>{{$v.Observaciones}}</textarea>
+      </div>
+    </details>
+    {{- end}}
+    <div class="barra-evaluacion__pie">
+      {{template "estado_evaluacion" .}}
+      {{- if $v.Abierta}}
+      <div class="barra-revision__acciones">
+        {{- if $v.Enviada}}
+        <button class="boton{{if $v.SiguientePendiente}} boton--secundario{{end}}" type="submit" name="accion" value="enviar">{{.T "evaluacion.guardar_cambios"}}</button>
+        {{- if $v.SiguientePendiente}}<a class="boton" href="{{$v.SiguientePendiente}}" data-avanza>{{.T "evaluacion.siguiente_pendiente"}}</a>{{end}}
+        {{- else}}
+        <button class="boton" type="submit" name="accion" value="enviar">{{if $v.SiguientePendiente}}{{.T "evaluacion.enviar_y_seguir"}}{{else}}{{.T "evaluacion.enviar"}}{{end}}</button>
+        <button class="boton boton--secundario solo-sin-js" type="submit" name="accion" value="borrador">{{.T "evaluacion.guardar_borrador"}}</button>
+        {{- if $v.SiguientePendiente}}<a class="boton boton--secundario" href="{{$v.SiguientePendiente}}" data-avanza>{{.T "revision.saltar"}}</a>{{end}}
+        {{- end}}
+      </div>
+      {{- end}}
+    </div>
+  </form>
+  {{- end}}
+  <p class="barra-revision__error" id="barra-error" role="alert">{{$v.Error}}</p>
+</section>
+{{end}}
+
+{{- /*
+  "estado_evaluacion": en qué va la calificación y cuántas quedan. Es también la
+  respuesta a cada guardado automático. Lleva el id «guardado» porque fimnme.js
+  escribe ahí «Guardando…» y el aviso de falla.
+*/ -}}
+{{define "estado_evaluacion"}}
+{{- $v := .Datos}}
+<p class="barra-revision__estado guardado" id="guardado" role="status"{{if $v.GuardadaAhora}} hx-swap-oob="true"{{end}}
+  data-pendiente="{{.T "postulacion.guardando"}}" data-fallo="{{.T "postulacion.guardado_fallo"}}">
+  {{- if $v.Enviada}}{{if $v.Abierta}}<span>{{.T "evaluacion.unidad_enviada"}}.</span> <span class="barra-revision__quedan">{{.T "evaluacion.enviada_nota"}}</span>{{else}}<span>{{.T "evaluacion.enviada_el" (.FechaHora $v.EnviadaAt)}}</span>{{end}}
+  {{- else if $v.GuardadaAhora}}<span>{{.T "evaluacion.borrador_a_las"}} <time datetime="{{.ISO $v.Guardada}}" data-hora-local>{{.Hora $v.Guardada}}</time> ·</span> <span class="barra-revision__quedan">{{.T "evaluacion.falta_enviarla"}}</span>
+  {{- else if not $v.Guardada.IsZero}}<span>{{.T "evaluacion.borrador_guardado"}}</span>{{if $v.Abierta}} <span class="barra-revision__quedan">{{.T "evaluacion.falta_enviarla"}}</span>{{end}}
+  {{- else}}<span>{{.T "evaluacion.sin_calificar"}}</span>
+  {{- end}}
+  {{- if and $v.Abierta (not $v.Enviada) $v.Quedan}} <span class="barra-revision__quedan">{{.T "evaluacion.quedan_n" $v.Quedan}}</span>{{end -}}
+</p>
+{{end}}

@@ -1,5 +1,35 @@
 # Notas de versión
 
+## 1.0.0-beta.5 · 25 de diciembre de 2026
+
+Calificar, más rápido. Decisiones en el
+[ADR 0036](adr/0036-calificar-en-serie-y-datos-reservados-al-jurado.md).
+
+### Para el jurado
+
+- **Los puntajes están siempre a la vista**, en una barra al pie: se califica mientras se
+  lee.
+- **Lo que se elige se guarda solo** como borrador.
+- **«Enviar y seguir» pasa a la siguiente** por evaluar, que dice arriba qué se envió y
+  permite volver.
+- Si falta un puntaje se dice en la misma barra, sin perder el lugar.
+- La ficha es más corta: datos en columnas y nada vacío. «Abrir siempre los PDF» también
+  está aquí.
+
+### Datos personales
+
+- **El jurado ya no recibe** teléfono, correos, fecha de nacimiento, género ni contacto de
+  la sede: ni en la ficha, ni en la API, ni en el expediente en PDF. Tampoco puede
+  descargar el acuse, que los lleva impresos. Quien revisa y quien supervisa ven lo mismo
+  que antes.
+
+### Al actualizar
+
+`make deploy`. **No hay migración.** Los jurados, los borradores y las calificaciones que
+ya existan se conservan: no hace falta repetir `make jurado-de-prueba`.
+
+La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.5`.
+
 ## 1.0.0-beta.4 · 24 de diciembre de 2026
 
 Revisión documental y correcciones, más rápidas. Decisiones en el
@@ -33,8 +63,6 @@ Revisión documental y correcciones, más rápidas. Decisiones en el
 
 `make deploy` aplica sola la **migración 0013**. No hay nada que hacer a mano. Las
 observaciones ya escritas siguen siendo internas.
-
-La versión instalada se consulta con `fimnme-cli version`. Debe decir `v1.0.0-beta.4`.
 
 ### Otros cambios
 
