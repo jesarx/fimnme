@@ -1,75 +1,68 @@
 {{- /*
-  Publicación de la nómina de seleccionados (RF-PUB-03 a 05). Muestra
-  exactamente lo que saldría al portal público —nombre, subcategoría,
-  semblanza y títulos de las obras; nada más— y las publicaciones
-  anteriores. Publicar o retirar exige confirmar y sólo procede con la
-  convocatoria cerrada. Recibe en .Datos una vistaNomina.
+  Nómina de una convocatoria de Intérpretes: los números. Cuánto hay, cuánto
+  está comprometido, cuántas agrupaciones más caben de cada tipo y a quién se
+  paga. Recibe en .Datos una vistaNomina.
 */ -}}
 {{define "banda"}}{{template "banda_supervision" .}}{{end}}
 
 {{define "contenido"}}
-{{- $v := .Datos}}
+{{- $v := .Datos}}{{$c := $v.Presupuesto}}
 {{template "pestanas_supervision" .}}
-{{- if $v.Error}}<div class="aviso aviso--error" role="alert"><p>{{$v.Error}}</p></div>{{end}}
 
-<section class="grupo" aria-labelledby="t-vista">
-  <h2 class="titulo-seccion" id="t-vista">{{.T "supervision.vista_previa"}}</h2>
-  <p class="campo__ayuda">{{.T "supervision.vista_previa_ayuda"}}</p>
-  {{- if $v.Seleccionados}}
-  <ol class="nomina">
-    {{- range $v.Seleccionados}}
-    <li class="nomina__persona">
-      <p class="nomina__nombre">{{.Nombre}}{{if .Subcategoria}} <span class="nota">{{$.T (printf "subcategoria.%s" .Subcategoria)}}</span>{{end}}</p>
-      {{- if .Obras}}<ul class="nomina__obras">{{range .Obras}}<li>{{.Titulo}}</li>{{end}}</ul>{{end}}
-      {{- if .Semblanza}}<p class="nomina__semblanza">{{.Semblanza}}</p>{{end}}
-    </li>
-    {{- end}}
-  </ol>
-  {{- else}}
-  <p class="vacio">{{.T "supervision.sin_seleccionados"}}</p>
-  {{- end}}
-</section>
-
-<section class="grupo" aria-labelledby="t-publicar">
-  <h2 class="titulo-seccion" id="t-publicar">{{.T "supervision.publicar"}}</h2>
-  {{- if $v.PuedePublicar}}
-  <p class="campo__ayuda">{{.T "supervision.publicar_ayuda"}}</p>
-  <div class="admin__columnas">
-    <form method="post" action="{{$v.Base}}/nomina" class="admin__caja">
-      <input type="hidden" name="accion" value="publicar">
-      <div class="campo campo--casilla"><input id="n-confirmo" name="confirmo" type="checkbox" value="1" required>
-        <label for="n-confirmo">{{.T "supervision.confirmo_publicar" (len $v.Seleccionados)}}</label></div>
-      <p><button class="boton" type="submit">{{.T "supervision.publicar_boton"}}</button></p>
-    </form>
-    {{- if $v.Publicaciones}}
-    <form method="post" action="{{$v.Base}}/nomina" class="admin__caja">
-      <input type="hidden" name="accion" value="retirar">
-      <div class="campo campo--casilla"><input id="n-retirar" name="confirmo" type="checkbox" value="1" required>
-        <label for="n-retirar">{{.T "supervision.confirmo_retirar"}}</label></div>
-      <p><button class="boton boton--peligro" type="submit">{{.T "supervision.retirar_boton"}}</button></p>
-    </form>
-    {{- end}}
+<section class="grupo" aria-labelledby="t-presupuesto">
+  <div class="con-accion">
+    <h2 class="titulo-seccion" id="t-presupuesto">{{.T "nomina.presupuesto"}}</h2>
+    {{- if $c.Configurar}}<a href="{{$c.Configurar}}">{{.T "nomina.cambiar"}}</a>{{end}}
   </div>
-  {{- else}}
-  <p class="aviso aviso--espera">{{.T "supervision.publicar_solo_cerrada"}}</p>
-  {{- end}}
+  {{- if $c.Excedido}}<div class="aviso aviso--error"><p>{{.T "nomina.excedido_aviso" $c.Excedido}}</p></div>{{end}}
+  {{- if not $c.Definido}}<div class="aviso aviso--espera"><p>{{.T "nomina.sin_definir_aviso"}}</p></div>{{end}}
+  <dl class="cifras">
+    <div class="cifras__principal"><dt>{{.T "nomina.disponible"}}</dt><dd>{{if $c.Definido}}{{$c.Disponible}}{{else}}—{{end}}</dd></div>
+    <div><dt>{{.T "nomina.comprometido"}}</dt><dd>{{$c.Comprometido}}</dd></div>
+    <div><dt>{{.T "nomina.asignado"}}</dt><dd>{{if $c.Definido}}{{$c.Monto}}{{else}}—{{end}}</dd></div>
+    <div><dt>{{.T "supervision.seleccionadas"}}</dt><dd>{{$c.Seleccionadas}}</dd></div>
+  </dl>
+  {{- if $c.Definido}}<meter class="cuenta__medidor cuenta__medidor--ancho" min="0" max="{{$c.MedidorMaximo}}" value="{{$c.MedidorValor}}" aria-label="{{.T "nomina.comprometido"}}">{{$c.Comprometido}}</meter>{{end}}
 </section>
 
-<section class="grupo" aria-labelledby="t-historial">
-  <h2 class="titulo-seccion" id="t-historial">{{.T "supervision.publicaciones"}}</h2>
-  {{- if $v.Publicaciones}}
-  <div class="tabla-contenedor">
-  <table class="tabla tabla--compacta">
-    <thead><tr><th scope="col">{{.T "supervision.momento"}}</th><th scope="col">{{.T "supervision.autorizo"}}</th><th scope="col">{{.T "supervision.contenido"}}</th><th scope="col">SHA-256</th></tr></thead>
+<section class="grupo" aria-labelledby="t-agrupaciones">
+  <h2 class="titulo-seccion" id="t-agrupaciones">{{.T "nomina.por_agrupacion"}}</h2>
+  {{- if $c.Definido}}<p class="campo__ayuda">{{.T "nomina.caben_ayuda"}}</p>{{end}}
+  <div class="tabla-contenedor" tabindex="0" role="region" aria-labelledby="t-agrupaciones">
+  <table class="tabla nomina">
+    <thead><tr><th scope="col">{{.T "nomina.agrupacion"}}</th><th scope="col" class="nomina__numero">{{.T "nomina.tarifa"}}</th><th scope="col" class="nomina__numero">{{.T "supervision.seleccionadas"}}</th><th scope="col" class="nomina__numero">{{.T "nomina.subtotal"}}</th>{{if $c.Definido}}<th scope="col" class="nomina__numero">{{.T "nomina.caben"}}</th>{{end}}</tr></thead>
     <tbody>
-      {{- range $v.Publicaciones}}
-      <tr><td><time datetime="{{$.ISO .Momento}}">{{$.FechaHora .Momento}}</time></td><td>{{.Autor}}</td><td>{{if .Retirada}}{{$.T "supervision.retirada"}}{{else}}{{$.T "supervision.seleccionados_n" .Seleccionados}}{{end}}</td><td><code class="nomina__suma">{{.SHA256}}</code></td></tr>
+      {{- range $c.Renglones}}
+      <tr><th scope="row">{{$.T .Agrupacion}}</th><td class="nomina__numero">{{.Tarifa}}</td><td class="nomina__numero">{{.Seleccionadas}}</td><td class="nomina__numero">{{.Subtotal}}</td>{{if $c.Definido}}<td class="nomina__numero">{{.Caben}}</td>{{end}}</tr>
       {{- end}}
     </tbody>
+    <tfoot><tr><th scope="row">{{.T "nomina.total"}}</th><td></td><td class="nomina__numero">{{$c.Seleccionadas}}</td><td class="nomina__numero">{{$c.Comprometido}}</td>{{if $c.Definido}}<td></td>{{end}}</tr></tfoot>
+  </table>
+  </div>
+</section>
+
+<section class="grupo" aria-labelledby="t-pagos">
+  <div class="con-accion">
+    <h2 class="titulo-seccion" id="t-pagos">{{.T "nomina.pagos"}}</h2>
+    {{- if $v.Renglones}}<a class="boton boton--menor boton--secundario" href="{{$v.DescargarCSV}}">{{.T "supervision.descargar_resultados"}}</a>{{end}}
+  </div>
+  {{- if $v.Renglones}}
+  <div class="tabla-contenedor">
+  <table class="tabla nomina">
+    <thead><tr><th scope="col">{{.T "reporte.postulante"}}</th><th scope="col">{{.T "nomina.agrupacion"}}</th><th scope="col">{{.T "nomina.responsable"}}</th><th scope="col" class="nomina__numero">{{.T "nomina.pago"}}</th></tr></thead>
+    <tbody>
+      {{- range $v.Renglones}}
+      <tr><th scope="row"><a href="{{.URL}}">{{.Nombre}}</a><span class="tabla__detalle">{{.Folio}}</span></th>
+        <td>{{$.T .Agrupacion}}{{if gt .Integrantes 4}}<span class="tabla__detalle">{{$.T "nomina.integrantes_n" .Integrantes}}</span>{{end}}</td>
+        <td>{{.Responsable}}<span class="tabla__detalle">{{.Email}}</span></td>
+        <td class="nomina__numero">{{.Monto}}</td></tr>
+      {{- end}}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="3">{{.T "nomina.total"}}</th><td class="nomina__numero">{{$c.Comprometido}}</td></tr></tfoot>
   </table>
   </div>
   {{- else}}
-  <p class="vacio">{{.T "supervision.sin_publicaciones"}}</p>
+  <p class="vacio">{{.T "supervision.sin_seleccionados"}}</p>
   {{- end}}
 </section>
 {{end}}

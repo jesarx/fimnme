@@ -113,7 +113,7 @@ func evaluada(t *testing.T) *evaluacionDePrueba {
 // (RF-ARCH-41, RN-26). Es la prueba de que el recorte se hace al generar.
 func TestExpedientePorPerfil(t *testing.T) {
 	x := evaluada(t)
-	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/dictamen-final", obj{"dictamen": "seleccionada"})
+	x.admin.exige(http.StatusOK, "PUT", x.rutaLuis+"/seleccion", obj{"seleccionada": true})
 	folio := x.admin.exige(http.StatusOK, "GET", x.rutaLuis, nil)["folio"].(string)
 
 	comun := []string{"Expediente", folio, "Ana López Ruiz", "Preludio a Colón", "Julián Carrillo", "Jalisco", "Semblanza de Ana.",

@@ -139,6 +139,8 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | V-EVA-05 | Perfil §2.B | M | Con el administrador: intentar capturar una evaluación | No puede calificar en nombre de un jurado. |
 | V-EVA-06 | ADR 0036 | A+M | `TestPantallasDelJurado`, `TestSiguientePorEvaluar`; a mano, calificar tres seguidas sin volver a la lista | Los puntajes se guardan solos, «Enviar y seguir» pasa a la siguiente y lo ya enviado sólo cambia con su botón. |
 | V-EVA-07 | ADR 0036 | A | `TestPantallasDelJurado`, `TestRecorteDelExpediente` | El jurado no recibe teléfono, correos, fecha de nacimiento, género ni contacto de la sede por ninguna salida; quien revisa, sí. |
+| V-EVA-08 | ADR 0037 | A+M | `TestPresupuestoYTabulador`, `TestPresupuestoYNomina`; a mano, definir un presupuesto y seleccionar hasta agotarlo | No se selecciona lo que ya no alcanza; la nómina cuadra con lo seleccionado; quitar siempre se puede. Jurado, revisión y postulante no ven nada de esto. |
+| V-EVA-09 | ADR 0037 | A+M | `TestFichasDeLasSeleccionadas`; a mano, con el observador, descargar un programa de mano y abrirlo en Word | Lleva integrantes, obras, notas y semblanzas, sin contacto ni pago. En Compositores, sólo las obras elegidas. |
 
 ### 3.7 Archivo, búsqueda, descargas y expediente
 
@@ -156,7 +158,7 @@ sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 | Id | Requisito | Tipo | Procedimiento | Aceptación |
 |---|---|---|---|---|
 | V-PUB-01 | Perfil §3.E | A | `TestListaBlancaDelPortal`, `TestPortalPublico` | El JSON sólo contiene lo de la lista blanca; nunca contacto, fechas de nacimiento, documentos, dictámenes, calificaciones ni borradores. |
-| V-PUB-02 | Perfil §3.E | A+M | `TestReglasDeNominaYAnonimizacion`; a mano, cambiar de etapa hasta CERRADA y revisar el JSON | La nómina no sale al cambiar de etapa: sólo con la acción explícita del administrador, después del cierre. |
+| V-PUB-02 | Perfil §3.E | A+M | `TestReglasDeNominaYAnonimizacion`, `TestRetirarLoPublicado`; a mano, cambiar de etapa hasta CERRADA y revisar el JSON | La nómina no sale al cambiar de etapa: sólo con la acción explícita del administrador, después del cierre. |
 
 ### 3.9 Protección de datos y bitácora
 
@@ -225,7 +227,7 @@ este manual. Los casos que exigen el servidor final quedan pendientes (§5).
 
 | Caso | Resultado |
 |---|---|
-| V-ENT-01 | `make verificar` en verde: **248 pruebas, 0 fallas** (versión 1.0.0-beta.5). |
+| V-ENT-01 | `make verificar` en verde: **257 pruebas, 0 fallas** (versión 1.0.0-beta.6). |
 | V-ENT-02 | Cobertura de `models/` con todas las pruebas: **82.8 %** (mínimo 70 %). |
 | V-ENT-03, 04 | ELF estáticos; **dos compilaciones con la caché vacía dieron sumas idénticas**. |
 | V-ENT-05 | Los 118 archivos `.go` con su aviso de licencia. |

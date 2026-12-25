@@ -852,6 +852,9 @@ func configuracion(ctx context.Context, q consultor, convocatoriaID int64) (Conf
 	if cfg.Asignaciones, err = leerAsignaciones(ctx, q, convocatoriaID); err != nil {
 		return cfg, err
 	}
+	if cfg.Presupuesto, err = leerPresupuesto(ctx, q, convocatoriaID); err != nil {
+		return cfg, err
+	}
 	if cfg.Extendidos, err = leerExtendidos(ctx, q); err != nil {
 		return cfg, err
 	}
@@ -859,6 +862,71 @@ func configuracion(ctx context.Context, q consultor, convocatoriaID int64) (Conf
 		SELECT COUNT(*) FROM postulacion
 		WHERE convocatoria_id = ? AND estado IN ('enviada', 'en_revision', 'en_subsanacion')`, convocatoriaID).Scan(&cfg.SinDictaminar)
 	return cfg, err
+}
+
+// leerPresupuesto lee el presupuesto de una convocatoria y su tabulador de
+// pagos, que está vacío en Compositores.
+func leerPresupuesto(ctx context.Context, q consultor, convocatoriaID int64) (Presupuesto, error) {
+	p := Presupuesto{Tabulador: make(map[Agrupacion]int)}
+	if err := q.QueryRowContext(ctx, "SELECT presupuesto FROM convocatoria WHERE id = ?", convocatoriaID).Scan(&p.Monto); err != nil {
+		return p, fmt.Errorf("leer presupuesto: %w", err)
+	}
+	filas, err := q.QueryContext(ctx, "SELECT agrupacion, monto FROM tabulador_pago WHERE convocatoria_id = ?", convocatoriaID)
+	if err != nil {
+		return p, fmt.Errorf("leer tabulador de pagos: %w", err)
+	}
+	defer filas.Close()
+	for filas.Next() {
+		var agrupacion string
+		var monto int
+		if err := filas.Scan(&agrupacion, &monto); err != nil {
+			return p, fmt.Errorf("leer tabulador de pagos: %w", err)
+		}
+		p.Tabulador[Agrupacion(agrupacion)] = monto
+	}
+	return p, filas.Err()
+}
+
+// guardarTabulador sustituye el tabulador de pagos de una convocatoria.
+func guardarTabulador(ctx context.Context, tx *sql.Tx, convocatoriaID int64, tabulador map[Agrupacion]int) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM tabulador_pago WHERE convocatoria_id = ?", convocatoriaID); err != nil {
+		return fmt.Errorf("guardar tabulador de pagos: %w", err)
+	}
+	for _, agrupacion := range Agrupaciones {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO tabulador_pago (convocatoria_id, agrupacion, monto) VALUES (?, ?, ?)",
+			convocatoriaID, string(agrupacion), tabulador[agrupacion]); err != nil {
+			return fmt.Errorf("guardar tabulador de pagos: %w", err)
+		}
+	}
+	return nil
+}
+
+// DefinirPresupuesto guarda el presupuesto de una convocatoria de Intérpretes
+// y su tabulador de pagos completo.
+func (r *Repositorio) DefinirPresupuesto(ctx context.Context, actor Actor, convocatoriaID int64, p Presupuesto) error {
+	return r.operacion(ctx, "definir presupuesto", func(tx *sql.Tx) error {
+		c, err := convocatoriaPorID(ctx, tx, convocatoriaID)
+		if err != nil {
+			return err
+		}
+		if err := validacion(ValidarPresupuesto(c, p)); err != nil {
+			return err
+		}
+		antes, err := leerPresupuesto(ctx, tx, convocatoriaID)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE convocatoria SET presupuesto = ?, actualizado_at = ? WHERE id = ?", p.Monto, r.marca(), convocatoriaID); err != nil {
+			return err
+		}
+		if err := guardarTabulador(ctx, tx, convocatoriaID, p.Tabulador); err != nil {
+			return err
+		}
+		datos := func(p Presupuesto) map[string]any {
+			return map[string]any{"presupuesto": p.Monto, "tabulador": p.Tabulador}
+		}
+		return r.auditar(ctx, tx, actor, "convocatoria.presupuesto", "convocatoria", convocatoriaID, datos(antes), datos(p))
+	})
 }
 
 // ConfiguracionDeConvocatoria devuelve la configuración completa de una
@@ -1021,6 +1089,11 @@ func (r *Repositorio) CrearConvocatoriaConfigurada(ctx context.Context, actor Ac
 				return err
 			}
 		}
+		if c.Tipo == TipoInterpretes {
+			if err := guardarTabulador(ctx, tx, id, TabuladorInicial()); err != nil {
+				return err
+			}
+		}
 		datos["requisitos"], datos["criterios"] = len(requisitos), len(criterios)
 		return r.auditar(ctx, tx, actor, "convocatoria.crear", "convocatoria", id, nil, datos)
 	})
@@ -1171,6 +1244,13 @@ func (r *Repositorio) DuplicarConvocatoria(ctx context.Context, actor Actor, ori
 			}
 			rq.ConvocatoriaID, rq.DotacionID = id, nuevoID[rq.DotacionID]
 			if _, err := insertarRequisito(ctx, tx, rq); err != nil {
+				return err
+			}
+		}
+		// El tabulador se hereda; el presupuesto no: el del año anterior no
+		// es el de éste, y dejarlo puesto lo haría pasar por bueno.
+		if nueva.Tipo == TipoInterpretes {
+			if err := guardarTabulador(ctx, tx, id, origen.Presupuesto.Tabulador); err != nil {
 				return err
 			}
 		}
@@ -2652,16 +2732,16 @@ FROM postulacion p`
 // leerPostulacion vuelca una fila de sqlPostulacion en la entidad, sin lo capturado.
 func leerPostulacion(f fila) (Postulacion, error) {
 	var p Postulacion
-	var subcategoria, estado, creado, actualizado, enviada, anonimizada string
+	var subcategoria, estado, creado, actualizado, enviada, dictamen, anonimizada string
 	err := f.Scan(&p.ID, &p.ConvocatoriaID, &p.UsuarioID, &subcategoria, &p.Folio, &estado, &p.Envios, &creado, &actualizado,
-		&enviada, &p.MotivoDescarte, &p.DictamenFinal, &anonimizada)
+		&enviada, &p.MotivoDescarte, &dictamen, &anonimizada)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Postulacion{}, ErrNoEncontrado
 	}
 	if err != nil {
 		return Postulacion{}, err
 	}
-	p.Subcategoria, p.Estado = Subcategoria(subcategoria), EstadoDePostulacion(estado)
+	p.Subcategoria, p.Estado, p.Seleccionada = Subcategoria(subcategoria), EstadoDePostulacion(estado), dictamen == DictamenSeleccionada
 	if p.CreadoAt, err = deMarca(creado); err != nil {
 		return Postulacion{}, err
 	}
@@ -2773,13 +2853,13 @@ func completarPostulacion(ctx context.Context, q consultor, p *Postulacion, tipo
 		return fmt.Errorf("leer videos: %w", err)
 	}
 
-	filas, err = q.QueryContext(ctx, "SELECT id, orden, COALESCE(compositor_id, 0) FROM obra WHERE postulacion_id = ? ORDER BY orden", p.ID)
+	filas, err = q.QueryContext(ctx, "SELECT id, orden, COALESCE(compositor_id, 0), seleccionada FROM obra WHERE postulacion_id = ? ORDER BY orden", p.ID)
 	if err != nil {
 		return fmt.Errorf("leer obras: %w", err)
 	}
 	for filas.Next() {
 		obra := Obra{Campos: make(map[string]string)}
-		if err := filas.Scan(&obra.ID, &obra.Orden, &obra.CompositorID); err != nil {
+		if err := filas.Scan(&obra.ID, &obra.Orden, &obra.CompositorID, &obra.Seleccionada); err != nil {
 			filas.Close()
 			return fmt.Errorf("leer obras: %w", err)
 		}
@@ -5186,7 +5266,9 @@ func (r *Repositorio) ParaJurado(juradoID int64) JuradoRepo {
 const sqlUnidades = `
 SELECT p.id, COALESCE(o.id, 0), p.folio,
        COALESCE(ds.nombre_completo, de.nombre_ensamble, dc.nombre_completo, ''),
-       COALESCE(o.titulo, ''), COALESCE(o.orden, 0), p.estado, COALESCE(p.dictamen, '')
+       COALESCE(o.titulo, ''), COALESCE(o.orden, 0), p.estado,
+       CASE WHEN c.tipo = 'compositores' THEN COALESCE(o.seleccionada, 0) WHEN p.dictamen = 'seleccionada' THEN 1 ELSE 0 END,
+       c.tipo, COALESCE(p.subcategoria, ''), (SELECT COUNT(*) FROM integrante i WHERE i.postulacion_id = p.id)
 FROM postulacion p
 JOIN convocatoria c ON c.id = p.convocatoria_id
 LEFT JOIN obra o ON o.postulacion_id = p.id AND c.tipo = 'compositores'
@@ -5196,8 +5278,9 @@ LEFT JOIN datos_compositor dc ON dc.postulacion_id = p.id
 WHERE p.convocatoria_id = ? AND p.estado IN ('en_evaluacion', 'evaluada')
 ORDER BY p.folio, o.orden`
 
-// leerUnidades ejecuta sqlUnidades. Devuelve además el estado y el dictamen
-// final de la postulación de cada unidad.
+// leerUnidades ejecuta sqlUnidades. Devuelve además el estado de la
+// postulación de cada unidad, si está seleccionada y por qué agrupación se
+// paga.
 func leerUnidades(ctx context.Context, q consultor, convocatoriaID int64) ([]FilaDeResultado, error) {
 	filas, err := q.QueryContext(ctx, sqlUnidades, convocatoriaID)
 	if err != nil {
@@ -5207,12 +5290,17 @@ func leerUnidades(ctx context.Context, q consultor, convocatoriaID int64) ([]Fil
 	var unidades []FilaDeResultado
 	for filas.Next() {
 		var f FilaDeResultado
-		var estado string
+		var estado, tipo, subcategoria string
+		var integrantes int
 		u := &f.Unidad
-		if err := filas.Scan(&u.PostulacionID, &u.ObraID, &u.Folio, &u.Nombre, &u.Obra, &u.OrdenDeObra, &estado, &f.DictamenFinal); err != nil {
+		if err := filas.Scan(&u.PostulacionID, &u.ObraID, &u.Folio, &u.Nombre, &u.Obra, &u.OrdenDeObra, &estado,
+			&f.Seleccionada, &tipo, &subcategoria, &integrantes); err != nil {
 			return nil, fmt.Errorf("leer unidades de evaluación: %w", err)
 		}
 		f.Estado = EstadoDePostulacion(estado)
+		if TipoConvocatoria(tipo) == TipoInterpretes {
+			f.Agrupacion = AgrupacionDe(Subcategoria(subcategoria), integrantes)
+		}
 		unidades = append(unidades, f)
 	}
 	return unidades, filas.Err()
@@ -5535,7 +5623,8 @@ func (s SupervisionRepo) Matriz(ctx context.Context, actor Actor, convocatoriaID
 		matriz = MatrizDeResultados{Criterios: cfg.Criterios}
 		for _, a := range cfg.Asignaciones {
 			if a.Activo && a.Perfil == PerfilJurado {
-				matriz.Jurados = append(matriz.Jurados, JuradoEnMatriz{ID: a.Usuario.ID, Nombre: strings.TrimSpace(a.Usuario.Nombre + " " + a.Usuario.Apellidos)})
+				matriz.Jurados = append(matriz.Jurados, JuradoEnMatriz{ID: a.Usuario.ID, Corto: NombreCorto(a.Usuario.Nombre, a.Usuario.Apellidos),
+					Nombre: strings.TrimSpace(a.Usuario.Nombre + " " + a.Usuario.Apellidos)})
 			}
 		}
 		if matriz.Filas, err = leerUnidades(ctx, tx, convocatoriaID); err != nil {
@@ -5652,26 +5741,113 @@ func (s SupervisionRepo) Matriz(ctx context.Context, actor Actor, convocatoriaID
 	return matriz, err
 }
 
-// RegistrarDictamenFinal registra el resultado de una postulación:
-// seleccionada, no seleccionada o lista de espera; vacío lo retira. Lo hace
-// el administrador (§2.2). No toca ninguna evaluación ni se comunica al
-// postulante: el resultado se da a conocer fuera del sistema (D-09).
-func (r *Repositorio) RegistrarDictamenFinal(ctx context.Context, actor Actor, postulacionID int64, dictamen string) error {
-	return r.operacion(ctx, "registrar dictamen final", func(tx *sql.Tx) error {
+// agrupacionesSeleccionadas devuelve la agrupación de cada postulación
+// seleccionada de una convocatoria: de ahí sale lo comprometido.
+func agrupacionesSeleccionadas(ctx context.Context, q consultor, convocatoriaID int64) ([]Agrupacion, error) {
+	filas, err := q.QueryContext(ctx, `
+		SELECT COALESCE(p.subcategoria, ''), (SELECT COUNT(*) FROM integrante i WHERE i.postulacion_id = p.id)
+		FROM postulacion p WHERE p.convocatoria_id = ? AND p.dictamen = 'seleccionada'`, convocatoriaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer agrupaciones seleccionadas: %w", err)
+	}
+	defer filas.Close()
+	var agrupaciones []Agrupacion
+	for filas.Next() {
+		var subcategoria string
+		var integrantes int
+		if err := filas.Scan(&subcategoria, &integrantes); err != nil {
+			return nil, fmt.Errorf("leer agrupaciones seleccionadas: %w", err)
+		}
+		agrupaciones = append(agrupaciones, AgrupacionDe(Subcategoria(subcategoria), integrantes))
+	}
+	return agrupaciones, filas.Err()
+}
+
+// RegistrarSeleccion selecciona una unidad —la postulación en Intérpretes
+// (obraID 0), una obra en Compositores— o retira la selección. Lo hace el
+// administrador (§2.2). El presupuesto se comprueba en la misma transacción
+// que escribe: dos selecciones a la vez no pueden gastarlo dos veces. No toca
+// ninguna evaluación ni se comunica al postulante: el resultado se da a
+// conocer fuera del sistema (D-09).
+func (r *Repositorio) RegistrarSeleccion(ctx context.Context, actor Actor, postulacionID, obraID int64, seleccionar bool) error {
+	return r.operacion(ctx, "registrar selección", func(tx *sql.Tx) error {
 		p, cfg, err := r.postulacionEnRevision(ctx, tx, postulacionID)
 		if err != nil {
 			return err
 		}
-		if err := validacion(ValidarDictamenFinal(cfg.Convocatoria, p, dictamen)); err != nil {
+		agrupaciones, err := agrupacionesSeleccionadas(ctx, tx, p.ConvocatoriaID)
+		if err != nil {
 			return err
+		}
+		cuenta := CuentaDelPresupuesto(cfg.Presupuesto, agrupaciones)
+		if err := validacion(ValidarSeleccion(cfg.Convocatoria, p, obraID, seleccionar, cuenta)); err != nil {
+			return err
+		}
+		antes, elegida := p.Seleccionada, seleccionar
+		if obraID != 0 {
+			// La postulación queda seleccionada si lo está alguna de sus obras.
+			elegida = false
+			for _, obra := range p.Obras {
+				if obra.ID == obraID {
+					antes = obra.Seleccionada
+					obra.Seleccionada = seleccionar
+				}
+				elegida = elegida || obra.Seleccionada
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE obra SET seleccionada = ? WHERE id = ?", seleccionar, obraID); err != nil {
+				return err
+			}
+		}
+		if antes == seleccionar {
+			return nil // ya estaba así: un segundo clic no deja otro asiento
+		}
+		dictamen := ""
+		if elegida {
+			dictamen = DictamenSeleccionada
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE postulacion SET dictamen = ?, actualizado_at = ? WHERE id = ?",
 			nuloSiVacio(dictamen), r.marca(), p.ID); err != nil {
 			return err
 		}
-		return r.auditar(ctx, tx, actor, "postulacion.dictamen_final", "postulacion", p.ID,
-			map[string]any{"dictamen": p.DictamenFinal}, map[string]any{"dictamen": dictamen})
+		return r.auditar(ctx, tx, actor, "postulacion.seleccion", "postulacion", p.ID,
+			map[string]any{"seleccionada": antes, "obra_id": obraID}, map[string]any{"seleccionada": seleccionar, "obra_id": obraID})
 	})
+}
+
+// Seleccionadas devuelve, con todo lo capturado, las postulaciones
+// seleccionadas de una convocatoria, por folio; en Compositores, sólo con las
+// obras que se eligieron. Son decenas a lo más: leerlas
+// completas cuesta milisegundos y evita otra consulta por cada salida que las
+// use (la nómina, las fichas de producción, los programas de mano).
+func (r *Repositorio) Seleccionadas(ctx context.Context, convocatoriaID int64) ([]Postulacion, error) {
+	filas, err := r.lectura.QueryContext(ctx, sqlPostulacion+" WHERE p.convocatoria_id = ? AND p.dictamen = 'seleccionada' ORDER BY p.folio", convocatoriaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer seleccionadas: %w", err)
+	}
+	var postulaciones []Postulacion
+	for filas.Next() {
+		p, err := leerPostulacion(filas)
+		if err != nil {
+			filas.Close()
+			return nil, fmt.Errorf("leer seleccionadas: %w", err)
+		}
+		postulaciones = append(postulaciones, p)
+	}
+	filas.Close()
+	if err := filas.Err(); err != nil || len(postulaciones) == 0 {
+		return postulaciones, err
+	}
+	tipo, err := tipoDeConvocatoria(ctx, r.lectura, convocatoriaID)
+	if err != nil {
+		return nil, fmt.Errorf("leer seleccionadas: %w", err)
+	}
+	for i := range postulaciones {
+		if err := completarPostulacion(ctx, r.lectura, &postulaciones[i], tipo); err != nil {
+			return nil, err
+		}
+		postulaciones[i] = SoloElegidas(tipo, postulaciones[i])
+	}
+	return postulaciones, nil
 }
 
 // =============================================================================
@@ -5936,7 +6112,7 @@ func condicionesDeListado(ctx context.Context, q consultor, alcance AlcanceDeCon
 	}
 	existe(f.LigasConProblema, "SELECT 1 FROM enlace_video v WHERE v.postulacion_id = p.id AND v.estado IN ('inaccesible', 'no_publico')")
 
-	// 4. Filtros sobre lo que no todos ven. El dictamen final es de la
+	// 4. Filtros sobre lo que no todos ven. La selección es de la
 	//    supervisión, y la revisión documental no es asunto del jurado: a
 	//    quien no puede ver un dato tampoco se le deja filtrar por él, porque
 	//    filtrar es una forma de leer.
@@ -6136,6 +6312,11 @@ func (r *Repositorio) DocumentosParaZIP(ctx context.Context, parametros Parametr
 		for _, clave := range parametros.Claves {
 			args = append(args, clave)
 		}
+	}
+	if parametros.Alcance.Todo && filtro.Dictamen == DictamenSeleccionada {
+		// Al pedir lo seleccionado de Compositores no van los documentos de
+		// las obras que no se eligieron.
+		consulta += " AND (o.id IS NULL OR o.seleccionada = 1 OR p.subcategoria IS NOT NULL)"
 	}
 	filas, err := r.lectura.QueryContext(ctx, consulta+" ORDER BY p.folio, p.id, COALESCE(o.orden, 0), rq.orden, d.id", args...)
 	if err != nil {
@@ -6347,6 +6528,24 @@ func (r *Repositorio) RegistrarExpediente(ctx context.Context, actor Actor, post
 			return err
 		}
 		return r.auditar(ctx, tx, actor, "expediente.generar", "postulacion", postulacionID, nil, nil)
+	})
+}
+
+// RegistrarFichas deja constancia de que una cuenta generó, en texto, los
+// datos de una o varias postulaciones de una convocatoria: contenido dice
+// cuáles («programa» o «completo»). Igual que el expediente, lleva datos
+// personales y material inédito, así que cada postulación queda en
+// «descarga».
+func (r *Repositorio) RegistrarFichas(ctx context.Context, actor Actor, convocatoriaID int64, postulaciones []int64, contenido string) error {
+	return r.operacion(ctx, "registrar fichas", func(tx *sql.Tx) error {
+		for _, id := range postulaciones {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO descarga (usuario_id, postulacion_id, ip, creado_at) VALUES (?, ?, ?, ?)",
+				actor.UsuarioID, id, nuloSiVacio(actor.IP), r.marca()); err != nil {
+				return err
+			}
+		}
+		return r.auditar(ctx, tx, actor, "ficha.generar", "convocatoria", convocatoriaID, nil,
+			map[string]any{"contenido": contenido, "postulaciones": postulaciones})
 	})
 }
 
@@ -6902,7 +7101,10 @@ func seleccionadosDe(ctx context.Context, q consultor, convocatoriaID int64) ([]
 		return seleccionados, err
 	}
 	lista, args := marcadores(ids)
-	filas, err = q.QueryContext(ctx, "SELECT postulacion_id, COALESCE(titulo, '') FROM obra WHERE postulacion_id IN ("+lista+") ORDER BY postulacion_id, orden", args...)
+	filas, err = q.QueryContext(ctx, `
+		SELECT o.postulacion_id, COALESCE(o.titulo, '')
+		FROM obra o JOIN postulacion p ON p.id = o.postulacion_id JOIN convocatoria c ON c.id = p.convocatoria_id
+		WHERE (c.tipo = 'interpretes' OR o.seleccionada = 1) AND o.postulacion_id IN (`+lista+") ORDER BY o.postulacion_id, o.orden", args...)
 	if err != nil {
 		return nil, fmt.Errorf("leer obras de los seleccionados: %w", err)
 	}
@@ -7051,6 +7253,15 @@ func (r *Repositorio) PortalPublico(ctx context.Context, almacen BlobStore, nume
 		portal.Ediciones[ultima].Convocatorias = append(portal.Ediciones[ultima].Convocatorias, publica)
 	}
 	return portal, nil
+}
+
+// NominaPublicada devuelve la nómina que hoy sale en la exportación pública de
+// una convocatoria, o nil si no se ha publicado o ya se retiró.
+func (r *Repositorio) NominaPublicada(ctx context.Context, almacen BlobStore, c Convocatoria) (*InteropNomina, error) {
+	if !PuedePublicarNomina(c) {
+		return nil, nil
+	}
+	return ultimaNomina(ctx, r.lectura, almacen, c.ID)
 }
 
 // ultimaNomina lee del almacén la última nómina publicada de una

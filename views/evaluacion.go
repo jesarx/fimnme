@@ -130,7 +130,7 @@ func MatrizJSON(m models.MatrizDeResultados) any {
 		}
 		fila := unidadJSON(f.Unidad)
 		fila["lugar"] = ceroANulo(int64(lugares[i]))
-		fila["estado"], fila["dictamen_final"] = string(f.Estado), textoONulo(f.DictamenFinal)
+		fila["estado"], fila["seleccionada"], fila["agrupacion"] = string(f.Estado), f.Seleccionada, textoONulo(string(f.Agrupacion))
 		fila["evaluaciones"] = evaluaciones
 		fila["jurados_que_evaluaron"], fila["total"], fila["promedio"] = f.JuradosQueEvaluaron, f.Total, f.Promedio
 		// puntaje: la suma llevada a tres jurados. Es por lo que se ordena,

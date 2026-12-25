@@ -228,21 +228,3 @@ func (a *App) apiResultados(w http.ResponseWriter, r *http.Request) {
 		a.log.Error("no se pudo escribir el reporte de resultados", "error", err)
 	}
 }
-
-// PUT /api/v1/postulaciones/{id}/dictamen-final   — resultado de la postulación
-//
-// Cuerpo: {"dictamen": "seleccionada"|"no_seleccionada"|"lista_espera"|""}.
-// Sólo el administrador. No se comunica al postulante.
-func (a *App) apiDictamenFinal(w http.ResponseWriter, r *http.Request) {
-	id, ok := a.idDeRuta(w, r)
-	var entrada struct {
-		Dictamen string `json:"dictamen"`
-	}
-	if !ok || !a.leerJSON(w, r, &entrada) {
-		return
-	}
-	if a.falloDatos(w, r, a.datos.RegistrarDictamenFinal(r.Context(), a.actorDe(r), id, entrada.Dictamen)) {
-		return
-	}
-	a.responderPostulacion(w, r, http.StatusOK, id)
-}

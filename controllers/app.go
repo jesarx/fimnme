@@ -174,6 +174,7 @@ func (a *App) Manejador() http.Handler {
 	mux.HandleFunc("GET /administracion/convocatorias/{id}", a.conSesion(a.convocatoriaDeAdmin))
 	mux.HandleFunc("POST /administracion/convocatorias/{id}/datos", a.conSesion(a.datosDeConvocatoriaDesdeAdmin))
 	mux.HandleFunc("POST /administracion/convocatorias/{id}/bases", a.conSesion(a.basesDesdeAdmin))
+	mux.HandleFunc("POST /administracion/convocatorias/{id}/presupuesto", a.conSesion(a.presupuestoDesdeAdmin))
 	mux.HandleFunc("POST /administracion/convocatorias/{id}/archivos/{clase}", a.conSesion(a.archivoDeConvocatoriaDesdeAdmin(false)))
 	mux.HandleFunc("POST /administracion/convocatorias/{id}/archivos/{clase}/quitar", a.conSesion(a.archivoDeConvocatoriaDesdeAdmin(true)))
 	mux.HandleFunc("POST /administracion/convocatorias/{id}/calendario", a.conSesion(a.calendarioDesdeAdmin))
@@ -216,17 +217,19 @@ func (a *App) Manejador() http.Handler {
 
 	// Pantallas de supervisión (§5.13, §5.6, §5.7, §5.16): tablero, matriz de
 	// resultados, reportes, estadísticas y nómina. Las ven administrador y
-	// observador; el dictamen final y la nómina son del administrador.
+	// observador; seleccionar y retirar lo publicado, sólo el administrador.
 	mux.HandleFunc("GET /supervision", a.conSesion(a.portadaDeSupervision))
 	mux.HandleFunc("GET /supervision/convocatorias/{id}", a.conSesion(a.tableroDeSupervision))
 	mux.HandleFunc("GET /supervision/convocatorias/{id}/resultados", a.conSesion(a.resultadosDeSupervision))
-	mux.HandleFunc("POST /supervision/postulaciones/{id}/dictamen-final", a.conSesion(a.dictamenFinalDesdeSupervision))
+	mux.HandleFunc("POST /supervision/postulaciones/{id}/seleccion", a.conSesion(a.seleccionarDesdeSupervision))
+	mux.HandleFunc("GET /supervision/convocatorias/{id}/seleccionadas", a.conSesion(a.seleccionadasDeSupervision))
+	mux.HandleFunc("GET /supervision/postulaciones/{id}", a.conSesion(a.fichaDeSeleccionada))
 	mux.HandleFunc("GET /supervision/convocatorias/{id}/reporte", a.conSesion(a.generadorDeReportes))
 	mux.HandleFunc("GET /supervision/convocatorias/{id}/reporte.csv", a.conSesion(a.descargarReporte))
 	mux.HandleFunc("POST /supervision/convocatorias/{id}/reporte/plantillas", a.conSesion(a.guardarPlantillaDesdeSupervision))
 	mux.HandleFunc("POST /supervision/convocatorias/{id}/reporte/plantillas/{plantilla}/borrar", a.conSesion(a.borrarPlantillaDesdeSupervision))
 	mux.HandleFunc("GET /supervision/convocatorias/{id}/nomina", a.conSesion(a.nominaDeSupervision))
-	mux.HandleFunc("POST /supervision/convocatorias/{id}/nomina", a.conSesion(a.publicarNominaDesdeSupervision))
+	mux.HandleFunc("POST /supervision/convocatorias/{id}/publicacion/retirar", a.conSesion(a.retirarPublicacionDesdeSupervision))
 	mux.HandleFunc("GET /supervision/ediciones/{id}/estadisticas", a.conSesion(a.estadisticasDeSupervision))
 
 	// Pantallas del jurado (§5.6): lista de trabajo y ficha de evaluación.
@@ -366,7 +369,11 @@ func (a *App) rutasAPI() []rutaAPI {
 		{"PUT", "/api/v1/postulaciones/{id}/excusa", a.conSesion(a.apiExcusarse)},
 		{"DELETE", "/api/v1/postulaciones/{id}/excusa", a.conSesion(a.apiRetirarExcusa)},
 		{"GET", "/api/v1/convocatorias/{id}/resultados", a.supervisa(a.apiResultados)},
-		{"PUT", "/api/v1/postulaciones/{id}/dictamen-final", a.administra(a.apiDictamenFinal)},
+		{"PUT", "/api/v1/postulaciones/{id}/seleccion", a.administra(a.apiSeleccionar)},
+		{"PUT", "/api/v1/convocatorias/{id}/presupuesto", a.administra(a.apiDefinirPresupuesto)},
+		{"GET", "/api/v1/convocatorias/{id}/nomina", a.supervisa(a.apiNomina)},
+		{"GET", "/api/v1/postulaciones/{id}/ficha", a.supervisa(a.apiFicha)},
+		{"GET", "/api/v1/convocatorias/{id}/fichas", a.supervisa(a.apiFichas)},
 
 		// Archivo histórico: listado con búsqueda y filtros, enlaces por
 		// folio, vistas guardadas y descargas masivas.

@@ -150,7 +150,7 @@ sesión.
 | Emitir/editar evaluación propia | ❌¹ | ❌ | ❌ | ✅ | ❌ |
 | Ver evaluaciones de otros jurados | ✅ | ❌ | ❌ | **❌ nunca** | ✅ |
 | Ver agregado (suma de los 3 jurados) | ✅ | ❌ | ❌ | **❌ nunca** | ✅ |
-| Registrar dictamen final | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Seleccionar y definir el presupuesto | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Descargar expediente PDF de una postulación | ✅ | propio | ✅ | ✅ | ✅ |
 | Descarga masiva (ZIP) de documentos | ✅ | propios | ✅ | ❌ | ✅ |
 | Consultar el archivo histórico | ✅ | propio | ✅² | ✅² | ✅ |
@@ -287,7 +287,7 @@ Nomenclatura: `RF-<módulo>-<n>`. Prioridad: **M** (must, v1), **S** (should, v1
 | RF-CONV-07 | Configurar los **requisitos documentales**: por convocatoria y, opcionalmente, por dotación. Cada requisito define tipo, ámbito (postulación u obra), obligatoriedad, formatos MIME permitidos, tamaño máximo y cantidad máxima de archivos. | M |
 | RF-CONV-08 | Configurar límites: máximo de obras por postulación (Compositores: 2). **No hay límite de duración del programa ni de número de obras en Intérpretes**, pero el campo de configuración existe por si se decide imponer uno. | M |
 | RF-CONV-09 | Asignar **exactamente 3 jurados** y **uno o más revisores** por convocatoria. Todos los revisores ven todas las postulaciones; no hay reparto. | M |
-| RF-CONV-10 | Registrar el dictamen final por postulación (seleccionada / no seleccionada / lista de espera). **Uso interno y de reportes; no se notifica al postulante.** | M |
+| RF-CONV-10 | Seleccionar: la postulación en Intérpretes, cada obra en Compositores. En Intérpretes, sin rebasar el presupuesto de la convocatoria, según el pago de cada agrupación (ADR 0037). **Uso interno y de reportes; no se notifica al postulante.** | M |
 | RF-CONV-11 | Vista previa de la convocatoria tal como la verá el postulante, en ambos idiomas, antes de publicar. | S |
 
 ### 5.3 Postulación (`POST`)
@@ -1275,6 +1275,7 @@ CREATE TABLE postulacion (
                        CHECK (estado IN ('borrador','enviada','en_revision',
                                          'en_subsanacion','validada','descartada',
                                          'en_evaluacion','evaluada')),
+    -- Desde la migracion 0014 solo se escribe 'seleccionada' (ADR 0037).
     dictamen           TEXT CHECK (dictamen IN ('seleccionada','no_seleccionada','lista_espera')),
     motivo_descarte    TEXT,
     envios             INTEGER NOT NULL DEFAULT 0,

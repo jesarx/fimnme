@@ -19,6 +19,7 @@
 package models
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -102,19 +103,109 @@ func TestReglasDeLaEvaluacion(t *testing.T) {
 		}
 	}
 
-	// Dictamen final.
-	for dictamen, esperado := range map[string]string{DictamenSeleccionada: "[]", DictamenNoSeleccionada: "[]", DictamenListaDeEspera: "[]", "": "[]", "ganadora": "[error.opcion_invalida]"} {
-		if obtenido := claves(ValidarDictamenFinal(cfg.Convocatoria, p, dictamen)); obtenido != esperado {
-			t.Errorf("dictamen final %q: %s, se esperaba %s", dictamen, obtenido, esperado)
-		}
-	}
+	// Selección: en Compositores, cada obra; sólo lo que se evaluó, y no con
+	// la convocatoria archivada.
+	sinTope := CuentaDePresupuesto{}
 	descartada := p
 	descartada.Estado = PostulacionDescartada
 	archivada := cfg.Convocatoria
 	archivada.Estado = EstadoArchivada
-	if claves(ValidarDictamenFinal(cfg.Convocatoria, descartada, DictamenSeleccionada)) != "[error.no_esta_en_evaluacion]" ||
-		claves(ValidarDictamenFinal(archivada, p, DictamenSeleccionada)) != "[error.fuera_de_evaluacion]" {
-		t.Error("el dictamen final sólo se registra sobre lo evaluado y antes de archivar")
+	for nombre, caso := range map[string]struct {
+		c        Convocatoria
+		p        Postulacion
+		obra     int64
+		esperado string
+	}{
+		"una obra":                      {cfg.Convocatoria, p, 10, "[]"},
+		"Compositores sin decir obra":   {cfg.Convocatoria, p, 0, "[error.unidad_inexistente]"},
+		"obra de otra postulación":      {cfg.Convocatoria, p, 99, "[error.unidad_inexistente]"},
+		"una descartada":                {cfg.Convocatoria, descartada, 10, "[error.no_esta_en_evaluacion]"},
+		"con la convocatoria archivada": {archivada, p, 10, "[error.fuera_de_evaluacion]"},
+		"Intérpretes":                   {interpretes.Convocatoria, solista, 0, "[]"},
+	} {
+		if obtenido := claves(ValidarSeleccion(caso.c, caso.p, caso.obra, true, sinTope)); obtenido != caso.esperado {
+			t.Errorf("seleccionar %s: %s, se esperaba %s", nombre, obtenido, caso.esperado)
+		}
+	}
+	// No se selecciona a quien ya no se puede pagar; quitar siempre se puede.
+	justo := CuentaDelPresupuesto(Presupuesto{Monto: 23999, Tabulador: TabuladorInicial()}, []Agrupacion{AgrupacionSolista})
+	if obtenido := claves(ValidarSeleccion(interpretes.Convocatoria, solista, 0, true, justo)); obtenido != "[error.sin_presupuesto]" {
+		t.Errorf("seleccionar sin presupuesto: %s", obtenido)
+	}
+	if obtenido := claves(ValidarSeleccion(interpretes.Convocatoria, solista, 0, false, justo)); obtenido != "[]" {
+		t.Errorf("quitar sin presupuesto: %s", obtenido)
+	}
+}
+
+func TestPresupuestoYTabulador(t *testing.T) {
+	for _, caso := range []struct {
+		sub         Subcategoria
+		integrantes int
+		esperada    Agrupacion
+	}{
+		{SubcategoriaSolista, 0, AgrupacionSolista}, {SubcategoriaEnsamble, 1, AgrupacionSolista}, {SubcategoriaEnsamble, 2, AgrupacionDuo},
+		{SubcategoriaEnsamble, 3, AgrupacionTrio}, {SubcategoriaEnsamble, 4, AgrupacionCuarteto}, {SubcategoriaEnsamble, 5, AgrupacionEnsamble},
+		{SubcategoriaEnsamble, 40, AgrupacionEnsamble},
+	} {
+		if obtenida := AgrupacionDe(caso.sub, caso.integrantes); obtenida != caso.esperada {
+			t.Errorf("%s con %d integrantes: %s, se esperaba %s", caso.sub, caso.integrantes, obtenida, caso.esperada)
+		}
+	}
+
+	p := Presupuesto{Monto: 100000, Tabulador: TabuladorInicial()}
+	cuenta := CuentaDelPresupuesto(p, []Agrupacion{AgrupacionSolista, AgrupacionCuarteto, AgrupacionSolista})
+	if cuenta.Comprometido != 56000 || cuenta.Disponible != 44000 || cuenta.Seleccionadas != 3 {
+		t.Errorf("cuenta: %+v", cuenta)
+	}
+	caben := ""
+	for _, r := range cuenta.Renglones {
+		caben += fmt.Sprintf("%s:%d/%d/%d ", r.Agrupacion, r.Seleccionadas, r.Subtotal, r.Caben)
+	}
+	if caben != "solista:2/24000/3 duo:0/0/2 trio:0/0/1 cuarteto:1/32000/1 ensamble:0/0/1 " {
+		t.Errorf("desglose: %s", caben)
+	}
+	// Bajar el presupuesto después de seleccionar deja la cuenta en rojo, y no cabe nada más.
+	excedida := CuentaDelPresupuesto(Presupuesto{Monto: 20000, Tabulador: p.Tabulador}, []Agrupacion{AgrupacionEnsamble})
+	if excedida.Disponible != -22000 || excedida.Alcanza(AgrupacionSolista) || excedida.Renglones[0].Caben != 0 {
+		t.Errorf("cuenta excedida: %+v", excedida)
+	}
+	if !(CuentaDePresupuesto{}).Alcanza(AgrupacionEnsamble) {
+		t.Error("sin presupuesto definido no hay tope")
+	}
+
+	campos := func(errores []ErrorCampo) string {
+		lista := []string{}
+		for _, e := range errores {
+			lista = append(lista, e.Campo)
+		}
+		return fmt.Sprint(lista)
+	}
+	interpretes := Convocatoria{Tipo: TipoInterpretes, Estado: EstadoCerrada}
+	sinTrio := TabuladorInicial()
+	delete(sinTrio, AgrupacionTrio)
+	for nombre, caso := range map[string]struct {
+		c        Convocatoria
+		p        Presupuesto
+		esperado string
+	}{
+		"con la convocatoria cerrada": {interpretes, p, "[]"},
+		"sin definir":                 {interpretes, Presupuesto{Tabulador: TabuladorInicial()}, "[]"},
+		"negativo":                    {interpretes, Presupuesto{Monto: -1, Tabulador: TabuladorInicial()}, "[presupuesto]"},
+		"sin el pago de un trío":      {interpretes, Presupuesto{Monto: 5, Tabulador: sinTrio}, "[tabulador.trio]"},
+		"archivada":                   {Convocatoria{Tipo: TipoInterpretes, Estado: EstadoArchivada}, p, "[estado]"},
+		"en Compositores":             {Convocatoria{Tipo: TipoCompositores, Estado: EstadoCerrada}, p, "[tipo]"},
+	} {
+		if obtenido := campos(ValidarPresupuesto(caso.c, caso.p)); obtenido != caso.esperado {
+			t.Errorf("presupuesto %s: %s, se esperaba %s", nombre, obtenido, caso.esperado)
+		}
+	}
+}
+
+func TestNombreCorto(t *testing.T) {
+	for _, caso := range [][3]string{{"Elena", "Vargas Ríos", "Elena V."}, {"María José", "Ávila", "María Á."}, {"Yo-Yo", "", "Yo-Yo"}} {
+		if obtenido := NombreCorto(caso[0], caso[1]); obtenido != caso[2] {
+			t.Errorf("%v: %q", caso, obtenido)
+		}
 	}
 }
 

@@ -29,8 +29,9 @@ import (
 )
 
 // Pruebas de las pantallas de supervisión (paso 13b): quién entra, el
-// tablero sin puntajes, la matriz con el dictamen final, el generador de
-// reportes con sus plantillas, las estadísticas y la nómina.
+// tablero sin puntajes, la matriz donde se selecciona, el generador de
+// reportes con sus plantillas y las estadísticas. La nómina, el presupuesto y
+// las fichas se prueban en seleccion_test.go.
 
 // supervisionEvaluada prepara Intérpretes en evaluación con dos jurados que
 // ya enviaron su calificación de Luis y una tercera excusada.
@@ -48,7 +49,7 @@ func TestQuienEntraALaSupervision(t *testing.T) {
 	x := supervisionEvaluada(t)
 	base := fmt.Sprintf("/supervision/convocatorias/%d", x.interpretes)
 	luis := idDeRutaAPI(t, x.rutaLuis)
-	rutas := []string{"/supervision", base, base + "/resultados", base + "/reporte", base + "/reporte.csv?campos=folio",
+	rutas := []string{"/supervision", base, base + "/resultados", base + "/nomina", base + "/seleccionadas", base + "/reporte", base + "/reporte.csv?campos=folio",
 		fmt.Sprintf("/supervision/ediciones/%d/estadisticas", 2)}
 
 	// El menú la ofrece a quien supervisa; nadie más entra.
@@ -56,13 +57,13 @@ func TestQuienEntraALaSupervision(t *testing.T) {
 	esperar(t, x.observador.get("/postulaciones"), http.StatusOK, `href="/supervision"`)
 	for nombre, c := range map[string]*cliente{"jurado": x.juradosInt[0], "revisora": x.revisora, "postulante": x.luis} {
 		noAparece(t, c.get("/postulaciones"), `href="/supervision"`)
-		for _, ruta := range append(rutas, base+"/nomina") {
+		for _, ruta := range append(rutas, fmt.Sprintf("/supervision/postulaciones/%d", luis)) {
 			if w := c.get(ruta); w.Code != http.StatusForbidden {
 				t.Errorf("%s en %s: estado %d", nombre, ruta, w.Code)
 			}
 		}
-		if w := c.post(fmt.Sprintf("/supervision/postulaciones/%d/dictamen-final", luis), url.Values{"dictamen": {"seleccionada"}}); w.Code != http.StatusForbidden {
-			t.Errorf("%s al dictaminar: estado %d", nombre, w.Code)
+		if w := c.post(fmt.Sprintf("/supervision/postulaciones/%d/seleccion", luis), url.Values{"seleccionada": {"1"}}); w.Code != http.StatusForbidden {
+			t.Errorf("%s al seleccionar: estado %d", nombre, w.Code)
 		}
 	}
 	for _, ruta := range rutas {
@@ -70,14 +71,11 @@ func TestQuienEntraALaSupervision(t *testing.T) {
 			t.Errorf("observador en %s: estado %d", ruta, w.Code)
 		}
 	}
-	// La nómina y el dictamen final son del administrador.
-	if w := x.observador.get(base + "/nomina"); w.Code != http.StatusForbidden {
-		t.Errorf("observador en la nómina: %d", w.Code)
-	}
-	noAparece(t, x.observador.get(base), `href="`+base+`/nomina"`)
+	// Seleccionar, mover el presupuesto y retirar lo publicado son del administrador.
 	for ruta, valores := range map[string]url.Values{
-		fmt.Sprintf("/supervision/postulaciones/%d/dictamen-final", luis): {"dictamen": {"seleccionada"}},
-		base + "/nomina": {"accion": {"publicar"}, "confirmo": {"1"}},
+		fmt.Sprintf("/supervision/postulaciones/%d/seleccion", luis):               {"seleccionada": {"1"}},
+		base + "/publicacion/retirar":                                              {},
+		fmt.Sprintf("/administracion/convocatorias/%d/presupuesto", x.interpretes): {"presupuesto": {"1"}},
 	} {
 		if w := x.observador.post(ruta, valores); w.Code != http.StatusForbidden {
 			t.Errorf("observador en %s: estado %d", ruta, w.Code)
@@ -103,39 +101,35 @@ func TestTableroYResultadosDesdeLasPantallas(t *testing.T) {
 		fmt.Sprintf(`href="/revision/convocatorias/%d?estado=descartada"`, x.interpretes), "Avance de los jurados", "1 / 1", "Ritmo de envíos")
 	noAparece(t, w, "OBS-J1", "OBS-J2", "Fue mi alumna", "Puntaje")
 
-	// La matriz: lo de cada jurado, la excusa, la suma y el comparable.
+	// La matriz: lo de cada jurado en columnas angostas con su clave, la
+	// excusa y el puntaje, que dice de dónde sale si faltó un jurado.
 	w = x.observador.get(base + "/resultados")
-	esperar(t, w, http.StatusOK, "FIM50-INT-0001", "OBS-J1", "OBS-J2", "Excusa", "<b>21</b>", "2 jurados evaluaron", "Sin resultado",
+	esperar(t, w, http.StatusOK, "FIM50-INT-0001", "OBS-J1", "OBS-J2", "Excusa", `<b class="matriz__puntaje">21</b>`, "14 de 2 jurados",
+		"<b>R</b> Puntaje de realización", "<b>A</b> Puntaje artístico", `<abbr title="Persona Interna">Persona I.</abbr>`, "$12,000", "Solista",
 		fmt.Sprintf("/api/v1/convocatorias/%d/resultados?formato=csv", x.interpretes))
-	noAparece(t, w, `name="dictamen"`)
-	// La descartada no está en la matriz.
-	noAparece(t, w, "FIM50-INT-0002")
+	// El observador no selecciona, y la descartada no está en la matriz.
+	noAparece(t, w, `name="seleccionada"`, "FIM50-INT-0002")
 
-	// Dictamen final: el administrador lo captura; un valor inventado se rechaza junto a su fila.
-	esperar(t, x.admin.get(base+"/resultados"), http.StatusOK, `name="dictamen"`, `<option value="seleccionada">Seleccionada</option>`)
-	destino := fmt.Sprintf("/supervision/postulaciones/%d/dictamen-final", luis)
-	esperar(t, x.admin.post(destino, url.Values{"dictamen": {"ganadora"}}), http.StatusUnprocessableEntity,
-		`class="campo__error" role="alert">El valor no es una de las opciones disponibles.`)
-	redirige(t, x.admin.post(destino, url.Values{"dictamen": {"seleccionada"}}), base+fmt.Sprintf("/resultados?aviso=dictamen#u-%d", luis))
-	esperar(t, x.admin.get(base+"/resultados?aviso=dictamen"), http.StatusOK, "Resultado guardado", `<option value="seleccionada" selected>`)
-	esperar(t, x.observador.get(base+"/resultados"), http.StatusOK, "Seleccionada")
-	if w := x.admin.post("/supervision/postulaciones/999/dictamen-final", url.Values{"dictamen": {"seleccionada"}}); w.Code != http.StatusNotFound {
-		t.Errorf("dictamen de una postulación inexistente: %d", w.Code)
+	// Seleccionar y quitar, con un clic, y volver a la misma fila.
+	fila := fmt.Sprintf("#u-%d-0", luis)
+	destino := fmt.Sprintf("/supervision/postulaciones/%d/seleccion", luis)
+	esperar(t, x.admin.get(base+"/resultados"), http.StatusOK, `name="seleccionada" value="1"`)
+	redirige(t, x.admin.post(destino, url.Values{"seleccionada": {"1"}}), base+"/resultados"+fila)
+	esperar(t, x.admin.get(base+"/resultados"), http.StatusOK, `class="matriz__elegida"`, `name="seleccionada" value="0"`)
+	esperar(t, x.observador.get(base+"/resultados"), http.StatusOK, "Seleccionada", "Comprometido <b>$12,000</b>")
+	// Repetirlo no cambia nada ni deja otro asiento.
+	redirige(t, x.admin.post(destino, url.Values{"seleccionada": {"1"}}), base+"/resultados"+fila)
+	if asientos := x.e.asientos("postulacion.seleccion"); len(asientos) != 1 {
+		t.Errorf("la selección debía quedar una vez en la bitácora: %d", len(asientos))
 	}
-	// La descartada no recibe dictamen final.
+	redirige(t, x.admin.post(destino, url.Values{"seleccionada": {"0"}}), base+"/resultados"+fila)
+	noAparece(t, x.admin.get(base+"/resultados"), `class="matriz__elegida"`)
+	if w := x.admin.post("/supervision/postulaciones/999/seleccion", url.Values{"seleccionada": {"1"}}); w.Code != http.StatusNotFound {
+		t.Errorf("selección de una postulación inexistente: %d", w.Code)
+	}
 	ana := idDeRutaAPI(t, x.rutaAna)
-	esperar(t, x.admin.post(fmt.Sprintf("/supervision/postulaciones/%d/dictamen-final", ana), url.Values{"dictamen": {"seleccionada"}}),
+	esperar(t, x.admin.post(fmt.Sprintf("/supervision/postulaciones/%d/seleccion", ana), url.Values{"seleccionada": {"1"}}),
 		http.StatusUnprocessableEntity)
-	if asientos := x.e.asientos("postulacion.dictamen_final"); len(asientos) != 1 {
-		t.Errorf("el dictamen final debía quedar una vez en la bitácora: %d", len(asientos))
-	}
-
-	// En Compositores hay una fila por obra y un solo formulario por postulación.
-	x.admin.estado(x.compositores, "evaluacion", "")
-	w = x.admin.get(fmt.Sprintf("/supervision/convocatorias/%d/resultados", x.compositores))
-	if formularios := strings.Count(w.Body.String(), `action="/supervision/postulaciones/`); formularios != 1 {
-		t.Errorf("formularios de dictamen en Compositores: %d", formularios)
-	}
 }
 
 func TestReportesYPlantillasDesdeLasPantallas(t *testing.T) {
@@ -202,9 +196,8 @@ func TestReportesYPlantillasDesdeLasPantallas(t *testing.T) {
 	redirige(t, x.admin.post(fmt.Sprintf("%s/reporte/plantillas/%d/borrar", base, delAdmin.ID), nil), base+"/reporte?aviso=borrada#plantillas")
 }
 
-func TestEstadisticasYNominaDesdeLasPantallas(t *testing.T) {
+func TestEstadisticasDesdeLasPantallas(t *testing.T) {
 	x := supervisionEvaluada(t)
-	base := fmt.Sprintf("/supervision/convocatorias/%d", x.interpretes)
 	cfg, err := x.e.repo.ConfiguracionDeConvocatoria(t.Context(), x.interpretes)
 	if err != nil {
 		t.Fatal(err)
@@ -216,31 +209,4 @@ func TestEstadisticasYNominaDesdeLasPantallas(t *testing.T) {
 		"Compositores", "Jalisco", "Mujer", `<meter class="barras__barra"`)
 	esperar(t, x.observador.get(fmt.Sprintf("%s?convocatoria=%d", estadisticas, x.interpretes)), http.StatusOK, "<dd>2</dd>",
 		fmt.Sprintf(`<option value="%d" selected>`, x.interpretes))
-
-	// La nómina: lo que saldría, y sólo con la convocatoria cerrada.
-	luis := idDeRutaAPI(t, x.rutaLuis)
-	redirige(t, x.admin.post(fmt.Sprintf("/supervision/postulaciones/%d/dictamen-final", luis), url.Values{"dictamen": {"seleccionada"}}),
-		base+fmt.Sprintf("/resultados?aviso=dictamen#u-%d", luis))
-	w := x.admin.get(base + "/nomina")
-	esperar(t, w, http.StatusOK, "Lo que saldría al portal", "Ana L.", "Semblanza de Ana.", "sólo puede publicarse con la convocatoria cerrada")
-	noAparece(t, w, "ana@ejemplo.mx", "55 1234 5678", "OBS-J1", `name="confirmo"`)
-	esperar(t, x.admin.post(base+"/nomina", url.Values{"accion": {"publicar"}, "confirmo": {"1"}}), http.StatusUnprocessableEntity)
-
-	x.admin.estado(x.interpretes, "cerrada", "")
-	esperar(t, x.admin.get(base+"/nomina"), http.StatusOK, "Confirmo que quiero publicar esta nómina de 1 seleccionados", "Aún no se ha publicado nada")
-	esperar(t, x.admin.post(base+"/nomina", url.Values{"accion": {"publicar"}}), http.StatusUnprocessableEntity)
-	if publicadas := x.e.asientos("interop.publicar"); len(publicadas) != 0 {
-		t.Errorf("sin confirmar no se publica: %d", len(publicadas))
-	}
-	redirige(t, x.admin.post(base+"/nomina", url.Values{"accion": {"publicar"}, "confirmo": {"1"}}), base+"/nomina?aviso=publicada")
-	esperar(t, x.admin.get(base+"/nomina?aviso=publicada"), http.StatusOK, "Nómina publicada en el portal", "1 seleccionados", "Retirar del portal")
-	_, portal := x.admin.json("/api/v1/interop/convocatoria.json")
-	if !strings.Contains(fmt.Sprint(portal), "Ana L.") {
-		t.Errorf("la nómina no llegó al portal: %v", portal)
-	}
-	redirige(t, x.admin.post(base+"/nomina", url.Values{"accion": {"retirar"}, "confirmo": {"1"}}), base+"/nomina?aviso=retirada")
-	esperar(t, x.admin.get(base+"/nomina"), http.StatusOK, "Retirada del portal")
-	if _, portal = x.admin.json("/api/v1/interop/convocatoria.json"); strings.Contains(fmt.Sprint(portal), "Ana L.") {
-		t.Errorf("la nómina retirada sigue en el portal")
-	}
 }

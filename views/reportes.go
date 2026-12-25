@@ -212,8 +212,8 @@ func (m *Motor) ResultadosCSV(idioma string, matriz models.MatrizDeResultados) (
 			}
 		}
 		resultado := ""
-		if f.DictamenFinal != "" {
-			resultado = t("resultado." + f.DictamenFinal)
+		if f.Seleccionada {
+			resultado = t("resultado." + models.DictamenSeleccionada)
 		}
 		filas = append(filas, append(fila, resultado))
 	}

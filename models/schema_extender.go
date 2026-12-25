@@ -79,7 +79,7 @@ var NodosExtensibles = []string{
 // nombrarlas permite decirle a quien lo intenta por qué no.
 var NodosVedados = []string{
 	"evaluacion", "evaluacion_puntaje", "acuse", "descarga", "auditoria",
-	"subsanacion", "subsanacion_problema", "revision_documento", "senalamiento",
+	"subsanacion", "subsanacion_problema", "revision_documento", "senalamiento", "tabulador_pago",
 }
 
 // TipoExtendido es el tipo de un campo dinámico.

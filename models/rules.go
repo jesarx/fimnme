@@ -3024,20 +3024,166 @@ func ValidarEvaluacion(cfg ConfiguracionConvocatoria, p Postulacion, e EntradaEv
 	return errores
 }
 
-// ValidarDictamenFinal valida el resultado que el administrador registra para
-// una postulación. Sólo sobre postulaciones que llegaron a evaluación, y con
-// la evaluación en curso o ya cerrada; en el archivo, no (RF-ARCH-03).
-func ValidarDictamenFinal(c Convocatoria, p Postulacion, dictamen string) []ErrorCampo {
+// ValidarSeleccion valida que una unidad pueda seleccionarse, o dejar de
+// estarlo (seleccionar). La unidad es la misma que calificó el jurado: la
+// postulación en Intérpretes (obraID 0) y cada obra en Compositores. En
+// Intérpretes no se selecciona a quien ya no se puede pagar: cuenta es el
+// estado del presupuesto antes de seleccionar. Retirar siempre se puede.
+func ValidarSeleccion(c Convocatoria, p Postulacion, obraID int64, seleccionar bool, cuenta CuentaDePresupuesto) []ErrorCampo {
 	if c.Estado != EstadoEvaluacion && c.Estado != EstadoCerrada {
 		return []ErrorCampo{{Campo: "convocatoria", Clave: "error.fuera_de_evaluacion"}}
 	}
 	if !EnEvaluacion(p.Estado) {
 		return []ErrorCampo{{Campo: "estado", Clave: "error.no_esta_en_evaluacion"}}
 	}
-	if dictamen != "" && dictamen != DictamenSeleccionada && dictamen != DictamenNoSeleccionada && dictamen != DictamenListaDeEspera {
-		return []ErrorCampo{{Campo: "dictamen", Clave: "error.opcion_invalida"}}
+	if !slices.Contains(UnidadesDeEvaluacion(c.Tipo, p), obraID) {
+		return []ErrorCampo{{Campo: "obra_id", Clave: "error.unidad_inexistente"}}
+	}
+	if seleccionar && !p.Seleccionada && c.Tipo == TipoInterpretes && !cuenta.Alcanza(AgrupacionDe(p.Subcategoria, len(p.Integrantes))) {
+		return []ErrorCampo{{Campo: "seleccionada", Clave: "error.sin_presupuesto"}}
 	}
 	return nil
+}
+
+// --- Presupuesto y tabulador de pagos (ADR 0037) --------------------------------
+
+// MontoMaximo acota lo que se captura en el presupuesto y en el tabulador:
+// un cero de más se nota antes de guardarlo.
+const MontoMaximo = 100_000_000
+
+// TabuladorInicial son los montos de la edición anterior, con los que nace
+// una convocatoria de Intérpretes. Se cambian desde la administración.
+func TabuladorInicial() map[Agrupacion]int {
+	return map[Agrupacion]int{AgrupacionSolista: 12000, AgrupacionDuo: 18000, AgrupacionTrio: 24000,
+		AgrupacionCuarteto: 32000, AgrupacionEnsamble: 42000}
+}
+
+// AgrupacionDe dice por qué agrupación se paga una postulación: por cuántas
+// personas tocan, no por cómo se inscribió. Un ensamble de una sola persona
+// se paga como solista.
+func AgrupacionDe(sub Subcategoria, integrantes int) Agrupacion {
+	switch {
+	case sub != SubcategoriaEnsamble || integrantes <= 1:
+		return AgrupacionSolista
+	case integrantes == 2:
+		return AgrupacionDuo
+	case integrantes == 3:
+		return AgrupacionTrio
+	case integrantes == 4:
+		return AgrupacionCuarteto
+	}
+	return AgrupacionEnsamble
+}
+
+// CuentaDelPresupuesto calcula cuánto del presupuesto comprometen las
+// agrupaciones seleccionadas y cuántas más caben de cada tipo.
+func CuentaDelPresupuesto(p Presupuesto, seleccionadas []Agrupacion) CuentaDePresupuesto {
+	cuenta := CuentaDePresupuesto{Monto: p.Monto, Seleccionadas: len(seleccionadas)}
+	porTipo := make(map[Agrupacion]int)
+	for _, agrupacion := range seleccionadas {
+		porTipo[agrupacion]++
+		cuenta.Comprometido += p.Tabulador[agrupacion]
+	}
+	cuenta.Disponible = p.Monto - cuenta.Comprometido
+	for _, agrupacion := range Agrupaciones {
+		renglon := RenglonDePresupuesto{Agrupacion: agrupacion, Tarifa: p.Tabulador[agrupacion], Seleccionadas: porTipo[agrupacion]}
+		renglon.Subtotal = renglon.Tarifa * renglon.Seleccionadas
+		if renglon.Tarifa > 0 && cuenta.Disponible > 0 {
+			renglon.Caben = cuenta.Disponible / renglon.Tarifa
+		}
+		cuenta.Renglones = append(cuenta.Renglones, renglon)
+	}
+	return cuenta
+}
+
+// Definido indica si la convocatoria ya tiene presupuesto asignado.
+func (c CuentaDePresupuesto) Definido() bool { return c.Monto > 0 }
+
+// Alcanza indica si con lo disponible se puede pagar una agrupación más de
+// este tipo. Sin presupuesto definido no hay tope.
+func (c CuentaDePresupuesto) Alcanza(agrupacion Agrupacion) bool {
+	if !c.Definido() {
+		return true
+	}
+	for _, renglon := range c.Renglones {
+		if renglon.Agrupacion == agrupacion {
+			return renglon.Tarifa <= c.Disponible
+		}
+	}
+	return false
+}
+
+// ValidarPresupuesto valida lo que el administrador captura. A diferencia del
+// resto de la configuración, el presupuesto se puede cambiar con la
+// convocatoria cerrada, que es cuando se selecciona. Reducirlo por debajo de
+// lo ya comprometido se admite —puede haber un recorte—: la nómina lo señala
+// y no se puede seleccionar a nadie más hasta que alcance.
+func ValidarPresupuesto(c Convocatoria, p Presupuesto) []ErrorCampo {
+	if c.Tipo != TipoInterpretes {
+		return []ErrorCampo{{Campo: "tipo", Clave: "error.presupuesto_solo_interpretes"}}
+	}
+	if c.Estado == EstadoArchivada {
+		return []ErrorCampo{{Campo: "estado", Clave: "error.convocatoria_cerrada"}}
+	}
+	var errores []ErrorCampo
+	if p.Monto < 0 || p.Monto > MontoMaximo {
+		errores = append(errores, ErrorCampo{Campo: "presupuesto", Clave: "error.presupuesto_invalido"})
+	}
+	for _, agrupacion := range Agrupaciones {
+		if monto := p.Tabulador[agrupacion]; monto < 1 || monto > MontoMaximo {
+			errores = append(errores, ErrorCampo{Campo: "tabulador." + string(agrupacion), Clave: "error.monto_invalido"})
+		}
+	}
+	return errores
+}
+
+// NombreCorto abrevia el nombre de una persona para una columna angosta: su
+// primer nombre y la inicial del primer apellido, «Elena V.».
+func NombreCorto(nombre, apellidos string) string {
+	primero, _, _ := strings.Cut(strings.TrimSpace(nombre), " ")
+	for _, inicial := range strings.TrimSpace(apellidos) {
+		return strings.TrimSpace(primero + " " + string(inicial) + ".")
+	}
+	return primero
+}
+
+// SoloElegidas deja en una postulación seleccionada lo que se va a tocar: el
+// programa completo en Intérpretes; en Compositores, sólo las obras que se
+// eligieron, con sus documentos. Lo usan las salidas para producción, que no
+// deben mezclar una obra que no se programó.
+func SoloElegidas(tipo TipoConvocatoria, p Postulacion) Postulacion {
+	if tipo != TipoCompositores {
+		return p
+	}
+	elegidas := make(map[int64]bool)
+	for _, obra := range p.Obras {
+		elegidas[obra.ID] = obra.Seleccionada
+	}
+	p.Obras = slices.DeleteFunc(slices.Clone(p.Obras), func(o Obra) bool { return !o.Seleccionada })
+	p.Documentos = slices.DeleteFunc(slices.Clone(p.Documentos), func(d Documento) bool { return d.ObraID != 0 && !elegidas[d.ObraID] })
+	return p
+}
+
+// DuracionDelPrograma suma la duración de las obras de una postulación, en
+// minutos.
+func DuracionDelPrograma(p Postulacion) int {
+	total := 0
+	for _, obra := range p.Obras {
+		minutos, _ := strconv.Atoi(obra.Campos["obra.duracion_min"])
+		total += minutos
+	}
+	return total
+}
+
+// NombreEnPrograma es el nombre con que una postulación aparece en un
+// programa de mano: el del ensamble, el artístico o, si no hay, el completo.
+func NombreEnPrograma(p Postulacion) string {
+	for _, ruta := range []string{"datos.nombre_ensamble", "datos.nombre_artistico", "datos.nombre_completo"} {
+		if nombre := strings.TrimSpace(p.Campos[ruta]); nombre != "" {
+			return nombre
+		}
+	}
+	return p.Folio
 }
 
 // SiguientePorEvaluar dice qué unidad de la lista de un jurado sigue después
@@ -3375,7 +3521,11 @@ func RecortarExpediente(x *Expediente) {
 		x.Propias = nil
 	}
 	if !x.Recorte.Supervision {
-		p.DictamenFinal = ""
+		p.Seleccionada = false
+		p.Obras = slices.Clone(p.Obras)
+		for i := range p.Obras {
+			p.Obras[i].Seleccionada = false
+		}
 		x.Jurados, x.Resultados = nil, nil
 	}
 }
@@ -3704,7 +3854,11 @@ func ValorDeReporte(campo CampoDeReporte, f FilaDeReporte) string {
 	case "revision.subsanaciones":
 		return strconv.Itoa(len(p.Subsanaciones))
 	case "dictamen":
-		return p.DictamenFinal
+		// En Compositores, con un renglón por obra, el de esa obra.
+		if p.Seleccionada && (f.Obra == nil || f.Obra.Seleccionada || p.Subcategoria != "") {
+			return DictamenSeleccionada
+		}
+		return ""
 	}
 	switch {
 	case campo.Nivel == NivelEvaluacion:

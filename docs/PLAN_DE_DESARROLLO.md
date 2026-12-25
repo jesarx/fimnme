@@ -155,11 +155,14 @@ obra (ADR 0033, §1).
    dio la beta.4: revisión en serie, señalar donde se lee, observaciones para el jurado y
    corrección en una sola página
    ([ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md)).
-3. **Jurado:** en curso, con `deploy/pruebas/JURADO.md`. `make jurado-de-prueba` crea los
+3. **Jurado:** hecha, con `deploy/pruebas/JURADO.md`. `make jurado-de-prueba` crea los
    tres jurados y lleva las convocatorias a evaluación. Antes de empezar dio la beta.5:
    puntajes siempre a la vista, borrador que se guarda solo, avance a la siguiente y datos
    personales reservados
    ([ADR 0036](adr/0036-calificar-en-serie-y-datos-reservados-al-jurado.md)).
+4. **Selección y producción:** en curso. Dio la beta.6: matriz compacta, selección con
+   presupuesto, nómina numérica y fichas de lo seleccionado en Word y texto
+   ([ADR 0037](adr/0037-seleccion-con-presupuesto-y-salidas-para-produccion.md)).
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 
@@ -1133,8 +1136,8 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     operación nueva.
 79. **El observador ve la configuración completa** (bases, requisitos, criterios, jurados
     y revisores con sus correos), sin poder cambiarla.
-80. **La nómina (vista previa y publicación) es sólo del administrador**, como en la API.
-    Si el observador debe ver la vista previa, se abre en modo de consulta.
+80. **La publicación de la nómina** ya no está en las pantallas; por la API es sólo del
+    administrador (ADR 0037). La nómina de pagos sí la ve el observador.
 81. **El observador ve en la matriz las observaciones de cada jurado**, además de sus
     puntajes, conforme a «supervisión global de sólo lectura».
 82. **Las cifras del tablero que no son de la revisión** (borradores) todavía no llevan a
@@ -1179,3 +1182,11 @@ Decisiones tomadas provisionalmente en el paso 1 que conviene validar:
     sistema. Si la CNMO las quiere ahí, se añaden.
 98. **Tomar una postulación ya no la pone «en revisión»** para quien postula: sigue como
     «enviada» hasta que se dictamina algo.
+99. **Datos fiscales y bancarios**: el sistema no los captura, y quien paga los va a
+    necesitar. Falta decidir si se piden aquí o por fuera; aquí exigirían su propio
+    aviso de privacidad y un acceso más restringido.
+100. **Edición, producción y contabilidad entran como `coordinacion_nacional`**, que
+    también ve las calificaciones de cada jurado y exige verificación en dos pasos. Si no
+    conviene, hace falta un perfil que sólo vea lo seleccionado.
+101. **Presupuesto en Compositores**: no hay. Si las obras seleccionadas también se pagan,
+    falta saber cuánto y según qué.

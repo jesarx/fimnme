@@ -201,9 +201,26 @@ Una de las dos convocatorias de una edición (Intérpretes o Compositores), con 
 | `creado_at` | TEXT | no |  | Alta del registro. |
 | `actualizado_at` | TEXT | no |  | Última modificación. |
 | `duracion_min_programa_min` | INTEGER | no | `0` | Duración mínima del programa, en minutos; 0 = sin mínimo. |
+| `presupuesto` | INTEGER | no | `0` | Intérpretes: lo asignado para pagar a las agrupaciones, en pesos sin centavos; 0 = sin definir. Sólo lo ve la supervisión. |
 
 *Únicos:* (edicion_id, tipo).  
-*Restricciones:* `duracion_min_programa_min >= 0`.
+*Restricciones:* `duracion_min_programa_min >= 0`; `presupuesto >= 0`.
+
+#### `tabulador_pago`
+
+Cuánto se paga, en total, a cada tipo de agrupación en una convocatoria de Intérpretes. La agrupación se deduce del número de integrantes.
+
+*Clase:* configuración.
+
+| Columna | Tipo | Nula | Por omisión | Descripción |
+|---|---|---|---|---|
+| `id` (llave) | INTEGER | no |  | Identificador. |
+| `convocatoria_id` | INTEGER | no |  | → `convocatoria`, se borra con ella. |
+| `agrupacion` | TEXT | no |  | Valores: `solista`, `duo`, `trio`, `cuarteto`, `ensamble` (5 o más). |
+| `monto` | INTEGER | no |  | Pago total de la agrupación, en pesos sin centavos. |
+
+*Únicos:* (convocatoria_id, agrupacion).  
+*Restricciones:* `monto > 0`.
 
 #### `etapa`
 
@@ -309,7 +326,7 @@ Una postulación: su estado, folio, subcategoría, número de envíos y dictamen
 | `subcategoria` | TEXT | sí |  | Null en compositores. Valores: `solista`, `ensamble`. |
 | `folio` | TEXT | sí |  | Asignado al primer envio: fim49-int-0137. |
 | `estado` | TEXT | no | `'borrador'` | Estado del proceso. El postulante no ve el descarte. Valores: `borrador`, `enviada`, `en_revision`, `en_subsanacion`, `validada`, `descartada`, `en_evaluacion`, `evaluada`. |
-| `dictamen` | TEXT | sí |  | Resultado final del proceso; sólo lo ve la supervisión. Valores: `seleccionada`, `no_seleccionada`, `lista_espera`. |
+| `dictamen` | TEXT | sí |  | `seleccionada`, o nulo si no lo está; sólo lo ve la supervisión. En Compositores, si lo está al menos una de sus obras. El CHECK admite además `no_seleccionada` y `lista_espera`, que ya no se usan (ADR 0037). |
 | `motivo_descarte` | TEXT | sí |  | Motivo del descarte en revisión documental; el postulante no lo ve. |
 | `envios` | INTEGER | no | `0` | Cuántas veces se ha enviado (el primero y los reenvíos por subsanación). |
 | `enviada_at` | TEXT | sí |  | Fecha del ultimo envio. |
@@ -458,6 +475,7 @@ Una obra del programa (Intérpretes) o una obra postulada (Compositores, hasta d
 | `campos_extra` | TEXT | no | `'{}'` | Reservada; los campos extendidos usan columnas `x_…`. |
 | `creado_at` | TEXT | no |  | Alta del registro. |
 | `compositor_id` | INTEGER | sí |  | Quien compuso la obra; lo asigna el sistema según el nombre escrito. Solo interpretes. → `compositor`. |
+| `seleccionada` | INTEGER | no | `0` | Compositores: la obra fue seleccionada. En Intérpretes se selecciona la postulación y queda en 0. Sólo lo ve la supervisión. |
 
 *Únicos:* (postulacion_id, orden).  
 *Índices:* (dotacion_id); (estreno).
@@ -1025,7 +1043,7 @@ Una postulación la **ven**:
 
 | Quién | Cuándo |
 |---|---|
-| Su **titular** | Siempre. Ve también «en evaluación» y «evaluada», pero nunca el descarte ni el dictamen final. |
+| Su **titular** | Siempre. Ve también «en evaluación» y «evaluada», pero nunca el descarte ni si fue seleccionada. |
 | **Admin** y **Observador** | Siempre, incluidos los borradores. |
 | **Revisor** de su convocatoria | Desde que se envía (nunca un borrador). |
 | **Jurado** de su convocatoria | Desde que pasa a evaluación, con nombre: no es a ciegas. **Sin los datos reservados**: teléfono, correos, fecha de nacimiento, género y contacto de la sede (ADR 0036). |
@@ -1069,8 +1087,10 @@ después.
 4. **El expediente se recorta al generarse** según quien lo pide, porque el PDF sale
    del sistema: el de un jurado sólo trae su propia evaluación y no lleva los datos
    reservados.
-5. **La nómina sale al portal sólo por acción explícita del administrador**, después
-   del cierre.
+5. **La nómina sale a la exportación pública sólo por acción explícita del
+   administrador**, después del cierre y por la API: ninguna pantalla publica.
+   La selección, el presupuesto y los pagos no llegan nunca al jurado, a la
+   revisión ni a quien postula.
 6. **Toda descarga queda registrada** (`descarga`), y toda operación en la bitácora
    (`auditoria`).
 
@@ -1155,7 +1175,11 @@ Respuestas de acceso:
 | `PUT /api/v1/postulaciones/{id}/excusa` | Jurado (de la convocatoria): sólo la propia |
 | `DELETE /api/v1/postulaciones/{id}/excusa` | Jurado (de la convocatoria): sólo la propia |
 | `GET /api/v1/convocatorias/{id}/resultados` | Admin, Observador |
-| `PUT /api/v1/postulaciones/{id}/dictamen-final` | Admin |
+| `PUT /api/v1/postulaciones/{id}/seleccion` | Admin |
+| `PUT /api/v1/convocatorias/{id}/presupuesto` | Admin |
+| `GET /api/v1/convocatorias/{id}/nomina` | Admin, Observador |
+| `GET /api/v1/postulaciones/{id}/ficha` | Admin, Observador; sólo de seleccionadas |
+| `GET /api/v1/convocatorias/{id}/fichas` | Admin, Observador |
 | `GET /api/v1/archivo` | Según alcance (§II.4) |
 | `GET /api/v1/folios/{folio}` | Ver postulación (§II.3) |
 | `GET /api/v1/vistas` | Cualquier sesión (las propias) |
@@ -1205,7 +1229,7 @@ Respuestas de acceso:
 | `/postulaciones…` | Cualquier sesión: las propias. El enlace por folio, según §II.3 |
 | `/revision…` | Revisor (de la convocatoria), Admin; Observador en lectura |
 | `/evaluacion…` | Jurado (de la convocatoria) |
-| `/supervision…` | Admin, Observador. Publicar la nómina y el dictamen final: sólo Admin |
+| `/supervision…` | Admin, Observador. Seleccionar y retirar lo publicado: sólo Admin |
 | `/administracion…` | Admin. El Observador ve, sin formularios, ediciones, convocatorias, cuentas y la bitácora; la importación asistida y la anonimización ARCO son sólo del Admin |
 | `/archivo…` | Según alcance (§II.4) |
 

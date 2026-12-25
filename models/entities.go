@@ -555,6 +555,9 @@ type ConfiguracionConvocatoria struct {
 	Requisitos   []RequisitoDocumental
 	Criterios    []CriterioEvaluacion
 	Asignaciones []AsignacionDetalle
+	// Presupuesto para pagar a las agrupaciones (sólo Intérpretes). Es un
+	// dato interno: no se muestra a postulantes, revisores ni jurados.
+	Presupuesto Presupuesto
 	// Extendidos son los campos añadidos sin recompilar (§5.14.1), de todos
 	// los nodos: los mismos para todas las convocatorias.
 	Extendidos []CampoExtendido
@@ -654,6 +657,7 @@ type Obra struct {
 	ID           int64
 	Orden        int
 	CompositorID int64 // quien la compuso; 0 en Compositores o si aún no se escribe su nombre
+	Seleccionada bool  // sólo en Compositores, donde se elige cada obra
 	Campos       map[string]string
 }
 
@@ -958,10 +962,11 @@ type Postulacion struct {
 	// dictamen y estadísticas (RN-28).
 	AnonimizadaAt time.Time
 
-	// DictamenFinal es el resultado del proceso: seleccionada,
-	// no_seleccionada o lista_espera; vacío mientras no se registra. Lo
-	// registra el administrador y no se muestra al postulante.
-	DictamenFinal string
+	// Seleccionada es el resultado del proceso: la postulación se eligió o
+	// no, sin estados intermedios. Lo registra el administrador y no se
+	// muestra al postulante. En Compositores se elige cada obra
+	// (Obra.Seleccionada), y la postulación lo está si lo está alguna.
+	Seleccionada bool
 
 	// Revisión documental.
 	EnviadaAt      time.Time     // último envío; cero si es borrador
@@ -1182,12 +1187,54 @@ type Bloqueador struct {
 // Evaluación por jurado (§5.6)
 // ---------------------------------------------------------------------------
 
-// Dictámenes finales de una postulación.
+// DictamenSeleccionada es lo que guarda postulacion.dictamen cuando la
+// postulación se eligió; si no, la columna queda en NULL. No hay lista de
+// espera (ADR 0037).
+const DictamenSeleccionada = "seleccionada"
+
+// Agrupacion es el tipo de agrupación por el que se paga un concierto.
+type Agrupacion string
+
+// Agrupaciones del tabulador de pagos.
 const (
-	DictamenSeleccionada   = "seleccionada"
-	DictamenNoSeleccionada = "no_seleccionada"
-	DictamenListaDeEspera  = "lista_espera"
+	AgrupacionSolista  Agrupacion = "solista"
+	AgrupacionDuo      Agrupacion = "duo"
+	AgrupacionTrio     Agrupacion = "trio"
+	AgrupacionCuarteto Agrupacion = "cuarteto"
+	AgrupacionEnsamble Agrupacion = "ensamble" // cinco o más integrantes
 )
+
+// Agrupaciones son todas las del tabulador, de menor a mayor.
+var Agrupaciones = []Agrupacion{AgrupacionSolista, AgrupacionDuo, AgrupacionTrio, AgrupacionCuarteto, AgrupacionEnsamble}
+
+// Presupuesto es lo que una convocatoria de Intérpretes tiene para pagar a
+// las agrupaciones seleccionadas, y cuánto paga a cada una. Los montos van en
+// pesos, sin centavos.
+type Presupuesto struct {
+	Monto     int                // lo asignado; 0 = sin definir, y entonces no limita
+	Tabulador map[Agrupacion]int // pago total por agrupación, no por integrante
+}
+
+// RenglonDePresupuesto es lo que pesa en el presupuesto un tipo de agrupación.
+type RenglonDePresupuesto struct {
+	Agrupacion    Agrupacion
+	Tarifa        int
+	Seleccionadas int
+	Subtotal      int
+	// Caben es cuántas más de este tipo se pueden pagar con lo disponible, si
+	// todo se gastara en ellas. Sólo tiene sentido con presupuesto definido.
+	Caben int
+}
+
+// CuentaDePresupuesto es el estado del presupuesto con lo seleccionado hasta
+// el momento.
+type CuentaDePresupuesto struct {
+	Monto         int
+	Comprometido  int
+	Disponible    int // negativo si se redujo el presupuesto tras seleccionar
+	Seleccionadas int
+	Renglones     []RenglonDePresupuesto // uno por agrupación, en el orden del tabulador
+}
 
 // UnidadDeEvaluacion es lo que un jurado califica (RN-16). La unidad es
 // asimétrica entre convocatorias: en Intérpretes es la postulación completa
@@ -1240,14 +1287,17 @@ type EntradaEvaluacion struct {
 type JuradoEnMatriz struct {
 	ID     int64
 	Nombre string
+	Corto  string // «Elena V.», para encabezar una columna angosta
 }
 
 // FilaDeResultado es una unidad en la matriz de resultados: lo que calificó
 // cada jurado y la suma de los tres.
 type FilaDeResultado struct {
-	Unidad        UnidadDeEvaluacion
-	Estado        EstadoDePostulacion
-	DictamenFinal string
+	Unidad UnidadDeEvaluacion
+	Estado EstadoDePostulacion
+	// Seleccionada: en Intérpretes, la postulación; en Compositores, la obra.
+	Seleccionada bool
+	Agrupacion   Agrupacion // por la que se le paga; vacía en Compositores
 	// PorJurado trae las evaluaciones ENVIADAS, por id de jurado. Una
 	// evaluación en borrador no aparece: aún no es una calificación.
 	PorJurado map[int64]Evaluacion
@@ -1304,7 +1354,7 @@ type FiltroDeListado struct {
 	Tipo              TipoConvocatoria
 	Subcategoria      Subcategoria
 	Estado            EstadoDePostulacion
-	Dictamen          string // dictamen final; sólo filtra a la supervisión
+	Dictamen          string // «seleccionada»; sólo filtra a la supervisión
 	DotacionID        int64  // alguna obra con esa dotación
 	EntidadResidencia string
 	EntidadConcierto  string
@@ -1480,7 +1530,7 @@ const (
 // dicen a la vista cómo escribir el valor.
 const (
 	CampoEstado       TipoCampo = "estado"       // estado de la postulación
-	CampoResultado    TipoCampo = "resultado"    // dictamen final
+	CampoResultado    TipoCampo = "resultado"    // si fue seleccionada
 	CampoRevision     TipoCampo = "revision"     // resultado de la revisión documental
 	CampoSubcategoria TipoCampo = "subcategoria" //
 	CampoMarca        TipoCampo = "marca"        // instante, en hora de la Ciudad de México
@@ -1682,8 +1732,6 @@ type PublicacionInterop struct {
 	SHA256        string
 	AutorizadoPor string // nombre de quien la autorizó
 	CreadoAt      time.Time
-	// Seleccionados es cuántos lleva; 0 si fue una retirada.
-	Seleccionados int
 }
 
 // ---------------------------------------------------------------------------

@@ -92,13 +92,21 @@ func (m *Motor) AcusePDF(s models.SnapshotEnvio) ([]byte, error) {
 	return d.Bytes()
 }
 
+// escritor es lo que escribirPostulacion necesita de un documento. Lo cumplen
+// el PDF (acuse y expediente) y el de Word o texto (la ficha completa).
+type escritor interface {
+	Seccion(titulo string)
+	Subtitulo(texto string)
+	Campo(etiqueta, valor string)
+}
+
 // escribirPostulacion escribe el contenido de una postulación tal como la
 // describe un snapshot: datos generales y propuesta de concierto en el orden
 // del formulario, integrantes, ligas de video, obras y documentos. Lo
-// comparten el acuse y el expediente, para que digan lo mismo de la misma
-// manera. notaDeDocumento, si no es nil, añade un renglón a cada documento
-// (el expediente pone ahí el dictamen del revisor).
-func (m *Motor) escribirPostulacion(d *pdf.Documento, s models.SnapshotEnvio, notaDeDocumento func(models.SnapshotDocumento) string) {
+// comparten el acuse, el expediente y la ficha en Word, para que digan lo
+// mismo de la misma manera. notaDeDocumento, si no es nil, añade un renglón a
+// cada documento (el expediente pone ahí el dictamen del revisor).
+func (m *Motor) escribirPostulacion(d escritor, s models.SnapshotEnvio, notaDeDocumento func(models.SnapshotDocumento) string) {
 	idioma := s.Idioma
 	t := func(clave string, args ...any) string { return m.textos.T(idioma, clave, args...) }
 	bilingue := func(es, en string) string {
@@ -116,11 +124,13 @@ func (m *Motor) escribirPostulacion(d *pdf.Documento, s models.SnapshotEnvio, no
 				return t("opcion." + crudo)
 			}
 		case models.CampoEntidad, models.CampoEntidadResidencia:
-			for _, e := range models.EntidadesFederativas() {
-				if e.Clave == crudo {
-					return e.Nombre
-				}
+			return NombreDeEntidad(crudo)
+		case models.CampoPais:
+			if crudo != "" {
+				return t("pais." + crudo)
 			}
+		case models.CampoFecha, models.CampoFechaNacimiento:
+			return m.textos.FechaCivil(idioma, crudo)
 		}
 		return crudo
 	}
