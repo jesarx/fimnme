@@ -3,8 +3,9 @@
 # Software libre bajo la licencia GNU GPL v3.0; véase el archivo LICENSE.
 #
 # Corre la herramienta de pruebas (deploy/pruebas) en el servidor. Lo llaman
-# «make postulaciones-de-prueba» y «make jurado-de-prueba», que suben antes el
-# binario junto a este guion. Uso: preparar_vps.sh CONTRASEÑA [revision|jurado]
+# «make postulaciones-de-prueba», «make jurado-de-prueba» y
+# «make programacion-de-prueba», que suben antes el binario junto a este guion.
+# Uso: preparar_vps.sh CONTRASEÑA [revision|jurado|programacion]
 #
 # No detiene el servicio: las postulaciones se le envían por HTTP, en el puerto
 # que diga su configuración.

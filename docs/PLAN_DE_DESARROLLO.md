@@ -165,7 +165,8 @@ obra (ADR 0033, §1).
    ([ADR 0037](adr/0037-seleccion-con-presupuesto-y-salidas-para-produccion.md)).
 5. **Programación:** en curso. Dio la beta.7: calendario y tabla del foro, sedes, programas
    editables, conciertos de asignación directa y cursivas en semblanzas y notas
-   ([ADR 0038](adr/0038-programacion-del-foro.md)).
+   ([ADR 0038](adr/0038-programacion-del-foro.md)). Se prueba con
+   `make programacion-de-prueba` y `deploy/pruebas/PROGRAMACION.md`.
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 

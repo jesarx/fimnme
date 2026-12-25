@@ -55,7 +55,7 @@ Las pruebas automáticas corren todas con:
 make verificar
 ```
 
-Revisa formato, `go vet` y las **230 pruebas** de la versión entregada. Para correr una
+Revisa formato, `go vet` y las **270 pruebas** de la versión entregada. Para correr una
 sola: `go test ./controllers -run NombreDeLaPrueba -v`.
 
 ---

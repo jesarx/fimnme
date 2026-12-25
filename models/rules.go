@@ -3505,17 +3505,29 @@ func ValidarSede(s Sede) []ErrorCampo {
 }
 
 // SedesParecidas devuelve las sedes cuyo nombre podría ser el mismo que el
-// escrito: difieren en una errata, o uno contiene al otro. No decide que lo
-// sean: sirve para preguntar.
+// escrito: difieren en una errata, o a uno sólo le sobran palabras —«Sala
+// Ponce» y «Sala Manuel M. Ponce»—, sin contar artículos ni preposiciones. No
+// decide que lo sean: sirve para preguntar.
 func SedesParecidas(nombre string, sedes []Sede) []Sede {
-	escrita := NombreComparable(nombre)
+	palabras := func(nombre string) []string {
+		return slices.DeleteFunc(strings.Fields(NombreComparable(nombre)), func(p string) bool {
+			return slices.Contains([]string{"el", "la", "los", "las", "de", "del", "y"}, p)
+		})
+	}
+	// contenidas indica si todas las palabras de a están en b, con una errata a
+	// lo más en las que no son cortas.
+	contenidas := func(a, b []string) bool {
+		return len(a) > 0 && !slices.ContainsFunc(a, func(p string) bool {
+			return !slices.ContainsFunc(b, func(q string) bool {
+				return p == q || min(utf8.RuneCountInString(p), utf8.RuneCountInString(q)) >= 5 && distanciaDeEdicion(p, q) <= 1
+			})
+		})
+	}
+	escritas := palabras(nombre)
 	var parecidas []Sede
 	for _, sede := range sedes {
-		guardada := NombreComparable(sede.Nombre)
-		if escrita == "" || guardada == "" {
-			continue
-		}
-		if casiIguales(escrita, guardada) || strings.Contains(guardada, escrita) || strings.Contains(escrita, guardada) {
+		guardadas := palabras(sede.Nombre)
+		if contenidas(escritas, guardadas) || contenidas(guardadas, escritas) || casiIguales(strings.Join(escritas, " "), strings.Join(guardadas, " ")) {
 			parecidas = append(parecidas, sede)
 		}
 	}

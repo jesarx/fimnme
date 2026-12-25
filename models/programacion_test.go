@@ -315,12 +315,16 @@ func TestReglasDeLaProgramacion(t *testing.T) {
 			t.Errorf("caso %d: %v", i, caso)
 		}
 	}
-	sedes := []Sede{{Nombre: "Sala Manuel M. Ponce"}, {Nombre: "Ex Teresa"}}
-	if parecidas := SedesParecidas("Sala Manuel Ponse", sedes); len(parecidas) > 1 {
-		t.Errorf("sedes parecidas: %v", parecidas)
-	}
-	if parecidas := SedesParecidas("ex-teresa arte actual", sedes); len(parecidas) != 1 || parecidas[0].Nombre != "Ex Teresa" {
-		t.Errorf("sedes parecidas: %v", parecidas)
+	sedes := []Sede{{Nombre: "Sala Manuel M. Ponce"}, {Nombre: "Ex Teresa"}, {Nombre: "Sala Nopalera"}}
+	for escrita, esperada := range map[string]string{"Sala Manuel Ponse": "Sala Manuel M. Ponce", "sala ponce": "Sala Manuel M. Ponce",
+		"ex-teresa arte actual": "Ex Teresa", "Sala La Nopalera": "Sala Nopalera", "Sala Carlos Chávez": "", "Teatro de las Artes": "", "": ""} {
+		encontrada := ""
+		for _, s := range SedesParecidas(escrita, sedes) {
+			encontrada += s.Nombre
+		}
+		if encontrada != esperada {
+			t.Errorf("«%s» se parece a «%s»; se esperaba «%s»", escrita, encontrada, esperada)
+		}
 	}
 }
 

@@ -336,7 +336,7 @@ deploy/             systemd, proxy inverso y guiones de instalación y actualiza
   correo/             Postfix y OpenDKIM: instalación y comprobación
   contenedor/         Containerfile, compose.yaml y unidades Quadlet
   carga/              prueba de carga (RNF-01)
-  pruebas/            postulaciones de prueba para ensayar la revisión documental
+  pruebas/            datos y guiones para ensayar la revisión, el jurado y la programación
   accesibilidad/      auditoría con axe-core (sus dependencias, fuera del repositorio)
 internal/
   pdf/                escritor mínimo de PDF, con la biblioteca estándar
@@ -723,6 +723,14 @@ guion es [`deploy/pruebas/JURADO.md`](deploy/pruebas/JURADO.md).
 
 ```bash
 make jurado-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas
+```
+
+Y `programacion-de-prueba` cierra Intérpretes con postulaciones ya seleccionadas y agrega
+conciertos de asignación directa. Su guion es
+[`deploy/pruebas/PROGRAMACION.md`](deploy/pruebas/PROGRAMACION.md):
+
+```bash
+make programacion-de-prueba VPS=usuario@host CLAVE=contraseña-de-las-cuentas
 ```
 
 Sólo en una instalación de pruebas: deja cuentas `…@prueba.invalid` con una contraseña
