@@ -16,17 +16,21 @@
 //
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Postulaciones de prueba para la revisión documental.
+// Cuentas y postulaciones para ensayar el proceso, una etapa a la vez.
 //
-// Crea dos cuentas de revisor y cinco postulaciones YA ENVIADAS, cuatro de
+// --etapa revision (la de omisión) crea dos cuentas de revisor y cinco postulaciones YA ENVIADAS, cuatro de
 // ellas con un problema puesto a propósito: una partitura que es de otra obra,
 // una autorización sin firma, una dotación mal declarada… Qué trae cada una y
 // cómo recorrerlas está en deploy/pruebas/REVISION.md.
+//
+// --etapa jurado crea tres jurados y lleva las convocatorias a evaluación
+// (jurado.go). Su guion es deploy/pruebas/JURADO.md.
 //
 // Es una herramienta de pruebas, no un binario que se despliegue. Desde la
 // máquina de desarrollo:
 //
 //	make postulaciones-de-prueba VPS=usuario@host CLAVE=una-contraseña
+//	make jurado-de-prueba VPS=usuario@host CLAVE=una-contraseña
 //
 // o contra un servidor local:
 //
@@ -454,18 +458,27 @@ func convocatoriaAbierta(ctx context.Context, repo *models.Repositorio, tipo mod
 	return models.ConfiguracionConvocatoria{}, false, nil
 }
 
-// preparar crea lo que falte y va diciendo qué hizo.
-func preparar(ctx context.Context, repo *models.Repositorio, base, clave string) error {
-	// Sin servidor no hay nada que hacer: se comprueba antes de crear cuentas.
-	if _, err := (sitio{base: base, cliente: &http.Client{Timeout: 10 * time.Second}}).pedir("GET", "/healthz", "text/plain", nil); err != nil {
-		return fmt.Errorf("el servidor no responde en %s: %w", base, err)
-	}
+// baseAlDia comprueba que la base sea de esta misma versión: la herramienta no
+// aplica migraciones, eso lo hace el despliegue.
+func baseAlDia(ctx context.Context, repo *models.Repositorio) error {
 	pendientes, err := repo.MigracionesPendientes(ctx)
 	if err != nil {
 		return err
 	}
 	if len(pendientes) > 0 {
 		return errors.New("la base es de una versión anterior: instala primero esta versión (make deploy)")
+	}
+	return nil
+}
+
+// preparar crea lo que falte y va diciendo qué hizo.
+func preparar(ctx context.Context, repo *models.Repositorio, base, clave string) error {
+	// Sin servidor no hay nada que hacer: se comprueba antes de crear cuentas.
+	if _, err := (sitio{base: base, cliente: &http.Client{Timeout: 10 * time.Second}}).pedir("GET", "/healthz", "text/plain", nil); err != nil {
+		return fmt.Errorf("el servidor no responde en %s: %w", base, err)
+	}
+	if err := baseAlDia(ctx, repo); err != nil {
+		return err
 	}
 
 	// 1. Qué convocatorias reciben postulaciones, y sus revisores.
@@ -552,9 +565,14 @@ func main() {
 	datos := flag.String("datos", "", "directorio de datos del servidor de prueba")
 	base := flag.String("url", "http://127.0.0.1:8080", "dirección del servidor, en esta misma máquina")
 	clave := flag.String("clave", "", "contraseña de todas las cuentas de prueba")
+	etapa := flag.String("etapa", "revision", "qué preparar: «revision» o «jurado»")
 	flag.Parse()
 	if *datos == "" || *clave == "" {
 		fmt.Fprintln(os.Stderr, "faltan --datos (el directorio de datos) o --clave (la contraseña de las cuentas de prueba)")
+		os.Exit(2)
+	}
+	if *etapa != "revision" && *etapa != "jurado" {
+		fmt.Fprintln(os.Stderr, "--etapa debe ser «revision» o «jurado»")
 		os.Exit(2)
 	}
 	if errores := models.ValidarPasswordNueva("clave", *clave); len(errores) > 0 {
@@ -571,7 +589,11 @@ func main() {
 		fmt.Fprintln(os.Stderr, "abrir la base:", err)
 		os.Exit(1)
 	}
-	err = preparar(context.Background(), repo, strings.TrimRight(*base, "/"), *clave)
+	if *etapa == "jurado" {
+		err = prepararJurado(context.Background(), repo, *clave)
+	} else {
+		err = preparar(context.Background(), repo, strings.TrimRight(*base, "/"), *clave)
+	}
 	if cierre := repo.Cerrar(); err == nil {
 		err = cierre
 	}

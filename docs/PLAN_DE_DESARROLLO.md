@@ -151,11 +151,12 @@ obra (ADR 0033, §1).
 ### Pruebas por etapas
 
 1. **Postulación:** hecha a mano por la CNMO.
-2. **Revisión documental:** en curso, con `deploy/pruebas/REVISION.md`. La primera vuelta
+2. **Revisión documental:** hecha, con `deploy/pruebas/REVISION.md`. La primera vuelta
    dio la beta.4: revisión en serie, señalar donde se lee, observaciones para el jurado y
    corrección en una sola página
    ([ADR 0035](adr/0035-revision-en-serie-y-correccion-en-una-pagina.md)).
-3. **Jurado:** sigue.
+3. **Jurado:** en curso, con `deploy/pruebas/JURADO.md`. `make jurado-de-prueba` crea los
+   tres jurados y lleva las convocatorias a evaluación.
 
 ## Después del paso 14 — ajustes pedidos al probar en el VPS
 

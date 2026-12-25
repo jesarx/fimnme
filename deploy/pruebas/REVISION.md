@@ -86,4 +86,5 @@ Cuando haya que corregir un archivo, sirve cualquier PDF o fotografía.
 
 ## Al terminar
 
-Deja al menos **dos validadas en cada convocatoria**: con ellas empieza la prueba del jurado.
+Deja al menos **dos validadas en cada convocatoria**: con ellas empieza la
+prueba del jurado, [`JURADO.md`](JURADO.md).
